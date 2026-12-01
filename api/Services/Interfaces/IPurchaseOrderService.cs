@@ -8,6 +8,6 @@ public interface IPurchaseOrderService
     Task<PagedResult<PurchaseOrderBaseDto>> GetPurchaseOrdersAsync(PurchaseOrderQueryFilter filter);
     Task<PurchaseOrderDetailDto> GetPurchaseOrderByIdAsync(int id);
     Task<PurchaseOrderDetailDto> CreatePurchaseOrderAsync(int currentUserId, PurchaseOrderCreateRequestDto dto);
-    Task<PurchaseOrderDetailDto> UpdatePurchaseOrderAsync(int id, PurchaseOrderUpdateRequestDto dto);
-    Task DeletePurchaseOrderAsync(int id);
+    Task<PurchaseOrderDetailDto> UpdatePurchaseOrderAsync(int currentUserId, int id, PurchaseOrderUpdateRequestDto dto);
+    Task DeletePurchaseOrderAsync(int currentUserId, int id);
 }

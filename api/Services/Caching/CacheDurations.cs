@@ -4,6 +4,9 @@ public static class CacheDurations
 {
     public static class Products
     {
+        public static readonly TimeSpan CatalogAbsolute = TimeSpan.FromMinutes(30);
+        public static readonly TimeSpan CatalogSliding = TimeSpan.FromMinutes(10);
+
         public static readonly TimeSpan ListAbsolute = TimeSpan.FromMinutes(5);
         public static readonly TimeSpan ListSliding = TimeSpan.FromMinutes(2);
 

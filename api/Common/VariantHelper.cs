@@ -62,21 +62,35 @@ public static class VariantHelper
     }
 
     /// <summary>
+    /// Kiểm tra xem danh sách biến thể có chứa bộ thuộc tính trùng lặp nhau hay không
+    /// </summary>
+    public static bool HasDuplicateAttributeSignatures(IEnumerable<ProductVariantUpsertRequestDto> variants)
+    {
+        var variantSignatures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var v in variants)
+        {
+            if (!variantSignatures.Add(GetAttributesSignature(v.Attributes)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Kiểm tra tính hợp lệ của toàn bộ danh sách biến thể (thuộc tính bắt buộc và không trùng lặp bộ thuộc tính)
     /// </summary>
     public static void ValidateVariantList(IReadOnlyList<string>? requiredAttributes, IEnumerable<ProductVariantUpsertRequestDto> variants)
     {
-        var variantSignatures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var v in variants)
+        var variantList = variants as IReadOnlyCollection<ProductVariantUpsertRequestDto> ?? variants.ToList();
+        foreach (var v in variantList)
         {
             ValidateRequiredAttributes(requiredAttributes, v.Attributes);
+        }
 
-            var sig = GetAttributesSignature(v.Attributes);
-            if (!variantSignatures.Add(sig))
-            {
-                throw new BadRequestException("Phát hiện các biến thể trong danh sách có bộ thuộc tính trùng lặp nhau.");
-            }
+        if (HasDuplicateAttributeSignatures(variantList))
+        {
+            throw new BadRequestException("Phát hiện các biến thể trong danh sách có bộ thuộc tính trùng lặp nhau.");
         }
     }
 

@@ -12,6 +12,9 @@ namespace WebBanHang.Api.Services;
 
 public class PurchaseOrderService(AppDbContext context, ICacheService cache) : IPurchaseOrderService
 {
+    // Khớp giới hạn decimal(12,0) của purchase_orders.total_cost và purchase_order_items.import_price
+    private const decimal MaxMonetaryAmount = 999_999_999_999m;
+
     public async Task<PagedResult<PurchaseOrderBaseDto>> GetPurchaseOrdersAsync(PurchaseOrderQueryFilter filter)
     {
         IQueryable<PurchaseOrder> query = context.PurchaseOrders
@@ -81,55 +84,23 @@ public class PurchaseOrderService(AppDbContext context, ICacheService cache) : I
 
     public async Task<PurchaseOrderDetailDto> CreatePurchaseOrderAsync(int currentUserId, PurchaseOrderCreateRequestDto dto)
     {
-        // 1. Kiểm tra tài khoản nhân sự lập phiếu
-        var user = await context.Users.FindAsync(currentUserId)
-            ?? throw new UnauthorizedException("Không tìm thấy thông tin tài khoản người lập phiếu.");
+        await EnsureActiveOperatorAsync(currentUserId, "lập phiếu nhập hàng");
+        await ValidateSupplierForCreateAsync(dto.SupplierId);
 
-        if (user.IsLocked)
-        {
-            throw new ForbiddenException("Tài khoản của bạn đã bị khóa, không thể lập phiếu nhập hàng.");
-        }
-
-        // 2. Kiểm tra Nhà cung cấp
-        var supplier = await context.Suppliers.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(s => s.SupplierId == dto.SupplierId)
-            ?? throw new NotFoundException($"Không tìm thấy nhà cung cấp với mã ID: {dto.SupplierId}.");
-
-        if (supplier.DeletedAt != null)
-        {
-            throw new NotFoundException($"Không tìm thấy nhà cung cấp với mã ID: {dto.SupplierId}.");
-        }
-
-        if (!supplier.IsActive)
-        {
-            throw new BadRequestException("Không thể tạo phiếu nhập hàng vì nhà cung cấp này đã ngừng hợp tác!");
-        }
-
-        // 3. Kiểm tra tính hợp lệ của các biến thể & đơn giá nhập
-        var variants = await ValidateAndGetVariantsAsync(dto.Items.Select(i => i.VariantId));
-        var variantMap = variants.ToDictionary(v => v.VariantId);
-        ValidatePurchaseOrderItems(dto.Items, variantMap);
-
-        // 4. Sinh mã phiếu tự động: PO-yyyyMMdd-XXXXXX (tránh trùng khi xóa phiếu nháp hoặc tạo đồng thời)
         var now = DateTime.UtcNow;
-        string poCode;
-        do
-        {
-            var suffix = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
-            poCode = $"PO-{now:yyyyMMdd}-{suffix}";
-        }
-        while (await context.PurchaseOrders.AnyAsync(p => p.PoCode == poCode));
-
-        // 5. Xác định trạng thái tạo mới qua Enum (DRAFT hoặc COMPLETED)
         var isCompleted = dto.Status == PurchaseOrderStatus.COMPLETED;
-        var totalCost = dto.Items.Sum(i => i.ImportPrice * i.Quantity);
 
         using var transaction = await context.Database.BeginTransactionAsync();
         try
         {
+            var variants = await ValidateAndGetVariantsAsync(dto.Items.Select(i => i.VariantId), lockForUpdate: isCompleted);
+            var variantMap = variants.ToDictionary(v => v.VariantId);
+            ValidatePurchaseOrderItems(dto.Items, variantMap);
+            var totalCost = CalculateAndValidateTotalCost(dto.Items);
+
             var po = new PurchaseOrder
             {
-                PoCode = poCode,
+                PoCode = await GenerateUniquePoCodeAsync(now),
                 SupplierId = dto.SupplierId,
                 CreatedByUserId = currentUserId,
                 TotalCost = totalCost,
@@ -138,21 +109,7 @@ public class PurchaseOrderService(AppDbContext context, ICacheService cache) : I
                 CreatedAt = now
             };
 
-            foreach (var itemDto in dto.Items)
-            {
-                po.Items.Add(new PurchaseOrderItem
-                {
-                    VariantId = itemDto.VariantId,
-                    ImportPrice = itemDto.ImportPrice,
-                    Quantity = itemDto.Quantity
-                });
-
-                // Nếu tạo phiếu COMPLETED ngay từ đầu -> Cập nhật giá vốn bình quân gia quyền & cộng dồn tồn kho
-                if (isCompleted)
-                {
-                    ApplyCompletedPurchaseOrderItem(variantMap[itemDto.VariantId], itemDto);
-                }
-            }
+            PopulateItemsAndApplyStock(po, dto.Items, variantMap, applyStock: isCompleted);
 
             context.PurchaseOrders.Add(po);
             await context.SaveChangesAsync();
@@ -172,89 +129,44 @@ public class PurchaseOrderService(AppDbContext context, ICacheService cache) : I
         }
     }
 
-    public async Task<PurchaseOrderDetailDto> UpdatePurchaseOrderAsync(int id, PurchaseOrderUpdateRequestDto dto)
+    public async Task<PurchaseOrderDetailDto> UpdatePurchaseOrderAsync(int currentUserId, int id, PurchaseOrderUpdateRequestDto dto)
     {
-        // 1. Tìm phiếu nhập kèm danh sách chi tiết
-        var po = await context.PurchaseOrders
-            .Include(p => p.Items)
-            .FirstOrDefaultAsync(p => p.PurchaseOrderId == id)
-            ?? throw new NotFoundException($"Không tìm thấy phiếu nhập hàng với mã ID: {id}.");
+        await EnsureActiveOperatorAsync(currentUserId, "cập nhật phiếu nhập hàng");
 
-        // 2. Chặn sửa nếu phiếu ĐANG Ở TRẠNG THÁI COMPLETED
-        if (po.Status == PurchaseOrderStatus.COMPLETED)
-        {
-            throw new BadRequestException("Phiếu nhập đã hoàn thành (COMPLETED), không được phép chỉnh sửa.");
-        }
-
-        // 3. Kiểm tra Nhà cung cấp
         var isCompleting = dto.Status == PurchaseOrderStatus.COMPLETED;
-        var isChangingSupplier = dto.SupplierId != po.SupplierId;
-
-        var supplier = await context.Suppliers.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(s => s.SupplierId == dto.SupplierId)
-            ?? throw new NotFoundException($"Không tìm thấy nhà cung cấp với mã ID: {dto.SupplierId}.");
-
-        // Nếu người dùng chọn đổi sang một NCC khác: NCC mới phải chưa bị xóa và đang hoạt động
-        if (isChangingSupplier)
-        {
-            if (supplier.DeletedAt != null)
-            {
-                throw new NotFoundException($"Không tìm thấy nhà cung cấp với mã ID: {dto.SupplierId}.");
-            }
-            if (!supplier.IsActive)
-            {
-                throw new BadRequestException("Không thể chọn nhà cung cấp này vì đang ở trạng thái ngừng hợp tác!");
-            }
-        }
-
-        // Nếu người dùng duyệt hoàn thành nhập kho (DRAFT -> COMPLETED):
-        // Bắt buộc NCC của phiếu phải chưa bị xóa mềm và đang hợp tác (IsActive == true)
-        if (isCompleting)
-        {
-            if (supplier.DeletedAt != null)
-            {
-                throw new BadRequestException("Không thể hoàn thành phiếu nhập hàng vì nhà cung cấp này đã bị xóa khỏi hệ thống. Vui lòng đổi sang nhà cung cấp đang hoạt động trước khi duyệt phiếu.");
-            }
-            if (!supplier.IsActive)
-            {
-                throw new BadRequestException("Không thể hoàn thành phiếu nhập hàng vì nhà cung cấp này đã ngừng hợp tác. Vui lòng đổi sang nhà cung cấp đang hoạt động trước khi duyệt phiếu.");
-            }
-        }
-
-        // 4. Kiểm tra các biến thể nhập & đơn giá nhập hợp lệ
-        var variants = await ValidateAndGetVariantsAsync(dto.Items.Select(i => i.VariantId));
-        var variantMap = variants.ToDictionary(v => v.VariantId);
-        ValidatePurchaseOrderItems(dto.Items, variantMap);
 
         using var transaction = await context.Database.BeginTransactionAsync();
         try
         {
-            // Cập nhật thông tin phiếu
+            // Khóa dòng phiếu nhập trước khi đọc trạng thái nhằm chặn duyệt trùng đồng thời
+            var po = await context.PurchaseOrders
+                .FromSqlInterpolated($"SELECT * FROM purchase_orders WHERE purchase_order_id = {id} FOR UPDATE")
+                .FirstOrDefaultAsync()
+                ?? throw new NotFoundException($"Không tìm thấy phiếu nhập hàng với mã ID: {id}.");
+
+            if (po.Status == PurchaseOrderStatus.COMPLETED)
+            {
+                throw new BadRequestException("Phiếu nhập đã hoàn thành (COMPLETED), không được phép chỉnh sửa.");
+            }
+
+            await ValidateSupplierForUpdateAsync(dto.SupplierId, po.SupplierId, isCompleting);
+
+            var variants = await ValidateAndGetVariantsAsync(dto.Items.Select(i => i.VariantId), lockForUpdate: isCompleting);
+            var variantMap = variants.ToDictionary(v => v.VariantId);
+            ValidatePurchaseOrderItems(dto.Items, variantMap);
+            var totalCost = CalculateAndValidateTotalCost(dto.Items);
+
+            // Tải chi tiết cũ sau khi giữ khóa (tách khỏi FOR UPDATE để tránh PostgreSQL báo lỗi outer join)
+            await context.Entry(po).Collection(p => p.Items).LoadAsync();
+
             po.SupplierId = dto.SupplierId;
             po.Note = dto.Note;
-            po.TotalCost = dto.Items.Sum(i => i.ImportPrice * i.Quantity);
+            po.TotalCost = totalCost;
 
-            // Thay thế danh sách chi tiết cũ bằng danh sách mới
             context.PurchaseOrderItems.RemoveRange(po.Items);
             po.Items.Clear();
 
-            foreach (var itemDto in dto.Items)
-            {
-                po.Items.Add(new PurchaseOrderItem
-                {
-                    PurchaseOrderId = po.PurchaseOrderId,
-                    VariantId = itemDto.VariantId,
-                    ImportPrice = itemDto.ImportPrice,
-                    Quantity = itemDto.Quantity
-                });
-
-                // Nếu chuyển từ DRAFT sang COMPLETED -> Cập nhật giá vốn bình quân gia quyền & cộng dồn tồn kho
-                if (isCompleting)
-                {
-                    ApplyCompletedPurchaseOrderItem(variantMap[itemDto.VariantId], itemDto);
-                }
-            }
-
+            PopulateItemsAndApplyStock(po, dto.Items, variantMap, applyStock: isCompleting);
             po.Status = dto.Status;
 
             await context.SaveChangesAsync();
@@ -274,30 +186,149 @@ public class PurchaseOrderService(AppDbContext context, ICacheService cache) : I
         }
     }
 
-    public async Task DeletePurchaseOrderAsync(int id)
+    public async Task DeletePurchaseOrderAsync(int currentUserId, int id)
     {
-        var po = await context.PurchaseOrders
-            .FirstOrDefaultAsync(p => p.PurchaseOrderId == id)
-            ?? throw new NotFoundException($"Không tìm thấy phiếu nhập hàng với mã ID: {id}.");
+        await EnsureActiveOperatorAsync(currentUserId, "xóa phiếu nhập hàng");
 
-        // Chỉ cho phép xóa khi đang là DRAFT
-        if (po.Status != PurchaseOrderStatus.DRAFT)
+        using var transaction = await context.Database.BeginTransactionAsync();
+        try
         {
-            throw new BadRequestException("Chỉ được phép xóa phiếu nhập ở trạng thái bản nháp (DRAFT). Phiếu đã hoàn thành không thể xóa.");
-        }
+            var po = await context.PurchaseOrders
+                .FromSqlInterpolated($"SELECT * FROM purchase_orders WHERE purchase_order_id = {id} FOR UPDATE")
+                .FirstOrDefaultAsync()
+                ?? throw new NotFoundException($"Không tìm thấy phiếu nhập hàng với mã ID: {id}.");
 
-        context.PurchaseOrders.Remove(po);
-        await context.SaveChangesAsync();
+            if (po.Status != PurchaseOrderStatus.DRAFT)
+            {
+                throw new BadRequestException("Chỉ được phép xóa phiếu nhập ở trạng thái bản nháp (DRAFT). Phiếu đã hoàn thành không thể xóa.");
+            }
+
+            context.PurchaseOrders.Remove(po);
+            await context.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
     }
 
-    private async Task<List<ProductVariant>> ValidateAndGetVariantsAsync(IEnumerable<int> variantIdList)
+    private async Task EnsureActiveOperatorAsync(int currentUserId, string actionDescription)
     {
-        var variantIds = variantIdList.Distinct().ToList();
-        var variants = await context.ProductVariants
-            .Where(v => variantIds.Contains(v.VariantId))
-            .ToListAsync();
+        var user = await context.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.UserId == currentUserId)
+            ?? throw new UnauthorizedException($"Không tìm thấy thông tin tài khoản người {actionDescription}.");
 
-        var missingIds = variantIds.Except(variants.Select(v => v.VariantId)).ToList();
+        if (user.IsLocked)
+        {
+            throw new ForbiddenException($"Tài khoản của bạn đã bị khóa, không thể {actionDescription}.");
+        }
+    }
+
+    private async Task<Supplier> GetSupplierOrThrowAsync(int supplierId)
+        => await context.Suppliers.IgnoreQueryFilters()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.SupplierId == supplierId)
+            ?? throw new NotFoundException($"Không tìm thấy nhà cung cấp với mã ID: {supplierId}.");
+
+    private async Task ValidateSupplierForCreateAsync(int supplierId)
+    {
+        var supplier = await GetSupplierOrThrowAsync(supplierId);
+        if (supplier.DeletedAt != null)
+        {
+            throw new NotFoundException($"Không tìm thấy nhà cung cấp với mã ID: {supplierId}.");
+        }
+        if (!supplier.IsActive)
+        {
+            throw new BadRequestException("Không thể tạo phiếu nhập hàng vì nhà cung cấp này đã ngừng hợp tác!");
+        }
+    }
+
+    private async Task ValidateSupplierForUpdateAsync(int newSupplierId, int existingSupplierId, bool isCompleting)
+    {
+        var supplier = await GetSupplierOrThrowAsync(newSupplierId);
+        var isChangingSupplier = newSupplierId != existingSupplierId;
+
+        if (isChangingSupplier)
+        {
+            if (supplier.DeletedAt != null)
+            {
+                throw new NotFoundException($"Không tìm thấy nhà cung cấp với mã ID: {newSupplierId}.");
+            }
+            if (!supplier.IsActive)
+            {
+                throw new BadRequestException("Không thể chọn nhà cung cấp này vì đang ở trạng thái ngừng hợp tác!");
+            }
+        }
+
+        if (isCompleting)
+        {
+            if (supplier.DeletedAt != null)
+            {
+                throw new BadRequestException("Không thể hoàn thành phiếu nhập hàng vì nhà cung cấp này đã bị xóa khỏi hệ thống. Vui lòng đổi sang nhà cung cấp đang hoạt động trước khi duyệt phiếu.");
+            }
+            if (!supplier.IsActive)
+            {
+                throw new BadRequestException("Không thể hoàn thành phiếu nhập hàng vì nhà cung cấp này đã ngừng hợp tác. Vui lòng đổi sang nhà cung cấp đang hoạt động trước khi duyệt phiếu.");
+            }
+        }
+    }
+
+    private async Task<string> GenerateUniquePoCodeAsync(DateTime utcNow)
+    {
+        string poCode;
+        do
+        {
+            var suffix = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+            poCode = $"PO-{utcNow:yyyyMMdd}-{suffix}";
+        }
+        while (await context.PurchaseOrders.AnyAsync(p => p.PoCode == poCode));
+        return poCode;
+    }
+
+    private static void PopulateItemsAndApplyStock(
+        PurchaseOrder po,
+        IEnumerable<PurchaseOrderItemCreateRequestDto> items,
+        IReadOnlyDictionary<int, ProductVariant> variantMap,
+        bool applyStock)
+    {
+        foreach (var itemDto in items)
+        {
+            po.Items.Add(new PurchaseOrderItem
+            {
+                PurchaseOrderId = po.PurchaseOrderId,
+                VariantId = itemDto.VariantId,
+                ImportPrice = itemDto.ImportPrice,
+                Quantity = itemDto.Quantity
+            });
+
+            if (applyStock)
+            {
+                ApplyCompletedPurchaseOrderItem(variantMap[itemDto.VariantId], itemDto);
+            }
+        }
+    }
+
+    private async Task<List<ProductVariant>> ValidateAndGetVariantsAsync(IEnumerable<int> variantIdList, bool lockForUpdate = false)
+    {
+        var sortedVariantIds = variantIdList.Distinct().OrderBy(id => id).ToArray();
+        if (sortedVariantIds.Length == 0)
+        {
+            return [];
+        }
+
+        // Khóa dòng theo thứ tự variant_id tăng dần để tránh deadlock khi nhiều luồng nhập/bán chạy song song
+        var variants = lockForUpdate
+            ? await context.ProductVariants
+                .FromSqlInterpolated($"SELECT * FROM product_variants WHERE variant_id = ANY({sortedVariantIds}) ORDER BY variant_id FOR UPDATE")
+                .ToListAsync()
+            : await context.ProductVariants
+                .Where(v => sortedVariantIds.Contains(v.VariantId))
+                .ToListAsync();
+
+        var missingIds = sortedVariantIds.Except(variants.Select(v => v.VariantId)).ToList();
         if (missingIds.Count > 0)
         {
             throw new NotFoundException($"Không tìm thấy các biến thể sản phẩm có mã: {string.Join(", ", missingIds)}.");
@@ -310,7 +341,29 @@ public class PurchaseOrderService(AppDbContext context, ICacheService cache) : I
             throw new BadRequestException($"Các biến thể sau đã ngưng kinh doanh, không thể nhập hàng: {names}.");
         }
 
+        await EnsureParentProductsActiveAsync(variants);
         return variants;
+    }
+
+    private async Task EnsureParentProductsActiveAsync(IReadOnlyCollection<ProductVariant> variants)
+    {
+        // Tách query riêng thay vì Include để không đụng Outer Join với FOR UPDATE
+        var productIds = variants.Select(v => v.ProductId).Distinct().ToList();
+        var inactiveProducts = await context.Products
+            .AsNoTracking()
+            .Where(p => productIds.Contains(p.ProductId) && !p.IsActive)
+            .Select(p => new { p.ProductId, p.ProductName })
+            .ToDictionaryAsync(p => p.ProductId, p => p.ProductName);
+
+        var variantsOfInactiveProducts = variants
+            .Where(v => inactiveProducts.ContainsKey(v.ProductId))
+            .ToList();
+        if (variantsOfInactiveProducts.Count > 0)
+        {
+            var names = string.Join(", ", variantsOfInactiveProducts
+                .Select(v => $"{inactiveProducts[v.ProductId]} ({v.VariantName})"));
+            throw new BadRequestException($"Các sản phẩm sau đã ngưng kinh doanh, không thể nhập hàng: {names}.");
+        }
     }
 
     private static void ValidatePurchaseOrderItems(
@@ -333,12 +386,28 @@ public class PurchaseOrderService(AppDbContext context, ICacheService cache) : I
                     $"Đơn giá nhập của \"{variant.VariantName}\" phải lớn hơn 0.");
             }
 
-            if (variant.Price > 0 && itemDto.ImportPrice >= variant.Price)
+            if (itemDto.ImportPrice != Math.Truncate(itemDto.ImportPrice))
             {
                 throw new BadRequestException(
-                    $"Đơn giá nhập của \"{variant.VariantName}\" ({itemDto.ImportPrice:N0} ₫) phải nhỏ hơn giá bán hiện tại ({variant.Price:N0} ₫). Vui lòng kiểm tra lại giá nhập hoặc cập nhật giá bán trước.");
+                    $"Đơn giá nhập của \"{variant.VariantName}\" phải là số nguyên VNĐ (không chứa phần thập phân).");
             }
         }
+    }
+
+    private static decimal CalculateAndValidateTotalCost(IEnumerable<PurchaseOrderItemCreateRequestDto> items)
+    {
+        decimal totalCost = 0m;
+        foreach (var item in items)
+        {
+            var lineTotal = item.ImportPrice * item.Quantity;
+            if (lineTotal > MaxMonetaryAmount || totalCost > MaxMonetaryAmount - lineTotal)
+            {
+                throw new BadRequestException(
+                    $"Tổng giá trị phiếu nhập vượt quá giới hạn tối đa cho phép ({MaxMonetaryAmount:N0} ₫). Vui lòng kiểm tra lại đơn giá hoặc tách thành nhiều phiếu.");
+            }
+            totalCost += lineTotal;
+        }
+        return totalCost;
     }
 
     private static void ApplyCompletedPurchaseOrderItem(
