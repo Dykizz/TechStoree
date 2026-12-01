@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
@@ -7,11 +8,12 @@ import '../../core/models/promotion.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/providers/theme_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/search_debounce.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_date_range_picker.dart';
 import '../../core/widgets/app_dropdown.dart';
+import '../../core/widgets/app_filter_search_field.dart';
 import '../../core/widgets/app_pagination.dart';
-import '../../core/widgets/app_search_field.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/data_table_container.dart';
@@ -34,6 +36,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   final dateFormat = DateFormat('dd/MM/yyyy HH:mm');
   final dateFormatDate = DateFormat('dd/MM/yyyy');
   final TextEditingController _searchCtrl = TextEditingController();
+  final SearchDebounce _searchDebounce = SearchDebounce();
 
   String _searchQuery = '';
   String _selectedDiscountType = 'Tất cả';
@@ -67,11 +70,24 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   void _loadData() {
     final apiService = Provider.of<ApiService>(context, listen: false);
     final token = Provider.of<AuthProvider>(context, listen: false).token;
-    _promotionsFuture = apiService.getAdminPromotions(token: token);
+    _promotionsFuture = apiService.getAdminPromotions(
+      token: token,
+      search: _searchQuery,
+    );
+  }
+
+  void _applySearchQuery(String query) {
+    if (!mounted) return;
+    setState(() {
+      _searchQuery = query;
+      _currentPage = 1;
+      _loadData();
+    });
   }
 
   @override
   void dispose() {
+    _searchDebounce.dispose();
     try {
       Provider.of<ApiService>(context, listen: false).removeListener(_onApiServiceChanged);
     } catch (_) {}
@@ -99,6 +115,20 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       _selectedStatus != 'Tất cả' ||
       _selectedDateRange != null;
 
+  void _resetFilters() {
+    _searchDebounce.cancel();
+    final hadSearch = _searchQuery.isNotEmpty;
+    setState(() {
+      _searchCtrl.clear();
+      _searchQuery = '';
+      _selectedDiscountType = 'Tất cả';
+      _selectedStatus = 'Tất cả';
+      _selectedDateRange = null;
+      _currentPage = 1;
+      if (hadSearch) _loadData();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final apiService = Provider.of<ApiService>(context, listen: false);
@@ -116,14 +146,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
 
         var promotions = snapshot.data ?? [];
 
-        // Apply Local Search & Filters
-        if (_searchQuery.isNotEmpty) {
-          promotions = promotions.where((p) =>
-            p.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-            p.description.toLowerCase().contains(_searchQuery.toLowerCase())
-          ).toList();
-        }
-
+        // Apply Local Filters
         if (_selectedDiscountType != 'Tất cả') {
           promotions = promotions.where((p) => p.discountType == _selectedDiscountType).toList();
         }
@@ -178,42 +201,61 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
 
               // Filter Bar
               FilterBar(
-                searchField: AppSearchField<Promotion>(
+                showResetButton: _hasActiveFilters,
+                onResetFilters: _resetFilters,
+                searchField: AppFilterSearchField(
                   controller: _searchCtrl,
                   hintText: 'Tìm kiếm tên khuyến mãi, mô tả...',
-                  items: promotions,
-                  searchFilter: (p, q) => p.name.toLowerCase().contains(q.toLowerCase()) ||
-                      p.description.toLowerCase().contains(q.toLowerCase()),
-                  itemLabel: (p) => p.name,
-                  itemSubtitle: (p) => '${p.formattedDiscountValue(currencyFormat)} • ${p.status}',
-                  onSelected: (p) => setState(() => _searchQuery = p.name),
-                  onSubmitted: (val) => setState(() => _searchQuery = val),
-                  onCleared: () => setState(() => _searchQuery = ''),
+                  onChanged: (val) => _searchDebounce.onChanged(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
+                  onSubmitted: (val) => _searchDebounce.submit(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
+                  onCleared: () => _searchDebounce.submit(
+                    '',
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
                 ),
                 filters: [
                   AppDropdown<String>(
+                    height: 40,
                     value: _selectedDiscountType,
-                    labelText: 'Loại giảm giá',
                     items: const [
-                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả loại')),
-                      DropdownMenuItem(value: 'PERCENTAGE', child: Text('Phần trăm (%)')),
-                      DropdownMenuItem(value: 'FIXED_AMOUNT', child: Text('Tiền cố định (VNĐ)')),
+                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả loại', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'PERCENTAGE', child: Text('Phần trăm', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'FIXED_AMOUNT', child: Text('Tiền cố định', overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (val) {
-                      if (val != null) setState(() => _selectedDiscountType = val);
+                      if (val != null) {
+                        setState(() {
+                          _selectedDiscountType = val;
+                          _currentPage = 1;
+                        });
+                      }
                     },
                   ),
                   AppDropdown<String>(
+                    height: 40,
                     value: _selectedStatus,
-                    labelText: 'Trạng thái',
                     items: const [
-                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả trạng thái')),
-                      DropdownMenuItem(value: 'ACTIVE', child: Text('Đang diễn ra (ACTIVE)')),
-                      DropdownMenuItem(value: 'UPCOMING', child: Text('Sắp diễn ra (UPCOMING)')),
-                      DropdownMenuItem(value: 'EXPIRED', child: Text('Đã hết hạn (EXPIRED)')),
+                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả trạng thái', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'ACTIVE', child: Text('Đang diễn ra', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'UPCOMING', child: Text('Sắp diễn ra', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'EXPIRED', child: Text('Đã hết hạn', overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (val) {
-                      if (val != null) setState(() => _selectedStatus = val);
+                      if (val != null) {
+                        setState(() {
+                          _selectedStatus = val;
+                          _currentPage = 1;
+                        });
+                      }
                     },
                   ),
                   _buildDateRangeFilter(
@@ -223,52 +265,6 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                     textSecondary: textSecondary,
                   ),
                 ],
-                secondaryRow: _hasActiveFilters
-                    ? Row(
-                        children: [
-                          Text('Đang áp dụng lọc:', style: TextStyle(fontSize: 11.5, color: textSecondary, fontWeight: FontWeight.w500)),
-                          const SizedBox(width: 8),
-                          if (_selectedDateRange != null)
-                            Chip(
-                              label: Text(
-                                'Thời gian: ${dateFormatDate.format(_selectedDateRange!.start)} - ${dateFormatDate.format(_selectedDateRange!.end)}',
-                                style: const TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w600),
-                              ),
-                              backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-                              side: BorderSide.none,
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              deleteIcon: const Icon(Icons.close, size: 14, color: AppColors.primary),
-                              onDeleted: () {
-                                setState(() {
-                                  _selectedDateRange = null;
-                                  _currentPage = 1;
-                                });
-                              },
-                            ),
-                          const Spacer(),
-                          TextButton.icon(
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            icon: const Icon(Icons.refresh_rounded, size: 14, color: AppColors.danger),
-                            label: const Text('Đặt lại bộ lọc', style: TextStyle(fontSize: 11.5, color: AppColors.danger)),
-                            onPressed: () {
-                              setState(() {
-                                _searchCtrl.clear();
-                                _searchQuery = '';
-                                _selectedDiscountType = 'Tất cả';
-                                _selectedStatus = 'Tất cả';
-                                _selectedDateRange = null;
-                                _currentPage = 1;
-                              });
-                            },
-                          ),
-                        ],
-                      )
-                    : null,
               ),
 
               // Data Table Container
@@ -450,9 +446,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
 
   Widget _buildDiscountTypeChip(String type) {
     if (type == 'PERCENTAGE') {
-      return const StatusBadge(label: 'Phần trăm (%)', isInfo: true);
+      return const StatusBadge(label: 'Phần trăm', isInfo: true);
     }
-    return const StatusBadge(label: 'Tiền cố định (VNĐ)', isWarning: true);
+    return const StatusBadge(label: 'Tiền cố định', isWarning: true);
   }
 
   Widget _buildStatusChip(Promotion promo) {
@@ -486,7 +482,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       onTap: _pickDateRange,
       borderRadius: BorderRadius.circular(6),
       child: Container(
-        height: 44,
+        height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: fillColor,
@@ -631,7 +627,17 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                             title: Text(item.fullName, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: textPrimary)),
                             subtitle: Row(
                               children: [
-                                Text('Giá gốc: ${currencyFormat.format(item.originalPrice)}', style: TextStyle(fontSize: 11, color: textSecondary)),
+                                Text('Giá gốc: ', style: TextStyle(fontSize: 11, color: textSecondary)),
+                                Text(
+                                  currencyFormat.format(item.originalPrice),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: textSecondary,
+                                    decoration: item.promotionalPrice < item.originalPrice
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
+                                ),
                                 const SizedBox(width: 6),
                                 Text(
                                   '➔ ${currencyFormat.format(item.promotionalPrice)}',
@@ -788,6 +794,9 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
     final isEditing = promo != null;
 
     String formatDiscountInit(double val) {
+      if (promo!.discountType == 'FIXED_AMOUNT') {
+        return NumberFormat('#,###', 'en_US').format(val.round());
+      }
       if (val == val.roundToDouble()) {
         return val.toInt().toString();
       }
@@ -905,16 +914,18 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
     });
   }
 
-  double _parseDiscountValue() {
+  double? _parseDiscountValueStrict() {
     final text = _discountValCtrl.text.trim();
-    if (text.isEmpty) return 0;
+    if (text.isEmpty) return null;
     if (_discountType == 'PERCENTAGE') {
-      return double.tryParse(text.replaceAll(',', '.')) ?? 0;
+      return double.tryParse(text.replaceAll(',', '.'));
     } else {
       final cleaned = text.replaceAll(',', '').replaceAll('.', '');
-      return double.tryParse(cleaned) ?? 0;
+      return cleaned.isNotEmpty ? double.tryParse(cleaned) : null;
     }
   }
+
+  double _parseDiscountValue() => _parseDiscountValueStrict() ?? 0;
 
   double _calculatePromoPrice(double originalPrice) {
     final dVal = _parseDiscountValue();
@@ -937,7 +948,17 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
       return;
     }
 
-    final dVal = _parseDiscountValue();
+    if (_discountValCtrl.text.trim().isEmpty) {
+      AppToast.warning(context, 'Vui lòng nhập mức giảm giá');
+      return;
+    }
+
+    final dVal = _parseDiscountValueStrict();
+    if (dVal == null || dVal.isNaN || dVal.isInfinite) {
+      AppToast.warning(context, 'Mức giảm giá phải là số hợp lệ');
+      return;
+    }
+
     if (dVal <= 0) {
       AppToast.warning(context, 'Mức giảm giá phải lớn hơn 0');
       return;
@@ -951,6 +972,20 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
     if (_selectedVariantIds.isEmpty) {
       AppToast.warning(context, 'Vui lòng chọn ít nhất một sản phẩm để áp dụng khuyến mãi');
       return;
+    }
+
+    if (_discountType == 'FIXED_AMOUNT') {
+      for (final variant in _availableVariants) {
+        if (_selectedVariantIds.contains(variant.variantId) &&
+            variant.price > 0 &&
+            dVal >= variant.price) {
+          AppToast.warning(
+            context,
+            'Mức giảm (${currencyFormat.format(dVal)}) phải nhỏ hơn giá gốc của "${variant.productName}" (${currencyFormat.format(variant.price)})',
+          );
+          return;
+        }
+      }
     }
 
     setState(() => _isSaving = true);
@@ -1082,11 +1117,16 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
                             value: _discountType,
                             labelText: 'Loại giảm giá (*)',
                             items: const [
-                              DropdownMenuItem(value: 'PERCENTAGE', child: Text('Phần trăm (%)')),
-                              DropdownMenuItem(value: 'FIXED_AMOUNT', child: Text('Cố định (VNĐ)')),
+                              DropdownMenuItem(value: 'PERCENTAGE', child: Text('Phần trăm')),
+                              DropdownMenuItem(value: 'FIXED_AMOUNT', child: Text('Tiền cố định')),
                             ],
                             onChanged: (v) {
-                              if (v != null) setState(() => _discountType = v);
+                              if (v != null && v != _discountType) {
+                                setState(() {
+                                  _discountType = v;
+                                  _discountValCtrl.clear();
+                                });
+                              }
                             },
                           ),
                         ),
@@ -1095,8 +1135,11 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
                           child: AppTextField(
                             controller: _discountValCtrl,
                             keyboardType: TextInputType.number,
-                            labelText: _discountType == 'PERCENTAGE' ? 'Mức giảm (%)(*)' : 'Mức giảm (VNĐ)(*)',
-                            hintText: _discountType == 'PERCENTAGE' ? 'Ví dụ: 15' : 'Ví dụ: 500000',
+                            inputFormatters: _discountType == 'FIXED_AMOUNT'
+                                ? [CurrencyInputFormatter()]
+                                : [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                            labelText: _discountType == 'PERCENTAGE' ? 'Mức giảm (%)(*)' : 'Mức giảm (*)',
+                            hintText: _discountType == 'PERCENTAGE' ? 'Ví dụ: 15' : 'Ví dụ: 500,000',
                             onChanged: (_) => setState(() {}),
                           ),
                         ),
@@ -1434,7 +1477,9 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
                                               style: TextStyle(
                                                 fontSize: 10.5,
                                                 color: textSecondary,
-                                                decoration: isAdded && dVal > 0 ? TextDecoration.lineThrough : null,
+                                                decoration: dVal > 0 && promoPrice < item.price
+                                                    ? TextDecoration.lineThrough
+                                                    : null,
                                               ),
                                             ),
                                             if (dVal > 0) ...[
@@ -1592,7 +1637,17 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
                                   ),
                                   subtitle: Row(
                                     children: [
-                                      Text('Giá gốc: ${currencyFormat.format(item.price)}', style: TextStyle(fontSize: 11, color: textSecondary)),
+                                      Text('Giá gốc: ', style: TextStyle(fontSize: 11, color: textSecondary)),
+                                      Text(
+                                        currencyFormat.format(item.price),
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: textSecondary,
+                                          decoration: dVal > 0 && promoPrice < item.price
+                                              ? TextDecoration.lineThrough
+                                              : null,
+                                        ),
+                                      ),
                                       if (dVal > 0) ...[
                                         const SizedBox(width: 4),
                                         Text(
