@@ -11,6 +11,17 @@ public class ProductQueryFilter : PaginationParams
     public int? CategoryId { get; set; }
 
     /// <summary>
+    /// Lọc sản phẩm theo danh sách nhiều mã danh mục cùng lúc
+    /// </summary>
+    public List<int>? CategoryIds { get; set; }
+
+    /// <summary>
+    /// Lọc sản phẩm theo tình trạng tồn kho: true (còn hàng), false (hết hàng)
+    /// </summary>
+    /// <example>true</example>
+    public bool? InStock { get; set; }
+
+    /// <summary>
     /// Lọc sản phẩm có giá biến thể từ mức tối thiểu này trở lên (VNĐ)
     /// </summary>
     /// <example>10000000</example>

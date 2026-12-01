@@ -48,9 +48,28 @@ public class ProductService(AppDbContext context, ICloudinaryService cloudinaryS
                 (p.Category != null && p.Category.CategoryName.ToLower().Contains(search)));
         }
 
-        if (filter.CategoryId.HasValue)
+        var categoryIds = ResolveCategoryIds(filter);
+        if (categoryIds.Count == 1)
         {
-            query = query.Where(p => p.CategoryId == filter.CategoryId.Value);
+            var singleCategoryId = categoryIds[0];
+            query = query.Where(p => p.CategoryId == singleCategoryId);
+        }
+        else if (categoryIds.Count > 1)
+        {
+            query = query.Where(p => categoryIds.Contains(p.CategoryId));
+        }
+
+        if (filter.InStock == true)
+        {
+            query = isAdmin
+                ? query.Where(p => p.Variants.Any(v => v.StockQuantity > 0))
+                : query.Where(p => p.Variants.Any(v => v.IsActive && v.StockQuantity > 0));
+        }
+        else if (filter.InStock == false)
+        {
+            query = isAdmin
+                ? query.Where(p => !p.Variants.Any(v => v.StockQuantity > 0))
+                : query.Where(p => !p.Variants.Any(v => v.IsActive && v.StockQuantity > 0));
         }
 
         if (filter.MinPrice.HasValue)
@@ -386,5 +405,22 @@ public class ProductService(AppDbContext context, ICloudinaryService cloudinaryS
             .ToListAsync();
 
         return rows.ToDictionary(r => r.VariantId, r => r.ImportPrice);
+    }
+
+    internal static List<int> ResolveCategoryIds(ProductQueryFilter filter)
+    {
+        var ids = new HashSet<int>();
+        if (filter.CategoryId.HasValue && filter.CategoryId.Value > 0)
+        {
+            ids.Add(filter.CategoryId.Value);
+        }
+        if (filter.CategoryIds is { Count: > 0 })
+        {
+            foreach (var cid in filter.CategoryIds)
+            {
+                if (cid > 0) ids.Add(cid);
+            }
+        }
+        return ids.ToList();
     }
 }

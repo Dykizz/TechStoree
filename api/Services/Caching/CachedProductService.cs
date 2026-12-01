@@ -60,10 +60,27 @@ public class CachedProductService(
                 $"ts-prod-{p.ProductId}".Contains(keyword));
         }
 
-        // 5. Lọc theo Danh mục (CategoryId)
-        if (filter.CategoryId.HasValue)
+        // 5. Lọc theo Danh mục (CategoryId / CategoryIds)
+        var categoryIds = ProductService.ResolveCategoryIds(filter);
+        if (categoryIds.Count == 1)
         {
-            query = query.Where(p => p.CategoryId == filter.CategoryId.Value);
+            var singleCategoryId = categoryIds[0];
+            query = query.Where(p => p.CategoryId == singleCategoryId);
+        }
+        else if (categoryIds.Count > 1)
+        {
+            var idSet = categoryIds.ToHashSet();
+            query = query.Where(p => idSet.Contains(p.CategoryId));
+        }
+
+        // 5b. Lọc theo tình trạng tồn kho (InStock)
+        if (filter.InStock == true)
+        {
+            query = query.Where(p => p.TotalStock > 0);
+        }
+        else if (filter.InStock == false)
+        {
+            query = query.Where(p => p.TotalStock <= 0);
         }
 
         // 6. Lọc theo khoảng giá biến thể (MinPrice / MaxPrice)
