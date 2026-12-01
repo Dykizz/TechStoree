@@ -217,6 +217,24 @@ public class OrderItemDto
     public int VariantId { get; set; }
 
     /// <summary>
+    /// Mã ID sản phẩm cha của biến thể
+    /// </summary>
+    /// <example>10</example>
+    public int? ProductId { get; set; }
+
+    /// <summary>
+    /// Mã ID danh mục của sản phẩm
+    /// </summary>
+    /// <example>2</example>
+    public int? CategoryId { get; set; }
+
+    /// <summary>
+    /// Tên danh mục của sản phẩm
+    /// </summary>
+    /// <example>Tai nghe &amp; Âm thanh</example>
+    public string? CategoryName { get; set; }
+
+    /// <summary>
     /// Tên sản phẩm đã mua (Snapshot)
     /// </summary>
     /// <example>iPhone 16 Pro Max 256GB</example>

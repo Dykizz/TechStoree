@@ -295,6 +295,9 @@ public class OrderService(AppDbContext dbContext, IVoucherService voucherService
         var query = dbContext.Orders
             .AsNoTracking()
             .Include(o => o.Items)
+                .ThenInclude(i => i.Variant)
+                    .ThenInclude(v => v!.Product)
+                        .ThenInclude(p => p!.Category)
             .Include(o => o.UpdatedByUser)
             .AsQueryable();
 
@@ -767,5 +770,8 @@ public class OrderService(AppDbContext dbContext, IVoucherService voucherService
             .Include(o => o.User)
             .Include(o => o.UpdatedByUser)
             .Include(o => o.Items)
+                .ThenInclude(i => i.Variant)
+                    .ThenInclude(v => v!.Product)
+                        .ThenInclude(p => p!.Category)
             .Include(o => o.Invoice);
 }
