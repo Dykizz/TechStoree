@@ -7,6 +7,7 @@ import '../providers/theme_provider.dart';
 
 /// Formatter tự động phân cách hàng nghìn bằng dấu phẩy (VD: 10,000,000) khi nhập giá
 class CurrencyInputFormatter extends TextInputFormatter {
+  static const int maxDigits = 12;
   final NumberFormat _formatter = NumberFormat('#,###', 'en_US');
 
   @override
@@ -14,13 +15,32 @@ class CurrencyInputFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    if (newValue.text.isEmpty) {
-      return newValue.copyWith(text: '');
+    if (newValue.text == oldValue.text) {
+      return newValue;
     }
 
-    final digitsOnly = newValue.text.replaceAll(RegExp(r'[^\d]'), '');
+    // Không format khi bộ gõ (IME tiếng Việt trên Windows) đang composing để tránh lặp ký tự
+    if (newValue.composing.isValid && !newValue.composing.isCollapsed) {
+      return newValue;
+    }
+
+    if (newValue.text.isEmpty) {
+      return const TextEditingValue(
+        text: '',
+        selection: TextSelection.collapsed(offset: 0),
+      );
+    }
+
+    var digitsOnly = newValue.text.replaceAll(RegExp(r'[^\d]'), '');
     if (digitsOnly.isEmpty) {
-      return newValue.copyWith(text: '');
+      return const TextEditingValue(
+        text: '',
+        selection: TextSelection.collapsed(offset: 0),
+      );
+    }
+
+    if (digitsOnly.length > maxDigits) {
+      digitsOnly = digitsOnly.substring(0, maxDigits);
     }
 
     final number = int.tryParse(digitsOnly);
@@ -28,9 +48,27 @@ class CurrencyInputFormatter extends TextInputFormatter {
 
     final formatted = _formatter.format(number);
 
+    // Giữ đúng vị trí con trỏ tương ứng với số chữ số đứng trước con trỏ
+    final rawCursor = newValue.selection.end.clamp(0, newValue.text.length);
+    final digitsBeforeCursor = newValue.text
+        .substring(0, rawCursor)
+        .replaceAll(RegExp(r'[^\d]'), '')
+        .length
+        .clamp(0, digitsOnly.length);
+
+    int targetOffset = 0;
+    int seenDigits = 0;
+    while (targetOffset < formatted.length && seenDigits < digitsBeforeCursor) {
+      final code = formatted.codeUnitAt(targetOffset);
+      if (code >= 48 && code <= 57) {
+        seenDigits++;
+      }
+      targetOffset++;
+    }
+
     return TextEditingValue(
       text: formatted,
-      selection: TextSelection.collapsed(offset: formatted.length),
+      selection: TextSelection.collapsed(offset: targetOffset),
     );
   }
 }

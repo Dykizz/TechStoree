@@ -7,6 +7,7 @@ import '../../core/constants/app_tokens.dart';
 import '../../core/models/invoice.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/amount_helper.dart';
 import '../../core/utils/date_preset_helper.dart';
 import '../../core/widgets/app_date_range_picker.dart';
 import '../../core/widgets/master_detail_quick_view_layout.dart';
@@ -179,8 +180,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   }
 
   void _applyCustomAmount() {
-    final min = DatePresetHelper.parseAmount(_minAmountCtrl.text);
-    final max = DatePresetHelper.parseAmount(_maxAmountCtrl.text);
+    final min = AmountHelper.parseAmount(_minAmountCtrl.text);
+    final max = AmountHelper.parseAmount(_maxAmountCtrl.text);
 
     // Không kích hoạt nếu khoảng giá không hợp lệ (min > max)
     if (min != null && max != null && min > max) {

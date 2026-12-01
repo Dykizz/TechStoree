@@ -15,6 +15,8 @@ class AppSearchField<T extends Object> extends StatefulWidget {
   final ValueChanged<T>? onSelected;
   final ValueChanged<String>? onSubmitted;
   final VoidCallback? onCleared;
+  final double height;
+  final double borderRadius;
 
   const AppSearchField({
     super.key,
@@ -29,6 +31,8 @@ class AppSearchField<T extends Object> extends StatefulWidget {
     this.onSelected,
     this.onSubmitted,
     this.onCleared,
+    this.height = 34,
+    this.borderRadius = 4,
   });
 
   @override
@@ -79,52 +83,62 @@ class _AppSearchFieldState<T extends Object> extends State<AppSearchField<T>> {
         return ValueListenableBuilder<TextEditingValue>(
           valueListenable: textCtrl,
           builder: (context, value, child) {
-            return SizedBox(
-              height: 34,
-              child: TextFormField(
-                controller: textCtrl,
-                focusNode: focusNode,
-                onChanged: (val) {
-                  if (widget.onChanged != null) widget.onChanged!(val);
-                },
-                onFieldSubmitted: (val) {
-                  onFieldSubmitted();
-                  if (widget.onSubmitted != null) {
-                    widget.onSubmitted!(val);
-                  }
-                },
-                style: TextStyle(color: textPrimary, fontSize: 12),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: widget.hintText,
-                  hintStyle: TextStyle(color: textSecondary.withValues(alpha: 0.7), fontSize: 12),
-                  prefixIcon: Icon(widget.itemIcon ?? Icons.search_rounded, size: 16, color: textSecondary),
-                  suffixIcon: value.text.isNotEmpty
-                      ? IconButton(
-                          icon: Icon(Icons.close_rounded, size: 14, color: textSecondary),
-                          onPressed: () {
-                            textCtrl.clear();
-                            if (widget.onCleared != null) widget.onCleared!();
-                          },
-                        )
-                      : null,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  filled: true,
-                  fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFFFFFFF),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(4),
-                    borderSide: BorderSide(color: borderColor),
+            return AnimatedBuilder(
+              animation: focusNode,
+              builder: (context, _) {
+                final isFocused = focusNode.hasFocus;
+                return Container(
+                  height: widget.height,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF0F172A) : const Color(0xFFFFFFFF),
+                    borderRadius: BorderRadius.circular(widget.borderRadius),
+                    border: Border.all(
+                      color: isFocused ? AppColors.primary : borderColor,
+                      width: isFocused ? 1.5 : 1,
+                    ),
                   ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(4),
-                    borderSide: BorderSide(color: borderColor),
+                  child: TextFormField(
+                    controller: textCtrl,
+                    focusNode: focusNode,
+                    textAlignVertical: TextAlignVertical.center,
+                    onChanged: (val) {
+                      if (widget.onChanged != null) widget.onChanged!(val);
+                    },
+                    onFieldSubmitted: (val) {
+                      onFieldSubmitted();
+                      if (widget.onSubmitted != null) {
+                        widget.onSubmitted!(val);
+                      }
+                    },
+                    style: TextStyle(color: textPrimary, fontSize: 12),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      isCollapsed: true,
+                      hintText: widget.hintText,
+                      hintStyle: TextStyle(color: textSecondary.withValues(alpha: 0.7), fontSize: 12),
+                      prefixIcon: Icon(widget.itemIcon ?? Icons.search_rounded, size: 16, color: textSecondary),
+                      prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 24),
+                      suffixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 24),
+                      suffixIcon: value.text.isNotEmpty
+                          ? IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                              icon: Icon(Icons.close_rounded, size: 14, color: textSecondary),
+                              onPressed: () {
+                                textCtrl.clear();
+                                if (widget.onCleared != null) widget.onCleared!();
+                              },
+                            )
+                          : null,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                    ),
                   ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(4),
-                    borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-                  ),
-                ),
-              ),
+                );
+              },
             );
           },
         );

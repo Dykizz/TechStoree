@@ -13,6 +13,7 @@ class ScrollableTableWrapper extends StatefulWidget {
 
 class _ScrollableTableWrapperState extends State<ScrollableTableWrapper> {
   final ScrollController _scrollController = ScrollController();
+  bool _hasHorizontalOverflow = false;
 
   @override
   void dispose() {
@@ -20,11 +21,23 @@ class _ScrollableTableWrapperState extends State<ScrollableTableWrapper> {
     super.dispose();
   }
 
+  void _updateOverflow(ScrollMetrics metrics) {
+    if (metrics.axis != Axis.horizontal) return;
+    final overflow = metrics.maxScrollExtent > 0.5;
+    if (overflow != _hasHorizontalOverflow) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          setState(() => _hasHorizontalOverflow = overflow);
+        }
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // We add ScrollConfiguration to allow dragging with mouse (makes desktop scrolling easier)
+    // Allow mouse dragging on desktop and only reveal horizontal scrollbar when content overflows.
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(
         dragDevices: {
@@ -52,18 +65,23 @@ class _ScrollableTableWrapperState extends State<ScrollableTableWrapper> {
               radius: const Radius.circular(4),
               thickness: WidgetStateProperty.all(8.0),
             ),
-            child: Scrollbar(
-              controller: _scrollController,
-              thumbVisibility: true,
-              trackVisibility: true,
-              thickness: 8,
-              radius: const Radius.circular(4),
-              interactive: true,
-              child: SingleChildScrollView(
+            child: NotificationListener<ScrollMetricsNotification>(
+              onNotification: (notification) {
+                _updateOverflow(notification.metrics);
+                return false;
+              },
+              child: Scrollbar(
                 controller: _scrollController,
-                scrollDirection: Axis.horizontal,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.only(bottom: 12),
+                thumbVisibility: _hasHorizontalOverflow,
+                trackVisibility: _hasHorizontalOverflow,
+                thickness: 8,
+                radius: const Radius.circular(4),
+                interactive: true,
+                child: SingleChildScrollView(
+                  controller: _scrollController,
+                  scrollDirection: Axis.horizontal,
+                  physics: const ClampingScrollPhysics(),
+                  padding: EdgeInsets.only(bottom: _hasHorizontalOverflow ? 12 : 0),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minWidth: constraints.maxWidth),
                   child: Theme(
@@ -87,7 +105,8 @@ class _ScrollableTableWrapperState extends State<ScrollableTableWrapper> {
                 ),
               ),
             ),
-          );
+          ),
+        );
         },
       ),
     );

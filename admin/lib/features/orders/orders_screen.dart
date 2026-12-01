@@ -8,6 +8,7 @@ import '../../core/constants/order_status.dart';
 import '../../core/models/order.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/amount_helper.dart';
 import '../../core/utils/date_preset_helper.dart';
 import '../../core/widgets/app_date_range_picker.dart';
 import '../../core/widgets/app_toast.dart';
@@ -168,8 +169,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   void _applyCustomAmount() {
-    final min = DatePresetHelper.parseAmount(_minAmountCtrl.text);
-    final max = DatePresetHelper.parseAmount(_maxAmountCtrl.text);
+    final min = AmountHelper.parseAmount(_minAmountCtrl.text);
+    final max = AmountHelper.parseAmount(_maxAmountCtrl.text);
 
     if (min != null && max != null && min > max) {
       return;

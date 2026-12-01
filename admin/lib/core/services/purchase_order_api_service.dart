@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../models/purchase_order.dart';
+import '../utils/app_date_formatter.dart';
 import 'base_api_service.dart';
 
 mixin PurchaseOrderApiService on BaseApiService {
@@ -20,6 +21,8 @@ mixin PurchaseOrderApiService on BaseApiService {
     String? status,
     int? supplierId,
     String? search,
+    DateTime? fromDate,
+    DateTime? toDate,
     String sortBy = 'createdAt',
     bool isAscending = false,
     bool throwOnError = false,
@@ -40,6 +43,12 @@ mixin PurchaseOrderApiService on BaseApiService {
       }
       if (search != null && search.trim().isNotEmpty) {
         queryParams['search'] = search.trim();
+      }
+      if (fromDate != null) {
+        queryParams['fromDate'] = AppDateFormatter.toApiRangeStartUtcIso(fromDate);
+      }
+      if (toDate != null) {
+        queryParams['toDate'] = AppDateFormatter.toApiRangeEndUtcIso(toDate);
       }
 
       final uri = Uri.parse('$baseUrl/purchase-orders')
@@ -105,7 +114,7 @@ mixin PurchaseOrderApiService on BaseApiService {
         );
       }
     } catch (e) {
-      if (kDebugMode) print('Error fetching paged purchase orders: $e');
+      debugPrint('Error fetching paged purchase orders: $e');
       if (throwOnError) rethrow;
     }
     return PurchaseOrderPagedResult(
@@ -153,13 +162,13 @@ mixin PurchaseOrderApiService on BaseApiService {
       final response = await httpGet(uri, token: token);
 
       if (response.statusCode == 200) {
-        final body = jsonDecode(response.body);
+        final body = jsonDecode(utf8.decode(response.bodyBytes));
         if (body['success'] == true && body['data'] != null) {
           return PurchaseOrder.fromJson(body['data'] as Map<String, dynamic>);
         }
       }
     } catch (e) {
-      if (kDebugMode) print('Error fetching PO detail: $e');
+      debugPrint('Error fetching PO detail: $e');
     }
     return null;
   }
