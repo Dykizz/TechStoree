@@ -1,10 +1,38 @@
 "use client";
+
 import Link from "next/link";
+import { useMemo } from "react";
+import CategoryShowcase from "@/components/home/CategoryShowcase";
 import HomeHero from "@/components/home/HomeHero";
-import HomeSearch from "@/components/search/HomeSearch";
 import ProductCard from "@/components/products/ProductCard";
+import { ArrowRightIcon } from "@/components/ui/icons";
 import { useCategories } from "@/hooks/queries/useCategories";
 import { useProducts } from "@/hooks/queries/useProducts";
+
+function ProductGridSkeleton() {
+  return (
+    <div
+      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"
+      aria-busy="true"
+      aria-label="Đang tải sản phẩm"
+    >
+      {Array.from({ length: 8 }).map((_, idx) => (
+        <div
+          key={idx}
+          className="bg-white border border-[#ebebeb] rounded-2xl overflow-hidden flex flex-col animate-pulse"
+        >
+          <div className="aspect-[4/3] bg-[#f3f3f5]" />
+          <div className="p-4 flex flex-col gap-2.5">
+            <div className="h-3 w-20 bg-[#efefef] rounded" />
+            <div className="h-4 w-4/5 bg-[#e8e8eb] rounded" />
+            <div className="h-4 w-2/3 bg-[#e8e8eb] rounded" />
+            <div className="mt-2 h-5 w-1/2 bg-[#efefef] rounded" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function HomePage() {
   const {
@@ -21,10 +49,12 @@ export default function HomePage() {
     refetch: refetchFeatured,
   } = useProducts({ pageSize: 8 });
 
-  const {
-    data: salesData,
-    refetch: refetchSales,
-  } = useProducts({ pageSize: 4, onSale: true });
+  const { data: catalogData } = useProducts({ pageSize: 100 });
+
+  const { data: salesData, refetch: refetchSales } = useProducts({
+    pageSize: 4,
+    onSale: true,
+  });
 
   const products = featuredData?.items || [];
   const sales = salesData?.items || [];
@@ -34,6 +64,14 @@ export default function HomePage() {
     ? "Chưa thể tải sản phẩm. Vui lòng kiểm tra kết nối hoặc thử lại."
     : "";
 
+  const categoryCountMap = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const item of catalogData?.items ?? []) {
+      map.set(item.categoryId, (map.get(item.categoryId) ?? 0) + 1);
+    }
+    return map;
+  }, [catalogData?.items]);
+
   const handleRetry = () => {
     void refetchCats();
     void refetchFeatured();
@@ -42,99 +80,49 @@ export default function HomePage() {
 
   return (
     <main className="text-ink bg-white">
-      <HomeSearch />
       <HomeHero />
-      <section className="border-b border-border py-8 md:py-10" aria-label="Trải nghiệm mua sắm">
-        <div className="max-w-7xl mx-auto px-8 max-md:px-5">
-          <div className="grid grid-cols-3 max-md:grid-cols-1 gap-7 max-md:gap-3">
-            <Link href="#explore" className="group relative block px-3.5 py-4 pr-10 rounded-xl no-underline transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-4">
-              <span className="text-neutral-400 text-xs tracking-widest font-bold block transition-colors group-hover:text-brand">01 / KHÁM PHÁ</span>
-              <p className="mt-1.5 text-sm text-neutral-600">Chọn phiên bản phù hợp</p>
-              <i className="absolute right-3.5 top-1/2 -translate-y-1/2 text-lg not-italic text-muted transition-colors group-hover:text-brand" aria-hidden="true">↗</i>
-            </Link>
-            <Link href="/products" className="group relative block px-3.5 py-4 pr-10 rounded-xl no-underline transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-4">
-              <span className="text-neutral-400 text-xs tracking-widest font-bold block transition-colors group-hover:text-brand">02 / MINH BẠCH</span>
-              <p className="mt-1.5 text-sm text-neutral-600">Giá & tồn kho từ hệ thống</p>
-              <i className="absolute right-3.5 top-1/2 -translate-y-1/2 text-lg not-italic text-muted transition-colors group-hover:text-brand" aria-hidden="true">↗</i>
-            </Link>
-            <Link href="/profile" className="group relative block px-3.5 py-4 pr-10 rounded-xl no-underline transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-4">
-              <span className="text-neutral-400 text-xs tracking-widest font-bold block transition-colors group-hover:text-brand">03 / CÁ NHÂN</span>
-              <p className="mt-1.5 text-sm text-neutral-600">Hồ sơ và đơn hàng của bạn</p>
-              <i className="absolute right-3.5 top-1/2 -translate-y-1/2 text-lg not-italic text-muted transition-colors group-hover:text-brand" aria-hidden="true">↗</i>
+
+      {/* DANH MỤC SẢN PHẨM (LƯỚI 3x2 CÓ ICON & MÔ TẢ) */}
+      <section id="explore" className="py-14 max-md:py-10 scroll-mt-24">
+        <div className="max-w-[1280px] mx-auto px-6 max-md:px-4">
+          <div className="flex items-end max-md:items-start justify-between max-md:flex-col gap-4 mb-7">
+            <h2 className="text-2xl sm:text-3xl tracking-tight font-semibold text-ink">
+              Danh mục sản phẩm
+            </h2>
+            <Link
+              href="/products"
+              className="inline-flex items-center gap-1.5 text-ink text-sm no-underline font-semibold hover:text-brand transition-colors"
+            >
+              <span>Tất cả sản phẩm</span>
+              <ArrowRightIcon className="w-4 h-4 shrink-0" />
             </Link>
           </div>
+
+          <CategoryShowcase
+            categories={categories}
+            categoryCountMap={categoryCountMap}
+            loading={loadingCats}
+          />
         </div>
       </section>
-      <section id="explore" className="py-16 max-md:py-11 scroll-mt-24">
-        <div className="max-w-7xl mx-auto px-8 max-md:px-5">
-          <div className="flex items-end max-md:items-start justify-between max-md:flex-col gap-5 mb-7">
-            <div>
-              <p className="text-brand text-xs font-bold tracking-widest leading-relaxed uppercase">KHÁM PHÁ THEO NHU CẦU</p>
-              <h2 className="text-2xl sm:text-3xl lg:text-4xl tracking-tight font-semibold mt-2 text-ink">Không gian công nghệ.</h2>
-            </div>
-            <Link href="/products" className="text-ink text-sm no-underline font-semibold hover:text-brand transition-colors">
-              Tất cả sản phẩm →
-            </Link>
-          </div>
-          <div className="grid grid-cols-4 max-lg:grid-cols-2 max-sm:grid-cols-1 gap-3.5 mb-16">
-            {categories.map((cat, i) => (
-              <Link
-                key={cat.categoryId}
-                href={`/products?category=${cat.categoryId}`}
-                className="group grid grid-cols-[1fr_auto] gap-5 p-6 max-sm:p-4.5 bg-surface rounded-2xl text-ink no-underline border border-transparent transition-colors hover:border-brand"
-              >
-                <span className="col-span-full text-neutral-400 text-xs font-medium">{String(i + 1).padStart(2, "0")}</span>
-                <strong className="text-base font-semibold text-neutral-900 group-hover:text-brand transition-colors">{cat.categoryName}</strong>
-                <span className="text-neutral-400 group-hover:text-brand transition-colors" aria-hidden="true">↗</span>
-              </Link>
-            ))}
-          </div>
-          {loading ? (
-            <p className="py-10 text-muted leading-relaxed text-sm" role="status">
-              Đang tải sản phẩm…
-            </p>
-          ) : error ? (
-            <div className="py-10 text-muted leading-relaxed text-sm" role="alert">
-              <p className="text-red-600 mb-4">{error}</p>
-              <button
-                className="inline-flex gap-6 items-center justify-center border border-neutral-900 bg-neutral-900 text-white rounded-lg px-5.5 py-3.5 text-sm font-semibold no-underline cursor-pointer transition-colors hover:bg-brand hover:border-brand"
-                onClick={handleRetry}
-              >
-                Thử lại
-              </button>
-            </div>
-          ) : (
-            <>
-              <div className="flex items-end max-md:items-start justify-between max-md:flex-col gap-5 mb-7">
-                <h2 className="text-2xl sm:text-3xl lg:text-4xl tracking-tight font-semibold text-ink">Những lựa chọn nổi bật.</h2>
-              </div>
-              <div className="grid grid-cols-4 max-lg:grid-cols-2 max-sm:grid-cols-1 gap-5">
-                {products.map((product) => (
-                  <ProductCard key={product.productId} product={product} />
-                ))}
-              </div>
-              {!products.length && (
-                <p className="py-10 text-muted leading-relaxed text-sm">
-                  Cửa hàng chưa có sản phẩm. Hãy quay lại sau.
-                </p>
-              )}
-            </>
-          )}
-        </div>
-      </section>
+
+      {/* ƯU ĐÃI ĐANG DIỄN RA (NỀN SURFACE XEN KẼ) */}
       {!error && sales.length > 0 && (
-        <section className="py-16 max-md:py-11 scroll-mt-24 bg-surface">
-          <div className="max-w-7xl mx-auto px-8 max-md:px-5">
-            <div className="flex items-end max-md:items-start justify-between max-md:flex-col gap-5 mb-7">
-              <div>
-                <p className="text-brand text-xs font-bold tracking-widest leading-relaxed uppercase">ƯU ĐÃI ĐANG DIỄN RA</p>
-                <h2 className="text-2xl sm:text-3xl lg:text-4xl tracking-tight font-semibold mt-2 text-ink">Thêm giá trị cho lựa chọn.</h2>
-              </div>
-              <Link href="/products?onSale=true" className="text-ink text-sm no-underline font-semibold hover:text-brand transition-colors">
-                Xem ưu đãi →
+        <section className="py-14 max-md:py-10 scroll-mt-24 bg-surface border-y border-border/60">
+          <div className="max-w-[1280px] mx-auto px-6 max-md:px-4">
+            <div className="flex items-end max-md:items-start justify-between max-md:flex-col gap-4 mb-7">
+              <h2 className="text-2xl sm:text-3xl tracking-tight font-semibold text-ink">
+                Sản phẩm đang giảm giá
+              </h2>
+              <Link
+                href="/products?onSale=true"
+                className="inline-flex items-center gap-1.5 text-ink text-sm no-underline font-semibold hover:text-brand transition-colors"
+              >
+                <span>Xem tất cả ưu đãi</span>
+                <ArrowRightIcon className="w-4 h-4 shrink-0" />
               </Link>
             </div>
-            <div className="grid grid-cols-4 max-lg:grid-cols-2 max-sm:grid-cols-1 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {sales.map((product) => (
                 <ProductCard key={product.productId} product={product} />
               ))}
@@ -142,6 +130,52 @@ export default function HomePage() {
           </div>
         </section>
       )}
+
+      {/* SẢN PHẨM NỔI BẬT */}
+      <section className="py-14 max-md:py-10 scroll-mt-24 bg-white">
+        <div className="max-w-[1280px] mx-auto px-6 max-md:px-4">
+          <div className="flex items-end max-md:items-start justify-between max-md:flex-col gap-4 mb-7">
+            <h2 className="text-2xl sm:text-3xl tracking-tight font-semibold text-ink">
+              Sản phẩm nổi bật
+            </h2>
+            <Link
+              href="/products"
+              className="inline-flex items-center gap-1.5 text-ink text-sm no-underline font-semibold hover:text-brand transition-colors"
+            >
+              <span>Xem tất cả sản phẩm</span>
+              <ArrowRightIcon className="w-4 h-4 shrink-0" />
+            </Link>
+          </div>
+
+          {loading ? (
+            <ProductGridSkeleton />
+          ) : error ? (
+            <div
+              className="py-12 px-6 bg-surface border border-border rounded-2xl text-center text-sm"
+              role="alert"
+            >
+              <p className="text-brand font-medium mb-4">{error}</p>
+              <button
+                type="button"
+                className="inline-flex items-center justify-center border-none bg-brand text-white rounded-lg px-5 py-2.5 text-sm font-semibold cursor-pointer transition-colors hover:bg-brand-hover"
+                onClick={handleRetry}
+              >
+                Thử lại
+              </button>
+            </div>
+          ) : products.length === 0 ? (
+            <p className="py-10 text-muted leading-relaxed text-sm">
+              Cửa hàng chưa có sản phẩm. Hãy quay lại sau.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {products.map((product) => (
+                <ProductCard key={product.productId} product={product} />
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
     </main>
   );
 }

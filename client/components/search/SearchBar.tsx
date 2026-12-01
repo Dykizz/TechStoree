@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -32,6 +33,8 @@ interface SearchBarProps {
   onSearch: (query: string) => void;
   allProducts: ProductBaseDto[];
   placeholder?: string;
+  className?: string;
+  autoFocus?: boolean;
 }
 
 export default function SearchBar({
@@ -40,6 +43,8 @@ export default function SearchBar({
   onSearch,
   allProducts,
   placeholder = "Tìm kiếm máy tính, điện thoại, phụ kiện...",
+  className,
+  autoFocus = false,
 }: SearchBarProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -67,6 +72,18 @@ export default function SearchBar({
 
   // 4. Click outside để đóng dropdown
   useClickOutside(containerRef, () => setIsOpen(false), isOpen);
+
+  // 4b. Tự động focus vào ô tìm kiếm khi Header search panel mở ra
+  useEffect(() => {
+    if (!autoFocus) {
+      inputRef.current?.blur();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [autoFocus]);
 
   // 5. Quản lý lịch sử tìm kiếm
   const saveToRecent = useCallback((query: string) => {
@@ -131,10 +148,13 @@ export default function SearchBar({
   const isTyping = value.trim().length > 0;
 
   return (
-    <div className="relative w-full max-w-[580px] z-50" ref={containerRef}>
+    <div
+      className={cn("relative w-full max-w-[580px] z-50", className)}
+      ref={containerRef}
+    >
       <div
         className={cn(
-          "flex items-center gap-2.5 bg-white border-[1.5px] rounded-full py-2 px-4 transition-all duration-200 cursor-text",
+          "flex items-center gap-2.5 bg-white border-[1.5px] rounded-full py-2 px-4 transition-all duration-200 cursor-text focus-within:border-brand focus-within:shadow-[0_0_0_4px_rgba(189,32,45,0.12),0_4px_16px_rgba(0,0,0,0.08)]",
           isOpen
             ? "border-brand shadow-[0_0_0_4px_rgba(189,32,45,0.12),0_4px_16px_rgba(0,0,0,0.08)]"
             : "border-slate-200 shadow-[0_2px_8px_rgba(0,0,0,0.04)]"
@@ -167,7 +187,7 @@ export default function SearchBar({
           type="text"
           enterKeyHint="search"
           autoComplete="off"
-          className="min-w-0 w-full flex-1 border-none outline-none bg-transparent text-[0.95rem] text-slate-900 font-inherit placeholder:text-slate-400 placeholder:text-[0.9rem]"
+          className="min-w-0 w-full flex-1 border-none outline-none focus-visible:!outline-none bg-transparent text-[0.95rem] text-slate-900 font-inherit placeholder:text-slate-400 placeholder:text-[0.9rem]"
           aria-label="Tìm kiếm sản phẩm"
           placeholder={placeholder}
           value={value}

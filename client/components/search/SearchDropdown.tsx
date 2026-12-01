@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { formatPrice } from "@/lib/products-client";
+import { ArrowUpRightIcon } from "@/components/ui/icons";
 import type { AutocompleteResult } from "@/lib/search/search-engine";
 
 // Danh mục từ khóa thịnh hành gợi ý sẵn
@@ -155,8 +156,8 @@ export default function SearchDropdown({
                     <span className="flex-1 text-[0.88rem] font-semibold text-slate-800 whitespace-nowrap overflow-hidden text-ellipsis">
                       {kw}
                     </span>
-                    <span className="text-[0.85rem] text-slate-300 ml-2 transition-all group-hover:text-brand group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
-                      ↗
+                    <span className="text-slate-300 ml-2 transition-all group-hover:text-brand group-hover:translate-x-0.5 group-hover:-translate-y-0.5 inline-flex items-center">
+                      <ArrowUpRightIcon className="w-3.5 h-3.5" />
                     </span>
                   </div>
                 ))
