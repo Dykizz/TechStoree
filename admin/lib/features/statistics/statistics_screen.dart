@@ -9,7 +9,9 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_dropdown.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/page_header.dart';
+import 'models/statistics_export_report.dart';
 import 'models/statistics_models.dart';
+import 'services/statistics_pdf_exporter.dart';
 import 'services/statistics_service.dart';
 import 'widgets/category_sales_matrix_view.dart';
 import 'widgets/financial_matrix_view.dart';
@@ -30,6 +32,8 @@ class StatisticsScreen extends StatefulWidget {
 class _StatisticsScreenState extends State<StatisticsScreen> {
   int _selectedTabIndex = 0;
   bool _isLoading = true;
+  bool _isExportingCsv = false;
+  bool _isExportingPdf = false;
   String? _errorMessage;
 
   StatisticsDataset _dataset = StatisticsDataset.empty();
@@ -89,97 +93,63 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     }
   }
 
-  // Xuất file CSV theo Tab đang được chọn
-  Future<void> _exportActiveTabCsv() async {
-    if (_selectedTabIndex == 0) {
-      await _exportFinancialCsv();
-    } else if (_selectedTabIndex == 1) {
-      await _exportStaffCsv();
-    } else if (_selectedTabIndex == 2) {
-      await _exportProductCsv();
-    } else {
-      await _exportCategoryCsv();
-    }
-  }
+  /// Tạo báo cáo thống nhất cho Tab đang chọn để đảm bảo Excel (CSV) và PDF luôn trùng khớp 100%.
+  StatisticsExportReport _buildActiveTabExportReport() {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final exportedBy = authProvider.userName.isNotEmpty
+        ? authProvider.userName
+        : authProvider.userEmail;
 
-  // Xuất file CSV cho Tab 1
-  Future<void> _exportFinancialCsv() async {
-    final rows = StatisticsService.calculateFinancialMatrix(dataset: _dataset, year: _selectedYear);
-    final headers = ['Chỉ tiêu ($_selectedYear)', 'Quý 1', 'Quý 2', 'Quý 3', 'Quý 4', 'Tổng cộng'];
-    final dataRows = rows.map((r) => [r.metricName, r.q1, r.q2, r.q3, r.q4, r.total]).toList();
-
-    final path = await StatisticsService.exportCsvFile(
-      fileName: 'BaoCao_TaiChinh_$_selectedYear.csv',
-      headers: headers,
-      rows: dataRows,
-    );
-
-    if (mounted && path != null) {
-      AppToast.success(context, 'Đã xuất thành công: $path');
-    }
-  }
-
-  // Xuất file CSV cho Tab 2
-  Future<void> _exportStaffCsv() async {
-    final rows = StatisticsService.calculateStaffSalesMatrix(dataset: _dataset, year: _selectedYear);
-    final headers = ['Mã NV', 'Họ và tên nhân viên', 'Chức vụ', 'Quý 1', 'Quý 2', 'Quý 3', 'Quý 4', 'Tổng cộng'];
-    final dataRows = rows.map((r) => [r.staffCode, r.staffName, r.roleTitle, r.q1, r.q2, r.q3, r.q4, r.total]).toList();
-
-    final path = await StatisticsService.exportCsvFile(
-      fileName: 'BaoCao_DoanhSo_NhanVien_$_selectedYear.csv',
-      headers: headers,
-      rows: dataRows,
-    );
-
-    if (mounted && path != null) {
-      AppToast.success(context, 'Đã xuất thành công: $path');
-    }
-  }
-
-  // Xuất file CSV cho Tab 3
-  Future<void> _exportProductCsv() async {
-    final quarterlyRows = StatisticsService.calculateProductQuarterlySalesMatrix(dataset: _dataset, year: _selectedYear);
-    final headers = ['Mã SP', 'Tên sản phẩm', 'Quý 1', 'Quý 2', 'Quý 3', 'Quý 4', 'Tổng cộng'];
-    final dataRows = quarterlyRows.map((r) => [r.productCode, r.productName, r.q1, r.q2, r.q3, r.q4, r.total]).toList();
-
-    final path = await StatisticsService.exportCsvFile(
-      fileName: 'BaoCao_DoanhSo_SanPham_$_selectedYear.csv',
-      headers: headers,
-      rows: dataRows,
-    );
-
-    if (mounted && path != null) {
-      AppToast.success(context, 'Đã xuất thành công: $path');
-    }
-  }
-
-  // Xuất file CSV cho Tab 4
-  Future<void> _exportCategoryCsv() async {
-    final rows = StatisticsService.calculateCategorySalesMatrix(
+    return StatisticsService.buildExportReport(
       dataset: _dataset,
+      tabIndex: _selectedTabIndex,
       year: _selectedYear,
-      years: _selectedProductYears,
+      productYears: _selectedProductYears,
+      exportedBy: exportedBy,
     );
-    final headers = ['Mã loại', 'Tên loại sản phẩm', 'Quý 1', 'Quý 2', 'Quý 3', 'Quý 4', 'Tổng cộng', 'Tỷ trọng (%)'];
-    final dataRows = rows.map((r) => [
-      r.categoryCode,
-      r.categoryName,
-      r.q1,
-      r.q2,
-      r.q3,
-      r.q4,
-      r.totalQuarterly,
-      '${r.sharePercentage.toStringAsFixed(1)}%',
-    ]).toList();
+  }
 
-    final path = await StatisticsService.exportCsvFile(
-      fileName: 'BaoCao_DoanhSo_LoaiSanPham_$_selectedYear.csv',
-      headers: headers,
-      rows: dataRows,
-    );
+  // Xuất file Excel (CSV) theo Tab đang được chọn
+  Future<void> _exportActiveTabCsv() async {
+    if (_isExportingCsv || _isExportingPdf) return;
+    setState(() => _isExportingCsv = true);
 
-    if (mounted && path != null) {
-      AppToast.success(context, 'Đã xuất thành công: $path');
+    try {
+      final report = _buildActiveTabExportReport();
+      final path = await StatisticsService.exportCsvReport(report);
+      if (mounted && path != null) {
+        AppToast.success(context, 'Đã xuất Excel (CSV) thành công: $path');
+      }
+    } catch (e) {
+      if (mounted) {
+        AppToast.error(context, 'Xuất báo cáo Excel (CSV) thất bại: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isExportingCsv = false);
+      }
+    }
+  }
+
+  // Xuất báo cáo PDF theo Tab đang được chọn
+  Future<void> _exportActiveTabPdf() async {
+    if (_isExportingPdf || _isExportingCsv) return;
+    setState(() => _isExportingPdf = true);
+
+    try {
+      final report = _buildActiveTabExportReport();
+      final path = await StatisticsPdfExporter.exportPdfReport(report);
+      if (mounted && path != null) {
+        AppToast.success(context, 'Đã xuất PDF thành công: $path');
+      }
+    } catch (e) {
+      if (mounted) {
+        AppToast.error(context, 'Xuất báo cáo PDF thất bại: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isExportingPdf = false);
+      }
     }
   }
 
@@ -426,8 +396,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           PageHeader(
             title: 'Quản lý thống kê',
             subtitle: 'Theo dõi, phân tích báo cáo ma trận kinh doanh, nhân viên, sản phẩm và ngành hàng',
-            action: Row(
-              mainAxisSize: MainAxisSize.min,
+            action: Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 SizedBox(
                   width: 140,
@@ -447,12 +419,19 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     },
                   ),
                 ),
-                const SizedBox(width: 12),
                 AppButton(
-                  label: 'Xuất Excel',
-                  icon: Icons.file_download_outlined,
+                  label: 'Xuất Excel (CSV)',
+                  icon: Icons.table_chart_outlined,
                   variant: AppButtonVariant.outline,
-                  onPressed: _isLoading ? null : _exportActiveTabCsv,
+                  isLoading: _isExportingCsv,
+                  onPressed: (_isLoading || _isExportingPdf) ? null : _exportActiveTabCsv,
+                ),
+                AppButton(
+                  label: 'Xuất PDF',
+                  icon: Icons.picture_as_pdf_outlined,
+                  variant: AppButtonVariant.primary,
+                  isLoading: _isExportingPdf,
+                  onPressed: (_isLoading || _isExportingCsv) ? null : _exportActiveTabPdf,
                 ),
               ],
             ),
