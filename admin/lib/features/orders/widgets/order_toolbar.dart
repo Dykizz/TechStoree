@@ -1,19 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_tokens.dart';
-import '../../../core/models/order.dart';
 import '../../../core/providers/theme_provider.dart';
 import '../../../core/utils/date_preset_helper.dart';
 import '../../../core/widgets/advanced_filter_widgets.dart';
 import '../../../core/widgets/app_dropdown.dart';
-import '../../../core/widgets/app_search_field.dart';
+import '../../../core/widgets/app_filter_search_field.dart';
 
 /// Thanh công cụ phía trên bảng đơn hàng: Tìm kiếm, Chọn thời gian, Sắp xếp, Nút mở Bộ lọc và Nút Đặt lại
 class OrderToolbar extends StatelessWidget {
   final TextEditingController searchCtrl;
-  final List<Order> orders;
   final String selectedDatePreset;
   final DateTimeRange? selectedDateRange;
   final String selectedSort;
@@ -21,7 +18,7 @@ class OrderToolbar extends StatelessWidget {
   final int advancedFilterCount;
   final bool hasActiveFilters;
 
-  final ValueChanged<String> onSearchSelected;
+  final ValueChanged<String> onSearchChanged;
   final ValueChanged<String> onSearchSubmitted;
   final VoidCallback onSearchCleared;
   final ValueChanged<String> onDatePresetChanged;
@@ -32,14 +29,13 @@ class OrderToolbar extends StatelessWidget {
   const OrderToolbar({
     super.key,
     required this.searchCtrl,
-    required this.orders,
     required this.selectedDatePreset,
     required this.selectedDateRange,
     required this.selectedSort,
     required this.isAdvancedFilterOpen,
     required this.advancedFilterCount,
     required this.hasActiveFilters,
-    required this.onSearchSelected,
+    required this.onSearchChanged,
     required this.onSearchSubmitted,
     required this.onSearchCleared,
     required this.onDatePresetChanged,
@@ -48,15 +44,11 @@ class OrderToolbar extends StatelessWidget {
     required this.onResetFilters,
   });
 
-  String _currentOrderCode(Order order) =>
-      order.orderCode.isNotEmpty ? order.orderCode : '#${order.orderId}';
-
   @override
   Widget build(BuildContext context) {
     final isDark = Provider.of<ThemeProvider>(context).isDarkMode;
     final cardBg = isDark ? AppColors.darkCard : AppColors.lightCard;
     final borderColor = isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder;
-    final currencyFormat = NumberFormat.currency(locale: 'vi_VN', symbol: '₫', decimalDigits: 0);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -67,19 +59,12 @@ class OrderToolbar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // 1. Omni Search Field
+          // 1. Search Field
           Expanded(
-            child: AppSearchField<Order>(
+            child: AppFilterSearchField(
               controller: searchCtrl,
               hintText: 'Tìm theo Mã đơn, Người nhận, SĐT...',
-              items: orders,
-              searchFilter: (o, q) =>
-                  o.orderCode.toLowerCase().contains(q.toLowerCase()) ||
-                  o.receiverName.toLowerCase().contains(q.toLowerCase()) ||
-                  o.receiverPhone.contains(q),
-              itemLabel: (o) => '${_currentOrderCode(o)} - ${o.receiverName}',
-              itemSubtitle: (o) => '${currencyFormat.format(o.totalAmount)} • ${o.orderStatusDisplay}',
-              onSelected: (o) => onSearchSelected(o.orderCode),
+              onChanged: onSearchChanged,
               onSubmitted: onSearchSubmitted,
               onCleared: onSearchCleared,
             ),
@@ -91,6 +76,7 @@ class OrderToolbar extends StatelessWidget {
           SizedBox(
             width: 175,
             child: AppDropdown<String>(
+              height: 40,
               value: selectedDatePreset,
               items: DatePresetHelper.buildDropdownItems(
                 selectedDateRange: selectedDateRange,
@@ -110,6 +96,7 @@ class OrderToolbar extends StatelessWidget {
           SizedBox(
             width: 195,
             child: AppDropdown<String>(
+              height: 40,
               value: selectedSort,
               items: const [
                 DropdownMenuItem(value: 'createdAt_desc', child: Text('Sắp xếp: Mới nhất')),

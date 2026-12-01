@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/providers/theme_provider.dart';
-import '../../../core/widgets/app_text_field.dart';
+import '../../../core/widgets/app_dropdown.dart';
+import '../../../core/widgets/app_filter_search_field.dart';
 import '../../../core/widgets/filter_bar.dart';
 
 /// Thanh tìm kiếm và bộ lọc số sao, ảnh đính kèm và sản phẩm đang lọc cho màn hình đánh giá.
@@ -12,12 +13,14 @@ class ReviewFilterBar extends StatelessWidget {
   final bool onlyWithImages;
   final int? filteredProductId;
   final String? filteredProductName;
-  final VoidCallback onSearchChanged;
+  final bool hasActiveFilters;
+  final ValueChanged<String> onSearchChanged;
   final VoidCallback onClearSearch;
-  final VoidCallback onSearchSubmitted;
+  final ValueChanged<String> onSearchSubmitted;
   final ValueChanged<double?> onRatingChanged;
   final ValueChanged<bool> onOnlyWithImagesChanged;
   final VoidCallback onClearProductFilter;
+  final VoidCallback onResetFilters;
 
   const ReviewFilterBar({
     super.key,
@@ -26,12 +29,14 @@ class ReviewFilterBar extends StatelessWidget {
     required this.onlyWithImages,
     required this.filteredProductId,
     required this.filteredProductName,
+    this.hasActiveFilters = false,
     required this.onSearchChanged,
     required this.onClearSearch,
     required this.onSearchSubmitted,
     required this.onRatingChanged,
     required this.onOnlyWithImagesChanged,
     required this.onClearProductFilter,
+    required this.onResetFilters,
   });
 
   @override
@@ -45,61 +50,68 @@ class ReviewFilterBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         FilterBar(
-          searchField: AppTextField(
+          showResetButton: hasActiveFilters,
+          onResetFilters: onResetFilters,
+          searchField: AppFilterSearchField(
             controller: searchController,
             hintText: 'Tìm theo tên khách, sản phẩm, nhận xét...',
-            prefixIcon: Icons.search_rounded,
-            onChanged: (_) => onSearchChanged(),
-            suffixIcon: searchController.text.isNotEmpty
-                ? IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 16),
-                    tooltip: 'Xóa từ khóa tìm kiếm',
-                    onPressed: onClearSearch,
-                  )
-                : null,
-            onFieldSubmitted: (_) => onSearchSubmitted(),
+            onChanged: onSearchChanged,
+            onSubmitted: onSearchSubmitted,
+            onCleared: onClearSearch,
           ),
           filters: [
-            // Dropdown lọc số sao
-            Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: cardBorder),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<double?>(
-                  value: selectedRating,
-                  isExpanded: true,
-                  icon: const Icon(Icons.arrow_drop_down, size: 20),
-                  style: TextStyle(fontSize: 12, color: textPrimary, fontWeight: FontWeight.w500),
-                  dropdownColor: cardBg,
-                  items: const [
-                    DropdownMenuItem(value: null, child: Text('Tất cả số sao')),
-                    DropdownMenuItem(value: 5.0, child: Text('⭐⭐⭐⭐⭐ (5 sao)')),
-                    DropdownMenuItem(value: 4.0, child: Text('⭐⭐⭐⭐ (4 sao)')),
-                    DropdownMenuItem(value: 3.0, child: Text('⭐⭐⭐ (3 sao)')),
-                    DropdownMenuItem(value: 2.0, child: Text('⭐⭐ (2 sao)')),
-                    DropdownMenuItem(value: 1.0, child: Text('⭐ (1 sao)')),
-                  ],
-                  onChanged: onRatingChanged,
-                ),
-              ),
+            AppDropdown<double?>(
+              height: 40,
+              value: selectedRating,
+              items: const [
+                DropdownMenuItem(value: null, child: Text('Tất cả số sao', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(value: 5.0, child: Text('5 sao', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(value: 4.0, child: Text('4 sao', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(value: 3.0, child: Text('3 sao', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(value: 2.0, child: Text('2 sao', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(value: 1.0, child: Text('1 sao', overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: onRatingChanged,
             ),
-
-            // Filter Có ảnh đính kèm
-            FilterChip(
-              label: const Text('Có ảnh đính kèm', style: TextStyle(fontSize: 11.5)),
-              selected: onlyWithImages,
-              onSelected: onOnlyWithImagesChanged,
-              selectedColor: AppColors.primary.withValues(alpha: 0.15),
-              checkmarkColor: AppColors.primary,
-              backgroundColor: cardBg,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(6),
-                side: BorderSide(color: onlyWithImages ? AppColors.primary : cardBorder),
+            InkWell(
+              onTap: () => onOnlyWithImagesChanged(!onlyWithImages),
+              borderRadius: BorderRadius.circular(6),
+              child: Container(
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: onlyWithImages
+                      ? AppColors.primary.withValues(alpha: 0.12)
+                      : cardBg,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: onlyWithImages ? AppColors.primary : cardBorder,
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      onlyWithImages
+                          ? Icons.check_circle_rounded
+                          : Icons.image_outlined,
+                      size: 16,
+                      color: onlyWithImages ? AppColors.primary : textPrimary,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Có ảnh đính kèm',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: onlyWithImages ? FontWeight.w600 : FontWeight.w500,
+                          color: onlyWithImages ? AppColors.primary : textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -136,4 +148,3 @@ class ReviewFilterBar extends StatelessWidget {
     );
   }
 }
-

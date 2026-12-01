@@ -4,7 +4,11 @@ import '../models/supplier.dart';
 import 'base_api_service.dart';
 
 mixin SupplierApiService on BaseApiService {
-  Future<List<Supplier>> getSuppliers({String? token, String? status = 'all'}) async {
+  Future<List<Supplier>> getSuppliers({
+    String? token,
+    String? status = 'all',
+    String? search,
+  }) async {
     try {
       const maxPages = 50;
       final allSuppliers = <Supplier>[];
@@ -18,6 +22,9 @@ mixin SupplierApiService on BaseApiService {
         };
         if (status != null && status.isNotEmpty) {
           queryParams['status'] = status;
+        }
+        if (search != null && search.trim().isNotEmpty) {
+          queryParams['search'] = search.trim();
         }
         final uri = Uri.parse('$baseUrl/suppliers').replace(queryParameters: queryParams);
         final response = await httpGet(uri, token: token);

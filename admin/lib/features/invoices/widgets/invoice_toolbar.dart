@@ -1,19 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_tokens.dart';
-import '../../../core/models/invoice.dart';
 import '../../../core/providers/theme_provider.dart';
 import '../../../core/utils/date_preset_helper.dart';
 import '../../../core/widgets/advanced_filter_widgets.dart';
 import '../../../core/widgets/app_dropdown.dart';
-import '../../../core/widgets/app_search_field.dart';
+import '../../../core/widgets/app_filter_search_field.dart';
 
 /// Thanh công cụ phía trên bảng hóa đơn: Tìm kiếm, Chọn thời gian, Sắp xếp, Nút mở Bộ lọc và Nút Đặt lại
 class InvoiceToolbar extends StatelessWidget {
   final TextEditingController searchCtrl;
-  final List<Invoice> invoices;
   final String selectedDatePreset;
   final DateTimeRange? selectedDateRange;
   final String selectedSort;
@@ -21,7 +18,7 @@ class InvoiceToolbar extends StatelessWidget {
   final int advancedFilterCount;
   final bool hasActiveFilters;
 
-  final ValueChanged<String> onSearchSelected;
+  final ValueChanged<String> onSearchChanged;
   final ValueChanged<String> onSearchSubmitted;
   final VoidCallback onSearchCleared;
   final ValueChanged<String> onDatePresetChanged;
@@ -32,14 +29,13 @@ class InvoiceToolbar extends StatelessWidget {
   const InvoiceToolbar({
     super.key,
     required this.searchCtrl,
-    required this.invoices,
     required this.selectedDatePreset,
     required this.selectedDateRange,
     required this.selectedSort,
     required this.isAdvancedFilterOpen,
     required this.advancedFilterCount,
     required this.hasActiveFilters,
-    required this.onSearchSelected,
+    required this.onSearchChanged,
     required this.onSearchSubmitted,
     required this.onSearchCleared,
     required this.onDatePresetChanged,
@@ -53,7 +49,6 @@ class InvoiceToolbar extends StatelessWidget {
     final isDark = Provider.of<ThemeProvider>(context).isDarkMode;
     final cardBg = isDark ? AppColors.darkCard : AppColors.lightCard;
     final borderColor = isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder;
-    final currencyFormat = NumberFormat.currency(locale: 'vi_VN', symbol: '₫', decimalDigits: 0);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -64,19 +59,12 @@ class InvoiceToolbar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // 1. Omni Search Field
+          // 1. Search Field
           Expanded(
-            child: AppSearchField<Invoice>(
+            child: AppFilterSearchField(
               controller: searchCtrl,
               hintText: 'Tìm theo Mã HĐ, Đơn hàng, Tên khách hàng...',
-              items: invoices,
-              searchFilter: (inv, q) =>
-                  inv.invoiceCode.toLowerCase().contains(q.toLowerCase()) ||
-                  inv.orderCode.toLowerCase().contains(q.toLowerCase()) ||
-                  inv.customerName.toLowerCase().contains(q.toLowerCase()),
-              itemLabel: (inv) => '${inv.invoiceCode} - ${inv.customerName}',
-              itemSubtitle: (inv) => '${currencyFormat.format(inv.totalAmount)} • ${inv.statusLabel}',
-              onSelected: (inv) => onSearchSelected(inv.invoiceCode),
+              onChanged: onSearchChanged,
               onSubmitted: onSearchSubmitted,
               onCleared: onSearchCleared,
             ),
@@ -88,6 +76,7 @@ class InvoiceToolbar extends StatelessWidget {
           SizedBox(
             width: 175,
             child: AppDropdown<String>(
+              height: 40,
               value: selectedDatePreset,
               items: DatePresetHelper.buildDropdownItems(
                 selectedDateRange: selectedDateRange,
@@ -107,6 +96,7 @@ class InvoiceToolbar extends StatelessWidget {
           SizedBox(
             width: 195,
             child: AppDropdown<String>(
+              height: 40,
               value: selectedSort,
               items: const [
                 DropdownMenuItem(value: 'createdAt_desc', child: Text('Sắp xếp: Mới nhất')),

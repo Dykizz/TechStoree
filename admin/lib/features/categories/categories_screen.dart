@@ -6,9 +6,10 @@ import '../../core/models/category.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/providers/theme_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/search_debounce.dart';
 import '../../core/widgets/app_button.dart';
+import '../../core/widgets/app_filter_search_field.dart';
 import '../../core/widgets/app_pagination.dart';
-import '../../core/widgets/app_search_field.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/data_table_container.dart';
@@ -27,6 +28,7 @@ class CategoriesScreen extends StatefulWidget {
 
 class _CategoriesScreenState extends State<CategoriesScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
+  final SearchDebounce _searchDebounce = SearchDebounce();
   String _searchQuery = '';
   int _currentPage = 1;
   int _itemsPerPage = 10;
@@ -41,18 +43,24 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   void _loadCategories() {
     final apiService = Provider.of<ApiService>(context, listen: false);
     final token = Provider.of<AuthProvider>(context, listen: false).token;
-    _categoriesFuture = apiService.getAdminCategories(token: token);
+    _categoriesFuture = apiService.getAdminCategories(
+      token: token,
+      search: _searchQuery,
+    );
   }
 
   void _applySearch(String query) {
+    if (!mounted) return;
     setState(() {
       _searchQuery = query;
       _currentPage = 1;
+      _loadCategories();
     });
   }
 
   @override
   void dispose() {
+    _searchDebounce.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -73,12 +81,6 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         final hasData = snapshot.hasData;
 
         var categories = snapshot.data ?? [];
-        if (_searchQuery.isNotEmpty) {
-          categories = categories.where((c) =>
-            c.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-            c.code.toLowerCase().contains(_searchQuery.toLowerCase())
-          ).toList();
-        }
 
         final totalItems = categories.length;
         final totalPages = (totalItems / _itemsPerPage).ceil();
@@ -106,17 +108,30 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               ),
 
               FilterBar(
-                searchField: AppSearchField<Category>(
+                showResetButton: _searchQuery.isNotEmpty,
+                onResetFilters: () {
+                  _searchDebounce.cancel();
+                  _searchCtrl.clear();
+                  _applySearch('');
+                },
+                searchField: AppFilterSearchField(
                   controller: _searchCtrl,
-                  hintText: 'Tìm kiếm theo tên hoặc mã loại...',
-                  items: snapshot.data ?? [],
-                  searchFilter: (c, q) => c.name.toLowerCase().contains(q.toLowerCase()) ||
-                      c.code.toLowerCase().contains(q.toLowerCase()),
-                  itemLabel: (c) => c.name,
-                  itemSubtitle: (c) => 'Mã loại: ${c.code}',
-                  onSelected: (c) => _applySearch(c.name),
-                  onSubmitted: (val) => _applySearch(val.trim()),
-                  onCleared: () => _applySearch(''),
+                  hintText: 'Tìm kiếm theo tên loại sản phẩm...',
+                  onChanged: (val) => _searchDebounce.onChanged(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearch,
+                  ),
+                  onSubmitted: (val) => _searchDebounce.submit(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearch,
+                  ),
+                  onCleared: () => _searchDebounce.submit(
+                    '',
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearch,
+                  ),
                 ),
               ),
 

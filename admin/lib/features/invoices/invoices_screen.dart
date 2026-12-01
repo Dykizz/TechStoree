@@ -9,6 +9,7 @@ import '../../core/providers/auth_provider.dart';
 import '../../core/services/api_service.dart';
 import '../../core/utils/amount_helper.dart';
 import '../../core/utils/date_preset_helper.dart';
+import '../../core/utils/search_debounce.dart';
 import '../../core/widgets/app_date_range_picker.dart';
 import '../../core/widgets/master_detail_quick_view_layout.dart';
 import '../../core/widgets/page_header.dart';
@@ -32,6 +33,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   final _currencyFormatter = NumberFormat('#,###', 'en_US');
 
   final TextEditingController _searchCtrl = TextEditingController();
+  final SearchDebounce _searchDebounce = SearchDebounce();
   final TextEditingController _minAmountCtrl = TextEditingController();
   final TextEditingController _maxAmountCtrl = TextEditingController();
   Timer? _amountDebounceTimer;
@@ -67,6 +69,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
+    _searchDebounce.dispose();
     _amountDebounceTimer?.cancel();
     _searchCtrl.dispose();
     _minAmountCtrl.dispose();
@@ -243,7 +246,17 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     return count;
   }
 
+  void _applySearchQuery(String query) {
+    if (!mounted) return;
+    setState(() {
+      _searchQuery = query;
+      _currentPage = 1;
+    });
+    _loadInvoices();
+  }
+
   void _resetFilters() {
+    _searchDebounce.cancel();
     _amountDebounceTimer?.cancel();
     setState(() {
       _searchCtrl.clear();
@@ -332,34 +345,27 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
           // 3. Thanh công cụ Tìm kiếm & Lọc nhanh
           InvoiceToolbar(
             searchCtrl: _searchCtrl,
-            invoices: _invoices,
             selectedDatePreset: _selectedDatePreset,
             selectedDateRange: _selectedDateRange,
             selectedSort: _selectedSort,
             isAdvancedFilterOpen: _isAdvancedFilterOpen,
             advancedFilterCount: _advancedFilterCount,
             hasActiveFilters: _hasActiveFilters,
-            onSearchSelected: (code) {
-              setState(() {
-                _searchQuery = code;
-                _currentPage = 1;
-              });
-              _loadInvoices();
-            },
-            onSearchSubmitted: (val) {
-              setState(() {
-                _searchQuery = val;
-                _currentPage = 1;
-              });
-              _loadInvoices();
-            },
-            onSearchCleared: () {
-              setState(() {
-                _searchQuery = '';
-                _currentPage = 1;
-              });
-              _loadInvoices();
-            },
+            onSearchChanged: (val) => _searchDebounce.onChanged(
+              val,
+              currentQuery: _searchQuery,
+              onSearch: _applySearchQuery,
+            ),
+            onSearchSubmitted: (val) => _searchDebounce.submit(
+              val,
+              currentQuery: _searchQuery,
+              onSearch: _applySearchQuery,
+            ),
+            onSearchCleared: () => _searchDebounce.submit(
+              '',
+              currentQuery: _searchQuery,
+              onSearch: _applySearchQuery,
+            ),
             onDatePresetChanged: _applyDatePreset,
             onSortChanged: (val) {
               setState(() {
