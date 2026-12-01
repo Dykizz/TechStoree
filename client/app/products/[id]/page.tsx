@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useState, useMemo } from "react";
 import { useCart } from "@/lib/context/CartContext";
+import { flyToCart } from "@/lib/fly-to-cart";
 import { useProductDetail } from "@/hooks/queries/useProductDetail";
 import {
   ProductVariantDto,
@@ -13,6 +14,7 @@ import ProductBreadcrumbs from "@/components/products/detail/ProductBreadcrumbs"
 import ProductGallery from "@/components/products/detail/ProductGallery";
 import ProductActions from "@/components/products/detail/ProductActions";
 import ProductLightbox from "@/components/products/detail/ProductLightbox";
+import { ArrowLeftIcon } from "@/components/ui/icons";
 import RelatedProducts from "@/components/products/detail/RelatedProducts";
 
 export default function ProductDetailPage({
@@ -136,8 +138,9 @@ export default function ProductDetailPage({
           <p>
             Sản phẩm này có thể đã ngừng kinh doanh hoặc đường dẫn không đúng.
           </p>
-          <Link href="/products" className="inline-block mt-5 bg-[#111111] text-white no-underline px-6 py-3 rounded-md hover:bg-brand transition-colors">
-            &larr; Xem tất cả sản phẩm
+          <Link href="/products" className="inline-flex items-center gap-2 mt-5 bg-[#111111] text-white no-underline px-6 py-3 rounded-md hover:bg-brand transition-colors">
+            <ArrowLeftIcon className="w-4 h-4 shrink-0" />
+            <span>Xem tất cả sản phẩm</span>
           </Link>
         </div>
       </main>
@@ -188,32 +191,21 @@ export default function ProductDetailPage({
     );
 
     if (ok) {
+      flyToCart(document.getElementById("product-detail-add-btn"), activeImage);
       setAddedSuccess(true);
       setTimeout(() => setAddedSuccess(false), 2500);
     }
   };
 
-  const handleBuyNow = async () => {
+  const handleBuyNow = () => {
     if (!selectedVariant || selectedVariant.stockQuantity <= 0 || busy) return;
 
-    const ok = await addItem(
-      {
-        productId: product.productId,
-        productName: product.productName,
-        variantId: selectedVariant.variantId,
-        variantName: selectedVariant.variantName,
-        attributes: selectedVariant.attributes,
-        price: currentPrice,
-        imageUrl: activeImage,
-        stockQuantity: selectedVariant.stockQuantity,
-      },
-      quantity,
-      false
-    );
-
-    if (ok) {
-      router.push("/checkout");
-    }
+    const params = new URLSearchParams({
+      mode: "buy-now",
+      variantId: String(selectedVariant.variantId),
+      qty: String(quantity),
+    });
+    router.push(`/checkout?${params.toString()}`);
   };
 
   const handleSlidePrev = () => {

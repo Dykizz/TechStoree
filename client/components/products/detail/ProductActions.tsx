@@ -8,6 +8,8 @@ import type {
 } from "@/lib/types/product";
 import VariantSelector from "@/components/products/VariantSelector";
 import ProductReviews from "@/components/reviews/ProductReviews";
+import QuantityInput from "@/components/ui/QuantityInput";
+import { BoltIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
 interface ProductActionsProps {
@@ -150,7 +152,7 @@ export default function ProductActions({
 
         {hasPromotion && activePromoName && (
           <div className="flex items-center gap-2 px-3.5 py-2.5 bg-[#fff5f5] border border-[#ffd0d0] rounded-md text-[0.85rem] text-[#a71822]">
-            <span className="text-base">⚡</span>
+            <BoltIcon className="w-4 h-4 text-brand shrink-0" />
             <span className="[&>strong]:text-[#8c1018]">
               <strong>{activePromoName}</strong> &bull; Đã áp dụng giảm
               giá trực tiếp vào sản phẩm
@@ -192,42 +194,15 @@ export default function ProductActions({
 
       <div className="flex items-center gap-4 mb-8 flex-wrap">
         <span className="text-[0.88rem] font-semibold text-[#222222]">Số lượng:</span>
-        <div
-          className={cn(
-            "flex items-center border rounded-md overflow-hidden",
-            !selectedVariant
-              ? "bg-[#f7f7f8] border-[#e5e5e5] cursor-not-allowed [&_.qty-display]:text-[#999999]"
-              : "bg-white border-[#d5d5d5]"
-          )}
-        >
-          <button
-            type="button"
-            className="bg-transparent border-0 w-9 h-9 flex items-center justify-center text-[1.1rem] cursor-pointer text-[#333333] hover:enabled:bg-[#f0f0f0] disabled:text-[#cccccc] disabled:cursor-not-allowed transition-colors duration-150"
-            disabled={!selectedVariant || quantity <= 1 || isOutOfStock}
-            onClick={() => onQuantityChange(Math.max(quantity - 1, 1))}
-            aria-label="Giảm số lượng"
-          >
-            -
-          </button>
-          <span className="qty-display w-11 text-center text-[0.95rem] font-semibold">
-            {!selectedVariant ? "-" : quantity}
-          </span>
-          <button
-            type="button"
-            className="bg-transparent border-0 w-9 h-9 flex items-center justify-center text-[1.1rem] cursor-pointer text-[#333333] hover:enabled:bg-[#f0f0f0] disabled:text-[#cccccc] disabled:cursor-not-allowed transition-colors duration-150"
-            disabled={
-              !selectedVariant ||
-              quantity >= currentStock ||
-              isOutOfStock
-            }
-            onClick={() =>
-              onQuantityChange(Math.min(quantity + 1, currentStock))
-            }
-            aria-label="Tăng số lượng"
-          >
-            +
-          </button>
-        </div>
+        <QuantityInput
+          value={quantity}
+          min={1}
+          max={Math.max(1, currentStock)}
+          disabled={!selectedVariant || isOutOfStock}
+          emptyDisplay="-"
+          onChange={onQuantityChange}
+          ariaLabel="Số lượng sản phẩm"
+        />
         {!selectedVariant && (
           <span className="text-[0.82rem] text-[#e11d48] font-medium flex items-center gap-1">
             <svg
@@ -252,13 +227,9 @@ export default function ProductActions({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-9">
         <button
+          id="product-detail-add-btn"
           type="button"
-          className={cn(
-            "border-2 px-5 py-3.5 rounded-lg text-[0.95rem] font-semibold flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer",
-            addedSuccess
-              ? "!bg-[#16a34a] !border-[#16a34a] !text-white"
-              : "bg-white border-[#111111] text-[#111111] hover:enabled:bg-[#111111] hover:enabled:text-white disabled:border-[#cccccc] disabled:text-[#cccccc] disabled:cursor-not-allowed"
-          )}
+          className="border-2 px-5 py-3.5 rounded-lg text-[0.95rem] font-semibold flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer bg-white border-[#111111] text-[#111111] hover:enabled:bg-[#111111] hover:enabled:text-white disabled:border-[#cccccc] disabled:text-[#cccccc] disabled:cursor-not-allowed"
           disabled={isOutOfStock || !selectedVariant}
           onClick={onAddToCart}
           title={!selectedVariant ? "Vui lòng chọn biến thể / màu sắc" : ""}

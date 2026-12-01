@@ -8,6 +8,7 @@ import {
   PRODUCTS_HERO_BANNERS,
   ProductsHeroBannerItem,
 } from "@/lib/products-hero-banners";
+import { ArrowRightIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
 const SLIDE_DURATION_MS = 5_000;
@@ -139,9 +140,7 @@ export default function ProductsHeroBanner({
         {/* Hint bấm xem sản phẩm */}
         <div className="inline-flex items-center gap-1.5 text-[0.8rem] font-semibold text-sky-400 mb-5 bg-slate-900/55 py-1 px-3 rounded-full border border-sky-400/30 shadow-[0_2px_8px_rgba(0,0,0,0.3)] transition-all duration-200 group-hover/banner:bg-sky-400/18 group-hover/banner:border-sky-400 group-hover/banner:text-white">
           <span>Khám phá sản phẩm ngay</span>
-          <span className="transition-transform duration-200 group-hover/banner:translate-x-1">
-            →
-          </span>
+          <ArrowRightIcon className="w-3.5 h-3.5 transition-transform duration-200 group-hover/banner:translate-x-1 shrink-0" />
         </div>
 
       </div>

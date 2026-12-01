@@ -79,9 +79,11 @@ export interface ProductQueryFilter {
   pageSize?: number;
   search?: string;
   categoryId?: number;
+  categoryIds?: number[];
   minPrice?: number;
   maxPrice?: number;
   sortBy?: string;
   isAscending?: boolean;
   onSale?: boolean;
+  inStock?: boolean;
 }

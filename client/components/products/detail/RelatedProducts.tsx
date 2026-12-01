@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import ProductCard from "@/components/products/ProductCard";
+import { ArrowRightIcon } from "@/components/ui/icons";
 import { useProducts } from "@/hooks/queries/useProducts";
 
 interface RelatedProductsProps {
@@ -113,12 +114,7 @@ export default function RelatedProducts({
               className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-neutral-700 hover:text-brand transition-colors py-2 px-3.5 rounded-full border border-neutral-300 hover:border-brand/40 bg-white group/cat shadow-xs"
             >
               <span>Xem danh mục &ldquo;{categoryName}&rdquo;</span>
-              <span
-                className="transition-transform duration-150 group-hover/cat:translate-x-0.5"
-                aria-hidden="true"
-              >
-                &rarr;
-              </span>
+              <ArrowRightIcon className="w-3.5 h-3.5 transition-transform duration-150 group-hover/cat:translate-x-0.5 shrink-0" />
             </Link>
           )}
           <Link
@@ -126,12 +122,7 @@ export default function RelatedProducts({
             className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-white bg-neutral-900 hover:bg-brand transition-colors py-2 px-4 rounded-full border border-neutral-900 hover:border-brand group/all shadow-xs"
           >
             <span>Xem tất cả sản phẩm</span>
-            <span
-              className="transition-transform duration-150 group-hover/all:translate-x-0.5"
-              aria-hidden="true"
-            >
-              &rarr;
-            </span>
+            <ArrowRightIcon className="w-3.5 h-3.5 transition-transform duration-150 group-hover/all:translate-x-0.5 shrink-0" />
           </Link>
         </div>
       </div>
