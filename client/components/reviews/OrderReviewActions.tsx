@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { canEditReview, reviewRequest, type MyReview, type ReviewPage } from "../../lib/reviews";
+import { ArrowUpRightIcon } from "../ui/icons";
 import styles from "./reviews.module.css";
 
 const ReviewContext = createContext<{ reviews: Map<number, MyReview>; loading: boolean; error: boolean }>({ reviews: new Map(), loading: true, error: false });
@@ -39,6 +40,6 @@ export default function OrderReviewActions({ orderItemId }: { orderItemId: strin
   const { reviews, loading, error } = useContext(ReviewContext);
   const review = reviews.get(Number(orderItemId));
   if (loading) return <span className={styles.orderReviewHint} role="status">Đang tải đánh giá…</span>;
-  if (error) return <Link className={styles.orderReviewLink} href="/reviews">Quản lý đánh giá ↗</Link>;
+  if (error) return <Link className={styles.orderReviewLink} href="/reviews" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span>Quản lý đánh giá</span><ArrowUpRightIcon style={{ width: 13, height: 13 }} /></Link>;
   return <Link className={styles.orderReviewLink} href={`/reviews?tab=${review ? "reviewed" : "pending"}&orderItem=${orderItemId}`}>{review ? canEditReview(review) ? "Sửa / xem đánh giá" : "Xem đánh giá" : "Đánh giá sản phẩm"}</Link>;
 }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ProfileData } from "@/lib/auth-server";
+import { ArrowUpRightIcon } from "@/components/ui/icons";
 
 interface ProfileOverviewProps {
   profile: ProfileData;
@@ -47,13 +48,15 @@ export default function ProfileOverview({ profile, preview }: ProfileOverviewPro
         className="flex items-center justify-between mt-[25px] pt-[17px] border-t border-[#ececef] text-[#1d1d1f] text-xs font-bold no-underline hover:text-brand max-[780px]:col-start-2 max-[780px]:mt-1.5 max-[780px]:pt-0 max-[780px]:border-t-0"
         href="/surveys"
       >
-        Khảo sát của tôi <span aria-hidden="true">↗</span>
+        <span>Khảo sát của tôi</span>
+        <ArrowUpRightIcon className="w-3.5 h-3.5 shrink-0" />
       </Link>
       <Link
         className="flex items-center justify-between mt-3 pt-3 border-t border-[#ececef] text-[#1d1d1f] text-xs font-bold no-underline hover:text-brand max-[780px]:col-start-2 max-[780px]:mt-1.5 max-[780px]:pt-0 max-[780px]:border-t-0"
         href="/vouchers"
       >
-        Mã giảm giá của tôi <span aria-hidden="true">↗</span>
+        <span>Mã giảm giá của tôi</span>
+        <ArrowUpRightIcon className="w-3.5 h-3.5 shrink-0" />
       </Link>
     </aside>
   );

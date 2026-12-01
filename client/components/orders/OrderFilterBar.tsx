@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { ArrowRightIcon } from "@/components/ui/icons";
 
 export const ORDER_TABS = [
   { key: "", label: "Tất cả" },
@@ -231,7 +232,7 @@ export default function OrderFilterBar({
                 onChange={(e) => onFromDateChange(e.target.value)}
               />
             </label>
-            <span className="text-sm text-[#94a3b8] font-semibold">→</span>
+            <ArrowRightIcon className="w-4 h-4 text-[#94a3b8] shrink-0" />
             <span className="text-[0.82rem] font-medium text-[#059669] bg-[#ecfdf5] px-2.5 py-1 rounded-md border border-[#a7f3d0]">
               Cho đến hiện tại ({new Date().toLocaleDateString("vi-VN")})
             </span>
@@ -249,7 +250,7 @@ export default function OrderFilterBar({
                 onChange={(e) => onFromDateChange(e.target.value)}
               />
             </label>
-            <span className="text-sm text-[#94a3b8] font-semibold">→</span>
+            <ArrowRightIcon className="w-4 h-4 text-[#94a3b8] shrink-0" />
             <label className="flex items-center gap-2 text-[0.84rem] font-semibold text-[#334155]">
               <span>Đến ngày:</span>
               <input
