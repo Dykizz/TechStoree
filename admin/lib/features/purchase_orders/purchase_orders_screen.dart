@@ -263,7 +263,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
     _searchDebounce?.cancel();
     final trimmed = value.trim();
     if (trimmed == _searchQuery) return;
-    _searchDebounce = Timer(const Duration(milliseconds: 400), () {
+    _searchDebounce = Timer(const Duration(milliseconds: 600), () {
       if (!mounted) return;
       setState(() {
         _searchQuery = trimmed;

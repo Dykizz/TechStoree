@@ -27,7 +27,9 @@ class StatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     Color textColor = color ?? AppColors.lightTextSecondary;
     Color bgColor = backgroundColor ?? const Color(0xFFF1F5F9);
-    Color borderColor = const Color(0xFFE2E8F0);
+    Color borderColor = color != null
+        ? color!.withValues(alpha: 0.3)
+        : const Color(0xFFE2E8F0);
 
     if (isSuccess) {
       textColor = AppColors.success;

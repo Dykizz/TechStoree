@@ -86,6 +86,7 @@ class _FakePurchaseOrderApiService extends ApiService {
   Future<List<Supplier>> getSuppliers({
     String? token,
     String? status = 'all',
+    String? search,
   }) {
     if (onGetSuppliers != null) return onGetSuppliers!();
     return Future.value(const []);
@@ -1546,7 +1547,7 @@ void main() {
           matching: find.byType(TextField),
         );
         await tester.enterText(filterSearchField, 'PO-TODAY');
-        await tester.pump(const Duration(milliseconds: 450));
+        await tester.pump(const Duration(milliseconds: 650));
         await tester.pumpAndSettle();
         expect(
           find.descendant(

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -63,7 +64,7 @@ class PurchaseOrderDetailDialog extends StatelessWidget {
         ],
       ),
       content: SizedBox(
-        width: 720,
+        width: math.min(960.0, MediaQuery.sizeOf(context).width * 0.88),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -297,7 +298,7 @@ class PurchaseOrderDetailDialog extends StatelessWidget {
               Align(
                 alignment: Alignment.centerRight,
                 child: Text(
-                  'TỔNG CHI PHÍ PHIẾU NHẬP: ${_currencyFormat.format(po.totalCost)}',
+                  'Tổng chi phí phiếu nhập: ${_currencyFormat.format(po.totalCost)}',
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,

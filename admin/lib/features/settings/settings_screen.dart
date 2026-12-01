@@ -73,7 +73,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       style: TextStyle(color: textPrimary, fontSize: 15, fontWeight: FontWeight.bold),
                     ),
                     StatusBadge(
-                      label: apiService.isConnected ? 'ĐÃ KẾT NỐI SERVER' : 'CHƯA KẾT NỐI SERVER',
+                      label: apiService.isConnected ? 'Đã kết nối server' : 'Chưa kết nối server',
                       isSuccess: apiService.isConnected,
                       isWarning: !apiService.isConnected,
                     ),

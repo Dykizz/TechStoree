@@ -8,10 +8,11 @@ import '../../core/providers/auth_provider.dart';
 import '../../core/providers/theme_provider.dart';
 import '../../core/services/api_service.dart';
 import '../../core/utils/app_date_formatter.dart';
+import '../../core/utils/search_debounce.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_dropdown.dart';
+import '../../core/widgets/app_filter_search_field.dart';
 import '../../core/widgets/app_pagination.dart';
-import '../../core/widgets/app_search_field.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/data_table_container.dart';
@@ -31,6 +32,7 @@ class StaffScreen extends StatefulWidget {
 
 class _StaffScreenState extends State<StaffScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
+  final SearchDebounce _searchDebounce = SearchDebounce();
   String _searchQuery = '';
   String _selectedRole = 'Tất cả';
   String _selectedStatus = 'Tất cả';
@@ -50,12 +52,12 @@ class _StaffScreenState extends State<StaffScreen> {
   void initState() {
     super.initState();
     _loadStaff();
+    _loadAssignableRoles();
   }
 
-  void _loadStaff() {
+  void _loadAssignableRoles() {
     final apiService = Provider.of<ApiService>(context, listen: false);
     final token = Provider.of<AuthProvider>(context, listen: false).token;
-    _staffFuture = apiService.getAllEmployees(token: token, throwOnError: true);
     apiService.getAssignableRoles(token: token).then((roles) {
       if (mounted && roles.isNotEmpty) {
         setState(() => _availableRoles = roles);
@@ -63,8 +65,46 @@ class _StaffScreenState extends State<StaffScreen> {
     }).catchError((_) {});
   }
 
+  void _loadStaff() {
+    final apiService = Provider.of<ApiService>(context, listen: false);
+    final token = Provider.of<AuthProvider>(context, listen: false).token;
+    _staffFuture = apiService.getAllEmployees(
+      token: token,
+      search: _searchQuery,
+      throwOnError: true,
+    );
+  }
+
+  bool get _hasActiveFilters =>
+      _searchQuery.isNotEmpty ||
+      _selectedRole != 'Tất cả' ||
+      _selectedStatus != 'Tất cả';
+
+  void _resetFilters() {
+    _searchDebounce.cancel();
+    final hadSearch = _searchQuery.isNotEmpty;
+    setState(() {
+      _searchCtrl.clear();
+      _searchQuery = '';
+      _selectedRole = 'Tất cả';
+      _selectedStatus = 'Tất cả';
+      _currentPage = 1;
+      if (hadSearch) _loadStaff();
+    });
+  }
+
+  void _applySearchQuery(String query) {
+    if (!mounted) return;
+    setState(() {
+      _searchQuery = query;
+      _currentPage = 1;
+      _loadStaff();
+    });
+  }
+
   @override
   void dispose() {
+    _searchDebounce.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -91,19 +131,6 @@ class _StaffScreenState extends State<StaffScreen> {
         var allUsers = snapshot.data ?? [];
         // Lọc chắc chắn chỉ lấy nhân viên nội bộ
         var staffList = allUsers.where(_isStaff).toList();
-
-        // Lọc tìm kiếm
-        if (_searchQuery.isNotEmpty) {
-          final q = _searchQuery.toLowerCase();
-          staffList = staffList.where((u) =>
-            u.fullName.toLowerCase().contains(q) ||
-            u.userName.toLowerCase().contains(q) ||
-            u.email.toLowerCase().contains(q) ||
-            u.phone.contains(q) ||
-            u.role.toLowerCase().contains(q) ||
-            u.roles.any((r) => r.toLowerCase().contains(q))
-          ).toList();
-        }
 
         // Lọc vai trò
         if (_selectedRole != 'Tất cả') {
@@ -146,29 +173,33 @@ class _StaffScreenState extends State<StaffScreen> {
               ),
 
               FilterBar(
-                searchField: AppSearchField<AppUser>(
+                showResetButton: _hasActiveFilters,
+                onResetFilters: _resetFilters,
+                searchField: AppFilterSearchField(
                   controller: _searchCtrl,
-                  hintText: 'Tìm theo tên nhân viên, username, email công vụ...',
-                  items: (snapshot.data ?? []).where(_isStaff).toList(),
-                  searchFilter: (u, q) {
-                    final query = q.toLowerCase();
-                    return u.fullName.toLowerCase().contains(query) ||
-                        u.userName.toLowerCase().contains(query) ||
-                        u.email.toLowerCase().contains(query) ||
-                        u.phone.contains(query);
-                  },
-                  itemLabel: (u) => '${u.fullName} (@${u.userName})',
-                  itemSubtitle: (u) => 'Email: ${u.email} • Vai trò: ${_getRolesDisplay(u)}',
-                  onSelected: (u) => setState(() => _searchQuery = u.fullName),
-                  onSubmitted: (val) => setState(() => _searchQuery = val.trim()),
-                  onCleared: () => setState(() => _searchQuery = ''),
+                  hintText: 'Tìm theo tên nhân viên, username, email, SĐT...',
+                  onChanged: (val) => _searchDebounce.onChanged(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
+                  onSubmitted: (val) => _searchDebounce.submit(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
+                  onCleared: () => _searchDebounce.submit(
+                    '',
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
                 ),
                 filters: [
                   AppDropdown<String>(
+                    height: 40,
                     value: _selectedRole,
-                    labelText: 'Vai trò công tác',
                     items: [
-                      const DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả vai trò')),
+                      const DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả vai trò', overflow: TextOverflow.ellipsis)),
                       if (_availableRoles.isNotEmpty)
                         ..._availableRoles
                             .where((r) => r.roleId.toUpperCase() != 'USER' && r.roleName.toUpperCase() != 'USER')
@@ -177,13 +208,13 @@ class _StaffScreenState extends State<StaffScreen> {
                               final display = roleLabels[roleId] ?? (r.roleName.isNotEmpty ? r.roleName : roleId);
                               return DropdownMenuItem(
                                 value: roleId,
-                                child: Text('$display ($roleId)'),
+                                child: Text(display, overflow: TextOverflow.ellipsis),
                               );
                             })
                       else
                         ...roleLabels.entries.map((e) => DropdownMenuItem(
                               value: e.key,
-                              child: Text('${e.value} (${e.key})'),
+                              child: Text(e.value, overflow: TextOverflow.ellipsis),
                             )),
                     ],
                     onChanged: (val) {
@@ -195,14 +226,13 @@ class _StaffScreenState extends State<StaffScreen> {
                       }
                     },
                   ),
-                  const SizedBox(width: 8),
                   AppDropdown<String>(
+                    height: 40,
                     value: _selectedStatus,
-                    labelText: 'Trạng thái',
                     items: const [
-                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả trạng thái')),
-                      DropdownMenuItem(value: 'active', child: Text('Đang làm việc / Hoạt động')),
-                      DropdownMenuItem(value: 'locked', child: Text('Đã khóa tài khoản')),
+                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả trạng thái', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'active', child: Text('Đang làm việc / Hoạt động', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'locked', child: Text('Đã khóa tài khoản', overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (val) {
                       if (val != null) {
@@ -324,9 +354,9 @@ class _StaffScreenState extends State<StaffScreen> {
                                           mainAxisAlignment: MainAxisAlignment.center,
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            Text(u.email, style: TextStyle(color: textPrimary, fontSize: 11)),
+                                            Text(u.email, style: TextStyle(color: textPrimary, fontSize: 12)),
                                             if (u.phone.isNotEmpty)
-                                              Text(u.phone, style: TextStyle(color: textSecondary, fontSize: 10)),
+                                              Text(u.phone, style: TextStyle(color: textSecondary, fontSize: 11)),
                                           ],
                                         ),
                                       ),
@@ -336,7 +366,7 @@ class _StaffScreenState extends State<StaffScreen> {
                                       ),
                                       DataCell(
                                         StatusBadge(
-                                          label: u.isLocked ? 'ĐÃ KHÓA' : 'HOẠT ĐỘNG',
+                                          label: u.isLocked ? 'Đã khóa' : 'Hoạt động',
                                           isSuccess: !u.isLocked,
                                           isDanger: u.isLocked,
                                         ),
@@ -454,17 +484,10 @@ class _StaffScreenState extends State<StaffScreen> {
             label = r;
         }
 
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(
-            color: badgeColor.withOpacity(0.12),
-            borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: badgeColor.withOpacity(0.3), width: 0.8),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(color: badgeColor, fontSize: 10, fontWeight: FontWeight.w600),
-          ),
+        return StatusBadge(
+          label: label,
+          color: badgeColor,
+          backgroundColor: badgeColor.withValues(alpha: 0.12),
         );
       }).toList(),
     );
