@@ -320,7 +320,7 @@ class PurchaseOrderDataTable extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 4),
                                 Tooltip(
-                                  message: 'Hoàn thành phiếu (COMPLETE)',
+                                  message: 'Hoàn thành phiếu nhập',
                                   child: IconButton(
                                     icon: const Icon(
                                       Icons.check_circle_outline,

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/widgets/status_badge.dart';
 
-/// Huy hiệu trạng thái của phiếu nhập hàng (COMPLETE / DRAFT).
+/// Huy hiệu trạng thái của phiếu nhập hàng (Đã hoàn thành / Bản nháp).
 class PurchaseOrderStatusBadge extends StatelessWidget {
   final String status;
 
@@ -11,12 +11,9 @@ class PurchaseOrderStatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final normalized = status.toUpperCase();
     if (normalized == 'COMPLETE' || normalized == 'COMPLETED') {
-      return const StatusBadge(label: 'COMPLETE', isSuccess: true);
+      return const StatusBadge(label: 'Đã hoàn thành', isSuccess: true);
     }
-    if (normalized == 'CANCLE' || normalized == 'CANCEL' || normalized == 'CANCELLED') {
-      return const StatusBadge(label: 'CANCLE', isDanger: true);
-    }
-    return const StatusBadge(label: 'DRAFT', isWarning: true);
+    return const StatusBadge(label: 'Bản nháp', isWarning: true);
   }
 }
 
