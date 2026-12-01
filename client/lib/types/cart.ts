@@ -25,10 +25,14 @@ export interface CartContextType {
   appliedVoucher: Voucher | null;
   discountAmount: number;
   finalPrice: number;
-  isCartOpen: boolean;
-  openCart: () => void;
-  closeCart: () => void;
-  toggleCart: () => void;
+  selectedBackendIds: number[];
+  selectedCount: number;
+  selectedSubtotal: number;
+  allSelected: boolean;
+  someSelected: boolean;
+  isItemSelected: (backendCartItemId?: number) => boolean;
+  toggleItemSelection: (backendCartItemId: number) => void;
+  toggleSelectAll: () => void;
   addItem: (
     item: Omit<CartItem, "cartItemId" | "quantity">,
     quantity?: number,

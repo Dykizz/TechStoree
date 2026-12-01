@@ -2,11 +2,20 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { ArrowRightIcon, CheckIcon } from "@/components/ui/icons";
 import { publishNotification } from "@/lib/customer-notifications";
 import { formatPrice } from "@/lib/products-client";
 import type { Order } from "@/lib/types/order";
 import { cn } from "@/lib/utils";
+import CheckoutSteps from "./CheckoutSteps";
 
 const orderStatuses: Record<Order["status"], string> = {
   PENDING: "Chờ xác nhận",
@@ -17,81 +26,145 @@ const orderStatuses: Record<Order["status"], string> = {
   CANCELLED: "Đã hủy",
 };
 
-export default function OrderConfirmation({
-  order,
-}: {
-  order: Order;
-  customBank?: {
-    bin: string;
-    name: string;
-    account: string;
-    accountName: string;
-  };
-}) {
+const showDemoPayButton =
+  process.env.NODE_ENV !== "production" ||
+  process.env.NEXT_PUBLIC_ENABLE_DEMO_PAY === "true";
+
+function formatOrderDate(value?: string) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(date);
+}
+
+const emptySubscribe = () => () => {};
+const getServerOrigin = () => process.env.NEXT_PUBLIC_SITE_URL ?? "";
+const getClientOrigin = () =>
+  process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
+
+export default function OrderConfirmation({ order }: { order: Order }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const receipt = useRef<HTMLElement>(null);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const isBanking = order.paymentMethod === "BANKING";
-  const isPaid = order.paymentStatus === "PAID";
-  const [paymentConfirmed, setPaymentConfirmed] = useState(isPaid);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const siteOrigin = useSyncExternalStore(
+    emptySubscribe,
+    getClientOrigin,
+    getServerOrigin,
+  );
+  const [failedQrUrl, setFailedQrUrl] = useState<string | null>(null);
+  const [paymentConfirmed, setPaymentConfirmed] = useState(
+    order.paymentStatus === "PAID",
+  );
   const [isSimulating, setIsSimulating] = useState(false);
   const [simError, setSimError] = useState("");
 
-  const effectivePaid = isPaid || paymentConfirmed;
+  const isBanking = order.paymentMethod === "BANKING";
+  const effectivePaid = order.paymentStatus === "PAID" || paymentConfirmed;
+  const formattedCreatedAt = formatOrderDate(order.createdAt);
+  const totalUnitCount = (order.items || []).reduce(
+    (sum, it) => sum + it.quantity,
+    0,
+  );
 
-  // Lấy URL quét thanh toán cho mã QR
   const scanPayUrl = useMemo(() => {
-    if (typeof window === "undefined") return "";
-    const origin = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
-    return `${origin}/api/orders/${order.orderId}/scan-pay`;
-  }, [order.orderId]);
+    if (!siteOrigin) return "";
+    return `${siteOrigin}/api/orders/${order.orderId}/scan-pay`;
+  }, [siteOrigin, order.orderId]);
 
-  // Tạo ảnh mã QR chứa URL quét thanh toán
   const qrUrl = scanPayUrl
     ? `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=8&data=${encodeURIComponent(scanPayUrl)}`
     : null;
+  const qrImageError = Boolean(qrUrl && failedQrUrl === qrUrl);
 
-  // Tự động lắng nghe tín hiệu quét mã (Auto-polling mỗi 2 giây)
+  const notifyPaymentSuccess = useCallback(
+    (message: string) => {
+      if (!order.userId) return;
+      publishNotification(order.userId, {
+        id: `payment:${order.orderId}`,
+        kind: "order",
+        title: "Thanh toán thành công",
+        message,
+        href: `/orders?code=${encodeURIComponent(order.orderCode)}`,
+      });
+    },
+    [order.userId, order.orderId, order.orderCode],
+  );
+
+  // Lắng nghe trạng thái thanh toán tuần tự (không chồng request, tự hủy khi unmount)
   useEffect(() => {
     if (!isBanking || effectivePaid) return;
 
-    let isMounted = true;
-    const interval = setInterval(async () => {
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let controller: AbortController | null = null;
+
+    const pollPaymentStatus = async () => {
+      controller = new AbortController();
       try {
         const res = await fetch(`/api/orders/${order.orderId}/check-payment`, {
           cache: "no-store",
+          signal: controller.signal,
         });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (isMounted && data?.isPaid) {
-          setPaymentConfirmed(true);
-          if (order.userId) {
-            publishNotification(order.userId, {
-              id: `payment:${order.orderId}`,
-              kind: "order",
-              title: "Thanh toán thành công",
-              message: `Đơn hàng ${order.orderCode} đã quét mã và hoàn tất thanh toán thành công!`,
-              href: `/orders?code=${encodeURIComponent(order.orderCode)}`,
-            });
+        if (res.ok) {
+          const data = await res.json();
+          if (!cancelled && data?.isPaid) {
+            setPaymentConfirmed(true);
+            notifyPaymentSuccess(
+              `Đơn hàng ${order.orderCode} đã quét mã và hoàn tất thanh toán thành công!`,
+            );
+            return;
           }
         }
-      } catch {
-        // Polling background error silently ignored
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        // Bỏ qua lỗi mạng tạm thời trong vòng polling nền
       }
-    }, 2000);
+
+      if (!cancelled) {
+        timerId = setTimeout(pollPaymentStatus, 2000);
+      }
+    };
+
+    timerId = setTimeout(pollPaymentStatus, 2000);
 
     return () => {
-      isMounted = false;
-      clearInterval(interval);
+      cancelled = true;
+      controller?.abort();
+      if (timerId !== null) clearTimeout(timerId);
     };
-  }, [isBanking, effectivePaid, order.orderId, order.orderCode, order.userId]);
+  }, [isBanking, effectivePaid, order.orderId, order.orderCode, notifyPaymentSuccess]);
 
-  const copyToClipboard = (text: string, key: string) => {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      void navigator.clipboard.writeText(text);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const copyToClipboard = async (text: string, key: string) => {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(text);
       setCopiedKey(key);
-      setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 2000);
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 2000);
+    } catch {
+      // Clipboard API có thể bị chặn bởi trình duyệt
     }
   };
 
@@ -108,15 +181,9 @@ export default function OrderConfirmation({
         throw new Error(data.message || "Không thể mô phỏng quét mã.");
       }
       setPaymentConfirmed(true);
-      if (order.userId) {
-        publishNotification(order.userId, {
-          id: `payment:${order.orderId}`,
-          kind: "order",
-          title: "Thanh toán thành công",
-          message: `Đơn hàng ${order.orderCode} đã được quét mã và ghi nhận thanh toán thành công!`,
-          href: `/orders?code=${encodeURIComponent(order.orderCode)}`,
-        });
-      }
+      notifyPaymentSuccess(
+        `Đơn hàng ${order.orderCode} đã được quét mã và ghi nhận thanh toán thành công!`,
+      );
     } catch (err: unknown) {
       setSimError(
         err instanceof Error ? err.message : "Lỗi khi mô phỏng quét mã.",
@@ -127,183 +194,469 @@ export default function OrderConfirmation({
   };
 
   useEffect(() => {
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    receipt.current?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    receipt.current?.scrollIntoView({
+      behavior: reducedMotion ? "auto" : "smooth",
+      block: "start",
+    });
     heading.current?.focus({ preventScroll: true });
   }, []);
 
   return (
-    <section ref={receipt} className="max-w-[960px] mx-auto mt-0 sm:mt-2.5 min-w-0 [scroll-margin-top:100px] animate-receiptIn motion-reduce:animate-none" aria-labelledby="order-confirmation-title">
-      <div className="max-w-[690px] mb-[25px] sm:mb-[30px]">
-        <span className="flex items-center justify-center w-[54px] h-[54px] mb-[22px] border border-[#d6e9dc] rounded-full bg-[#edf7f0] text-[#23834c] animate-iconIn motion-reduce:animate-none" aria-hidden="true">
-          <svg className="w-[30px] h-[30px]" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <path className="[stroke-dasharray:30] [stroke-dashoffset:0] animate-drawCheck motion-reduce:animate-none" d="m9 16 5 5 10-10" />
-          </svg>
-        </span>
-        <p className="text-brand text-[10px] font-bold tracking-[.13em] leading-[1.7] uppercase">XÁC NHẬN ĐƠN HÀNG</p>
-        <h1 ref={heading} id="order-confirmation-title" tabIndex={-1} className="my-3 mb-3.5 text-[clamp(28px,3.1vw,40px)] font-semibold tracking-[-0.04em] leading-[1.2] [text-wrap:balance] outline-none">
-          Cảm ơn bạn đã chọn TechStoree.
-        </h1>
-        <p className="max-w-[610px] text-muted text-sm leading-[1.8]">
-          Đơn hàng đã được tạo thành công. Bạn có thể xem lại thông tin và theo dõi tiến trình bất cứ lúc nào.
-        </p>
-      </div>
-
-      <div className="min-w-0 overflow-hidden border border-border rounded-2xl sm:rounded-[20px] bg-white shadow-[0_8px_30px_#1d1d1f03]">
-        <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-[24px_30px] border-b border-border">
-          <div className="grid gap-1.5 min-w-0">
-            <span className="text-muted text-[11px]">Mã đơn hàng</span>
-            <strong className="text-sm font-semibold tracking-[.03em] leading-[1.6] tabular-nums [overflow-wrap:anywhere]">{order.orderCode}</strong>
-          </div>
-          <span className="max-w-full px-[11px] py-1.5 border border-border rounded-full text-[#53535a] text-[11px] leading-[1.6]">{orderStatuses[order.status]}</span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-          <div className="min-w-0 p-5 sm:p-[30px] [&>h2]:m-0 [&>h2]:mb-6 [&>h2]:text-ink [&>h2]:text-base [&>h2]:font-semibold [&>h2]:leading-normal">
-            <h2>Thông tin nhận hàng</h2>
-            <dl className="grid gap-5 sm:gap-[22px] m-0 [&>div]:grid [&>div]:grid-cols-1 [&>div]:sm:grid-cols-[minmax(100px,.7fr)_minmax(0,1fr)] [&>div]:gap-1.5 [&>div]:sm:gap-x-5 [&>div]:sm:gap-y-3 [&>div]:min-w-0 [&_dt]:m-0 [&_dt]:text-muted [&_dt]:text-xs [&_dt]:leading-[1.75] [&_dt]:[overflow-wrap:anywhere] [&_dd]:m-0 [&_dd]:min-w-0 [&_dd]:text-ink [&_dd]:text-[13px] [&_dd]:leading-[1.75] [&_dd]:[overflow-wrap:anywhere]">
-              <div><dt>Người nhận</dt><dd>{order.recipientName}</dd></div>
-              <div><dt>Số điện thoại</dt><dd>{order.recipientPhone}</dd></div>
-              <div><dt>Địa chỉ giao hàng</dt><dd>{order.shippingAddress}</dd></div>
-              {order.note && <div><dt>Ghi chú</dt><dd>{order.note}</dd></div>}
-              <div><dt>Thanh toán</dt><dd>{isBanking ? "Chuyển khoản (Quét mã QR tự động)" : "Thanh toán khi nhận hàng (COD)"}</dd></div>
-            </dl>
-          </div>
-
-          <div className="min-w-0 p-5 sm:p-[30px] bg-[#fafafa] border-t md:border-t-0 md:border-l border-border">
-            <p className="text-muted text-xs">Tổng tiền đơn hàng</p>
-            <p className="my-3 mb-[18px] text-[clamp(26px,3vw,36px)] font-semibold tracking-[-0.04em] leading-[1.3] tabular-nums [overflow-wrap:anywhere]">{formatPrice(order.totalAmount)}</p>
+    <main className="min-h-[calc(100vh-68px)] px-4 py-5 pb-16 sm:px-6 sm:py-6 sm:pb-20 bg-[#f5f5f7] text-ink leading-[1.5]">
+      <section
+        ref={receipt}
+        className="max-w-[1200px] mx-auto min-w-0 [scroll-margin-top:84px] animate-receiptIn motion-reduce:animate-none"
+        aria-labelledby="order-confirmation-title"
+      >
+        {/* Header + Steps Bar */}
+        <header className="mb-5">
+          <div className="flex items-center gap-3.5 mb-3.5 min-w-0">
             <span
-              className={cn(
-                "inline-flex items-start gap-2 max-w-full px-[11px] py-2 border rounded-[9px] text-[11px] leading-[1.6] [&>span]:shrink-0 [&>span]:w-[5px] [&>span]:h-[5px] [&>span]:mt-1.5 [&>span]:rounded-full [&>span]:bg-current",
-                effectivePaid
-                  ? "border-[#d4e8db] bg-[#eff8f2] text-[#237749]"
-                  : "border-[#eadfcf] bg-[#fff9ef] text-[#805a1f]"
-              )}
+              className="flex flex-none items-center justify-center w-9 h-9 rounded-full bg-ink text-white animate-iconIn motion-reduce:animate-none"
+              aria-hidden="true"
             >
-              <span aria-hidden="true" />
-              {effectivePaid ? "Đã thanh toán (PAID)" : isBanking ? "Chờ quét mã QR" : "Thanh toán khi nhận hàng"}
+              <svg
+                className="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path
+                  className="[stroke-dasharray:30] [stroke-dashoffset:0] animate-drawCheck motion-reduce:animate-none"
+                  d="M20 6 9 17l-5-5"
+                />
+              </svg>
             </span>
-            <dl className="grid gap-3.5 mt-[26px] pt-[22px] border-t border-border [&>div]:grid [&>div]:grid-cols-2 [&>div]:gap-4 [&>div]:text-xs [&>div]:leading-[1.65] [&_dt]:text-muted [&_dt]:[overflow-wrap:anywhere] [&_dd]:m-0 [&_dd]:text-right [&_dd]:tabular-nums [&_dd]:[overflow-wrap:anywhere]">
-              <div><dt>Tạm tính</dt><dd>{formatPrice(order.subtotalAmount)}</dd></div>
-              {order.discountAmount > 0 && (
-                <div><dt>Giảm giá{order.voucherCode ? ` · ${order.voucherCode}` : ""}</dt><dd>−{formatPrice(order.discountAmount)}</dd></div>
-              )}
-            </dl>
-            <p className="mt-[22px] text-muted text-[11px] leading-[1.8]">
-              {effectivePaid
-                ? "Hệ thống đã xác nhận thanh toán cho đơn hàng này. Quản trị viên (Admin) và cửa hàng đã nhận được trạng thái ĐÃ THANH TOÁN."
-                : isBanking
-                  ? "Đơn đã được tạo. Vui lòng quét mã QR bên dưới bằng Camera hoặc Zalo để hệ thống tự động nhận diện thanh toán (không cần chuyển tiền thật)."
-                  : "Đơn hàng chưa thanh toán. Bạn sẽ thanh toán khi nhận hàng."}
-            </p>
-          </div>
-        </div>
-      </div>
 
-      {isBanking && effectivePaid && (
-        <section className="min-w-0 mt-6 p-5 sm:p-[30px] border border-border rounded-2xl sm:rounded-[20px] bg-white animate-receiptIn [animation-delay:80ms] motion-reduce:animate-none" aria-labelledby="transfer-title">
-          <div className="flex items-center gap-4 p-5 sm:p-[20px_24px] bg-[#f0fdf4] border border-[#86efac] rounded-[14px] mb-6">
-            <div className="flex items-center justify-center shrink-0 w-11 h-11 rounded-full bg-[#16a34a] text-white text-[22px] font-bold">✓</div>
-            <div>
-              <h3 className="text-base font-semibold text-[#166534] mb-1">Đã ghi nhận thanh toán thành công!</h3>
-              <p className="text-[13px] text-[#15803d] leading-[1.6] m-0">
-                Đơn hàng <strong>{order.orderCode}</strong> đã ở trạng thái <strong>ĐÃ THANH TOÁN (PAID)</strong>. Quản trị viên (Admin) và hệ thống xử lý đơn hàng đã ghi nhận thành công.
+            <div className="min-w-0">
+              <h1
+                ref={heading}
+                id="order-confirmation-title"
+                tabIndex={-1}
+                className="m-0 text-[1.25rem] sm:text-[1.4rem] font-semibold tracking-[-0.02em] text-ink outline-none"
+              >
+                Đặt hàng thành công
+              </h1>
+              <p className="m-0 mt-0.5 text-xs sm:text-[13px] text-muted">
+                Cảm ơn bạn đã chọn TechStoree. Đơn hàng{" "}
+                <strong className="text-ink font-semibold tabular-nums">
+                  {order.orderCode}
+                </strong>{" "}
+                đã được ghi nhận.
               </p>
             </div>
           </div>
-        </section>
-      )}
 
-      {isBanking && !effectivePaid && (
-        <section className="min-w-0 mt-6 p-5 sm:p-[30px] border border-border rounded-2xl sm:rounded-[20px] bg-white animate-receiptIn [animation-delay:80ms] motion-reduce:animate-none" aria-labelledby="transfer-title">
-          <div className="[&>h2]:my-2 [&>h2]:mb-2 [&>h2]:text-xl [&>h2]:tracking-[-0.025em] [&>h2]:font-semibold [&>p:last-child]:text-muted [&>p:last-child]:text-[13px] [&>p:last-child]:leading-[1.75]">
-            <p className="text-brand text-[10px] font-bold tracking-[.13em] leading-[1.7] uppercase">HOÀN TẤT THANH TOÁN TỰ ĐỘNG</p>
-            <h2 id="transfer-title">Quét mã QR để nhận diện thanh toán</h2>
-            <p>Mở ứng dụng Camera điện thoại hoặc Zalo giơ vào mã QR để hệ thống tự động nhận diện mà không cần chuyển tiền thật.</p>
-          </div>
-          {qrUrl ? (
-            <div className="grid grid-cols-1 sm:grid-cols-[230px_minmax(0,1fr)] gap-[26px] sm:gap-9 items-center mt-[26px]">
-              <div className="grid justify-items-center gap-3 p-3.5 border border-border rounded-[14px] bg-white w-full max-w-[250px] sm:max-w-none justify-self-center sm:justify-self-auto [&>img]:block [&>img]:w-full [&>img]:max-w-[210px] [&>img]:h-auto [&>span]:text-muted [&>span]:text-[10px] [&>span]:leading-[1.6] [&>span]:text-center">
-                <Image src={qrUrl} alt={`Mã QR nhận diện cho đơn ${order.orderCode}`} width={240} height={240} unoptimized />
-                <span>Quét bằng Camera điện thoại hoặc Zalo</span>
-              </div>
-              <dl className="grid gap-[19px] m-0 [&>div]:grid [&>div]:grid-cols-1 [&>div]:sm:grid-cols-[minmax(100px,.7fr)_minmax(0,1fr)] [&>div]:gap-1.5 [&>div]:sm:gap-x-5 [&>div]:sm:gap-y-3 [&>div]:min-w-0 [&_dt]:m-0 [&_dt]:text-muted [&_dt]:text-xs [&_dt]:leading-[1.75] [&_dt]:[overflow-wrap:anywhere] [&_dd]:m-0 [&_dd]:min-w-0 [&_dd]:text-ink [&_dd]:text-[13px] [&_dd]:leading-[1.75] [&_dd]:[overflow-wrap:anywhere]">
-                <div>
-                  <dt>Mã đơn hàng</dt>
-                  <dd className="text-brand font-semibold">
-                    <strong>{order.orderCode}</strong>
-                    <button
-                      type="button"
-                      className="ml-2 px-2 py-[3px] text-[11px] font-medium rounded-md border border-[#d9d9df] bg-[#f8f9fa] text-ink cursor-pointer hover:bg-[#e9ecef] hover:border-[#ced4da] transition-colors duration-150 align-middle"
-                      onClick={() => copyToClipboard(order.orderCode, "code")}
-                    >
-                      {copiedKey === "code" ? "✓ Đã chép" : "Sao chép"}
-                    </button>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Số tiền thanh toán</dt>
-                  <dd className="text-brand font-semibold">
-                    {formatPrice(order.totalAmount)}
-                    <button
-                      type="button"
-                      className="ml-2 px-2 py-[3px] text-[11px] font-medium rounded-md border border-[#d9d9df] bg-[#f8f9fa] text-ink cursor-pointer hover:bg-[#e9ecef] hover:border-[#ced4da] transition-colors duration-150 align-middle"
-                      onClick={() => copyToClipboard(String(order.totalAmount), "amount")}
-                    >
-                      {copiedKey === "amount" ? "✓ Đã chép" : "Sao chép"}
-                    </button>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Hình thức</dt>
-                  <dd>Nhận diện tự động qua quét mã QR (Cách 1)</dd>
-                </div>
-                <div>
-                  <dt>Trạng thái</dt>
-                  <dd style={{ color: "#d97706", fontWeight: 600 }}>Đang chờ quét...</dd>
-                </div>
-              </dl>
-            </div>
-          ) : (
-            <p className="mt-5 p-4 rounded-[10px] bg-[#fff9ef] text-[#805a1f] text-[13px] leading-[1.75]" role="status">
-              Đang tạo mã QR nhận diện...
-            </p>
-          )}
+          <CheckoutSteps currentStep={3} />
+        </header>
 
-          <div className="mt-6 p-5 sm:p-[20px_22px] bg-[#f8fafc] border border-[#e2e8f0] rounded-2xl shadow-[0_4px_14px_rgba(0,0,0,0.03)]">
-            <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 bg-[#ecfdf5] border border-[#a7f3d0] rounded-full text-[13px] font-semibold text-[#065f46] mb-2.5">
-              <span className="relative w-2.5 h-2.5 bg-[#10b981] rounded-full shrink-0 after:content-[''] after:absolute after:-top-1 after:-left-1 after:-right-1 after:-bottom-1 after:rounded-full after:border-2 after:border-[#10b981] after:animate-radarRipple" aria-hidden="true" />
-              <span>Đang chờ quét mã QR... (Hệ thống tự động nhận diện)</span>
-            </div>
-            <p className="text-[13px] text-[#475569] leading-[1.6] mb-4 [&>strong]:text-[#0f172a]">
-              Mở <strong>Camera điện thoại</strong> hoặc <strong>Zalo</strong> hướng vào mã QR ở trên để hoàn tất thanh toán tức thì mà <em>không cần chuyển tiền thật</em>. Màn hình máy tính sẽ tự động chuyển sang ĐÃ THANH TOÁN ngay sau khi quét!
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                className="inline-flex items-center justify-center gap-2 px-[18px] py-2.5 text-[13px] font-semibold bg-[#0f172a] text-[#f8fafc] border border-[#334155] rounded-[10px] cursor-pointer hover:enabled:bg-[#1e293b] hover:enabled:border-[#475569] hover:enabled:-translate-y-px hover:enabled:shadow-[0_4px_12px_rgba(15,23,42,0.2)] shadow-[0_2px_6px_rgba(15,23,42,0.12)] disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-[180ms]"
-                onClick={handleSimulateScan}
-                disabled={isSimulating}
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
+          {/* Left Column: QR Payment (when unpaid banking) + Shipping & Order Details */}
+          <div className="grid gap-5 min-w-0">
+            {isBanking && effectivePaid && (
+              <section
+                className="p-4 sm:p-5 border border-[#e5e5e7] rounded-xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+                aria-labelledby="transfer-title"
               >
-                {isSimulating ? "Đang xử lý quét..." : "⚡ Thử nghiệm quét mã ngay (Dành cho test trên máy tính)"}
-              </button>
-              <span className="text-xs text-[#64748b]">Tự động đồng bộ và hiển thị trên màn hình Admin</span>
-            </div>
-            {simError && (
-              <p className="mt-2 text-[#dc2626] text-xs">{simError}</p>
+                <div className="flex items-center gap-3.5">
+                  <div
+                    className="flex items-center justify-center shrink-0 w-9 h-9 rounded-full bg-ink text-white"
+                    aria-hidden="true"
+                  >
+                    <CheckIcon width={18} height={18} strokeWidth={2.5} />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 id="transfer-title" className="text-sm font-semibold text-ink m-0">
+                      Đã ghi nhận thanh toán thành công
+                    </h2>
+                    <p className="text-xs text-muted leading-relaxed m-0 mt-0.5">
+                      Đơn hàng <strong className="text-ink">{order.orderCode}</strong> đã chuyển sang trạng thái{" "}
+                      <strong className="text-ink">ĐÃ THANH TOÁN</strong> và được đồng bộ tới hệ thống xử lý đơn hàng.
+                    </p>
+                  </div>
+                </div>
+              </section>
             )}
-          </div>
-        </section>
-      )}
 
-      <div className="flex flex-col sm:flex-row flex-wrap gap-3 mt-7">
-        <Link href={`/orders?code=${encodeURIComponent(order.orderCode)}`} className="inline-flex items-center justify-center gap-6 min-h-[48px] px-[21px] py-[13px] border border-transparent rounded-[10px] no-underline text-[13px] font-semibold leading-[1.6] bg-brand text-white hover:bg-brand-hover hover:-translate-y-px transition-all duration-[180ms] w-full sm:w-auto">
-          Theo dõi đơn hàng <span aria-hidden="true">↗</span>
-        </Link>
-        <Link href="/products" className="inline-flex items-center justify-center gap-6 min-h-[48px] px-[21px] py-[13px] border border-[#d9d9df] rounded-[10px] no-underline text-[13px] font-semibold leading-[1.6] bg-white text-ink hover:bg-[#f0f0f3] transition-colors duration-[180ms] w-full sm:w-auto">Tiếp tục mua sắm</Link>
-      </div>
-      <p className="mt-[18px] text-muted text-[11px] leading-[1.7]">Thông tin và trạng thái đơn hàng được cập nhật từ hệ thống.</p>
-    </section>
+            {isBanking && !effectivePaid && (
+              <section
+                className="p-5 sm:p-6 border border-[#e5e5e7] rounded-xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+                aria-labelledby="transfer-title"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-[#eeeeef]">
+                  <div>
+                    <span className="text-brand text-[10px] font-bold tracking-[.12em] uppercase block">
+                      HOÀN TẤT THANH TOÁN TỰ ĐỘNG
+                    </span>
+                    <h2 id="transfer-title" className="m-0 mt-1 text-base font-semibold text-ink">
+                      Quét mã QR để nhận diện thanh toán
+                    </h2>
+                  </div>
+                  <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-[#fff5f5] border border-[#f5c2c7] rounded-full text-[11px] font-semibold text-brand">
+                    <span
+                      className="relative w-2 h-2 bg-brand rounded-full shrink-0 after:content-[''] after:absolute after:-inset-1 after:rounded-full after:border after:border-brand after:animate-radarRipple"
+                      aria-hidden="true"
+                    />
+                    <span>Đang chờ quét mã QR…</span>
+                  </div>
+                </div>
+
+                {qrUrl ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-[200px_minmax(0,1fr)] gap-5 items-center">
+                    <div className="grid justify-items-center gap-2 p-3 border border-[#e5e5e7] rounded-xl bg-[#fafafa] w-full max-w-[220px] sm:max-w-none justify-self-center sm:justify-self-auto">
+                      {qrImageError ? (
+                        <div className="flex flex-col items-center justify-center w-full max-w-[176px] aspect-square rounded-md bg-white p-3 border border-[#eeeeef] text-center gap-2">
+                          <span className="text-[11px] text-muted leading-snug">
+                            Không thể tải ảnh mã QR. Vui lòng thử tải lại.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setFailedQrUrl(null)}
+                            className="px-2.5 py-1 text-[11px] font-medium rounded border border-[#dedee2] bg-[#fafafa] text-ink cursor-pointer hover:bg-[#f0f0f3]"
+                          >
+                            Tải lại QR
+                          </button>
+                        </div>
+                      ) : (
+                        <Image
+                          src={qrUrl}
+                          alt={`Mã QR nhận diện cho đơn ${order.orderCode}`}
+                          width={200}
+                          height={200}
+                          unoptimized
+                          onError={() => setFailedQrUrl(qrUrl)}
+                          className="block w-full max-w-[176px] h-auto rounded-md bg-white p-1 border border-[#eeeeef]"
+                        />
+                      )}
+                      <span className="text-muted text-[11px] text-center leading-snug">
+                        Mở Camera điện thoại hoặc Zalo để quét
+                      </span>
+                    </div>
+
+                    <div className="grid gap-3 min-w-0">
+                      <dl className="grid gap-2.5 m-0 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#f1f1f4]">
+                          <dt className="text-muted">Mã đơn hàng</dt>
+                          <dd className="m-0 flex items-center gap-2 font-semibold text-ink tabular-nums">
+                            <span>{order.orderCode}</span>
+                            <button
+                              type="button"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#dedee2] bg-[#fafafa] text-ink cursor-pointer hover:bg-[#f0f0f3] transition-colors"
+                              onClick={() => void copyToClipboard(order.orderCode, "code")}
+                            >
+                              {copiedKey === "code" ? (
+                                <>
+                                  <CheckIcon width={11} height={11} strokeWidth={2.5} />
+                                  Đã chép
+                                </>
+                              ) : (
+                                "Sao chép"
+                              )}
+                            </button>
+                          </dd>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#f1f1f4]">
+                          <dt className="text-muted">Số tiền cần thanh toán</dt>
+                          <dd className="m-0 flex items-center gap-2 font-bold text-brand text-sm tabular-nums">
+                            <span>{formatPrice(order.totalAmount)}</span>
+                            <button
+                              type="button"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#dedee2] bg-[#fafafa] text-ink cursor-pointer hover:bg-[#f0f0f3] transition-colors"
+                              onClick={() =>
+                                void copyToClipboard(String(order.totalAmount), "amount")
+                              }
+                            >
+                              {copiedKey === "amount" ? (
+                                <>
+                                  <CheckIcon width={11} height={11} strokeWidth={2.5} />
+                                  Đã chép
+                                </>
+                              ) : (
+                                "Sao chép"
+                              )}
+                            </button>
+                          </dd>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <dt className="text-muted">Cơ chế xác nhận</dt>
+                          <dd className="m-0 text-ink font-medium">Tự động qua quét mã QR</dd>
+                        </div>
+                      </dl>
+
+                      <p className="m-0 text-xs text-muted leading-relaxed">
+                        Màn hình sẽ tự động cập nhật sang trạng thái{" "}
+                        <strong className="text-ink">Đã thanh toán</strong> ngay sau khi quét mã (không cần chuyển tiền thật).
+                      </p>
+
+                      {showDemoPayButton && (
+                        <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                          <button
+                            type="button"
+                            className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold bg-ink text-white border-0 rounded-lg cursor-pointer hover:enabled:bg-brand disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+                            onClick={handleSimulateScan}
+                            disabled={isSimulating}
+                          >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                              <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+                              <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+                              <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+                              <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+                              <rect width="7" height="7" x="8.5" y="8.5" rx="1" />
+                            </svg>
+                            {isSimulating ? "Đang xử lý quét…" : "Thử nghiệm quét mã ngay (Test)"}
+                          </button>
+                        </div>
+                      )}
+
+                      {simError && (
+                        <p className="m-0 text-[#dc2626] text-xs" role="alert">
+                          {simError}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="p-3.5 rounded-lg bg-[#fff8f8] border border-[#f5c2c7] text-brand text-xs" role="status">
+                    Đang tạo mã QR nhận diện…
+                  </p>
+                )}
+              </section>
+            )}
+
+            {/* Shipping & Order Details Card */}
+            <section className="p-5 sm:p-6 border border-[#e5e5e7] rounded-xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-[#eeeeef]">
+                <h2 className="m-0 text-[15px] font-semibold text-ink">
+                  Thông tin đơn hàng &amp; giao nhận
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => void copyToClipboard(order.orderCode, "header-code")}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#fafafa] border border-[#e5e5e7] text-xs font-medium text-ink cursor-pointer hover:bg-[#f0f0f3] transition-colors"
+                >
+                  <span className="font-mono font-semibold">{order.orderCode}</span>
+                  {copiedKey === "header-code" ? (
+                    <CheckIcon width={12} height={12} strokeWidth={2.5} className="text-brand" />
+                  ) : (
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-muted" aria-hidden="true">
+                      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                    </svg>
+                  )}
+                </button>
+              </div>
+
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 m-0">
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted mb-1">Người nhận</dt>
+                  <dd className="m-0 text-[13px] font-semibold text-ink [overflow-wrap:anywhere]">
+                    {order.recipientName}
+                  </dd>
+                </div>
+
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted mb-1">Số điện thoại</dt>
+                  <dd className="m-0 text-[13px] font-semibold text-ink tabular-nums">
+                    {order.recipientPhone}
+                  </dd>
+                </div>
+
+                <div className="sm:col-span-2 min-w-0">
+                  <dt className="text-xs text-muted mb-1">Địa chỉ giao hàng</dt>
+                  <dd className="m-0 text-[13px] font-medium text-ink [overflow-wrap:anywhere]">
+                    {order.shippingAddress}
+                  </dd>
+                </div>
+
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted mb-1">Phương thức thanh toán</dt>
+                  <dd className="m-0 text-[13px] font-medium text-ink">
+                    {isBanking
+                      ? "Chuyển khoản (Quét mã QR tự động)"
+                      : "Thanh toán khi nhận hàng (COD)"}
+                  </dd>
+                </div>
+
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted mb-1">Trạng thái đơn hàng</dt>
+                  <dd className="m-0 text-[13px] font-semibold text-ink">
+                    {orderStatuses[order.status] ?? order.status}
+                  </dd>
+                </div>
+
+                {formattedCreatedAt && (
+                  <div className="min-w-0">
+                    <dt className="text-xs text-muted mb-1">Thời gian đặt hàng</dt>
+                    <dd className="m-0 text-[13px] font-medium text-ink tabular-nums">
+                      {formattedCreatedAt}
+                    </dd>
+                  </div>
+                )}
+
+                {order.note && (
+                  <div className="sm:col-span-2 min-w-0">
+                    <dt className="text-xs text-muted mb-1">Ghi chú đơn hàng</dt>
+                    <dd className="m-0 text-[13px] text-[#424245] bg-[#fafafa] border border-[#eeeeef] rounded-lg px-3 py-2 [overflow-wrap:anywhere]">
+                      {order.note}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+
+              <div className="flex flex-col sm:flex-row items-center gap-3 pt-5 mt-5 border-t border-[#eeeeef]">
+                <Link
+                  href={`/orders?code=${encodeURIComponent(order.orderCode)}`}
+                  className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 rounded-lg no-underline text-[13px] font-semibold bg-brand text-white hover:bg-brand-hover transition-colors w-full sm:w-auto"
+                >
+                  <span>Theo dõi đơn hàng</span>
+                  <ArrowRightIcon width={14} height={14} />
+                </Link>
+                <Link
+                  href="/products"
+                  className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 border border-[#dedee2] rounded-lg no-underline text-[13px] font-semibold bg-white text-ink hover:bg-[#f5f5f7] transition-colors w-full sm:w-auto"
+                >
+                  Tiếp tục mua sắm
+                </Link>
+              </div>
+            </section>
+          </div>
+
+          {/* Right Column: Ordered Items + Payment Breakdown */}
+          <aside className="min-w-0 p-5 border border-[#e5e5e7] rounded-xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] lg:sticky lg:top-20">
+            <div className="flex items-center justify-between gap-2 pb-3.5 mb-3.5 border-b border-[#eeeeef]">
+              <h2 className="m-0 text-[15px] font-semibold text-ink">
+                Chi tiết thanh toán
+              </h2>
+              {totalUnitCount > 0 && (
+                <span className="text-xs text-muted font-medium">
+                  ({totalUnitCount} sp)
+                </span>
+              )}
+            </div>
+
+            {order.items && order.items.length > 0 && (
+              <div className="divide-y divide-[#f1f1f4] max-h-[250px] overflow-y-auto pr-1 mb-4">
+                {order.items.map((it) => (
+                  <div
+                    key={it.orderItemId}
+                    className="grid grid-cols-[44px_minmax(0,1fr)] gap-x-3 gap-y-0.5 items-start py-2.5 first:pt-0 last:pb-0"
+                  >
+                    <div className="row-span-2 w-11 h-11 rounded-lg overflow-hidden relative bg-[#f7f7f9] border border-[#eeeeef]">
+                      {it.imageUrl ? (
+                        <Image
+                          src={it.imageUrl}
+                          alt={it.productName}
+                          fill
+                          sizes="44px"
+                          className="object-contain p-0.5 pointer-events-none"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-[#eeeeee]" />
+                      )}
+                      <span className="absolute top-0.5 right-0.5 flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-ink text-white text-[9px] font-semibold pointer-events-none">
+                        {it.quantity}
+                      </span>
+                    </div>
+
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
+                      <div className="text-xs font-semibold leading-snug text-ink line-clamp-2">
+                        {it.productName}
+                      </div>
+                      {it.variantName && (
+                        <div className="mt-0.5 text-muted text-[11px] truncate">
+                          {it.variantName}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="col-start-2 text-xs font-semibold text-ink tabular-nums">
+                      {formatPrice(it.unitPrice * it.quantity)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="mb-4">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-2 w-full px-3 py-2 border rounded-lg text-xs font-medium",
+                  effectivePaid
+                    ? "border-[#e5e5e7] bg-[#fafafa] text-ink"
+                    : "border-[#f5c2c7] bg-[#fff8f8] text-brand",
+                )}
+              >
+                <span
+                  className={cn(
+                    "w-2 h-2 rounded-full shrink-0",
+                    effectivePaid ? "bg-ink" : "bg-brand",
+                  )}
+                  aria-hidden="true"
+                />
+                <span>
+                  {effectivePaid
+                    ? "Đã thanh toán (PAID)"
+                    : isBanking
+                      ? "Chờ quét mã QR thanh toán"
+                      : "Thanh toán khi nhận hàng (COD)"}
+                </span>
+              </span>
+            </div>
+
+            <dl className="grid gap-2.5 pb-3.5 mb-3.5 border-b border-[#eeeeef] text-[13px] m-0">
+              <div className="flex justify-between items-center text-[#55555b]">
+                <dt>Tạm tính</dt>
+                <dd className="m-0 tabular-nums text-ink font-medium">
+                  {formatPrice(order.subtotalAmount)}
+                </dd>
+              </div>
+              {order.discountAmount > 0 && (
+                <div className="flex justify-between items-center text-brand font-medium">
+                  <dt>
+                    Giảm giá{order.voucherCode ? ` (${order.voucherCode})` : ""}
+                  </dt>
+                  <dd className="m-0 tabular-nums">
+                    −{formatPrice(order.discountAmount)}
+                  </dd>
+                </div>
+              )}
+              <div className="flex justify-between items-center text-[#55555b]">
+                <dt>Phí vận chuyển</dt>
+                <dd className="m-0 text-muted">Chưa tính phí</dd>
+              </div>
+            </dl>
+
+            <div className="flex justify-between items-baseline mb-3">
+              <span className="text-sm font-semibold text-ink">
+                Tổng tiền đơn hàng
+              </span>
+              <span className="text-[1.25rem] font-bold text-ink tracking-[-0.02em] tabular-nums">
+                {formatPrice(order.totalAmount)}
+              </span>
+            </div>
+
+            <p className="m-0 text-muted text-[11px] leading-relaxed">
+              {effectivePaid
+                ? "Hệ thống đã xác nhận thanh toán cho đơn hàng này."
+                : isBanking
+                  ? "Vui lòng quét mã QR ở cột bên cạnh để hoàn tất thanh toán tức thì."
+                  : "Đơn hàng sẽ được xác nhận và chuẩn bị giao tới địa chỉ của bạn."}
+            </p>
+          </aside>
+        </div>
+
+        <p className="mt-5 text-muted text-[11px]">
+          Thông tin và trạng thái đơn hàng được đồng bộ trực tiếp từ hệ thống TechStoree.
+        </p>
+      </section>
+    </main>
   );
 }

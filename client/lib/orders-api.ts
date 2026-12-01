@@ -75,6 +75,64 @@ export async function cancelOrderApi(
   }
 }
 
+export type DirectCheckoutItem = {
+  variantId: number;
+  quantity: number;
+};
+
+export type CheckoutPreviewItem = {
+  cartItemId: number;
+  variantId: number;
+  productId: number;
+  productName: string;
+  variantName: string;
+  imageUrl: string | null;
+  originalPrice: number;
+  unitPrice: number;
+  promotionId?: number | null;
+  promotionName?: string | null;
+  promotionDiscount: number;
+  quantity: number;
+  totalPrice: number;
+  stockQuantity: number;
+};
+
+export type CheckoutPreviewResponse = {
+  items: CheckoutPreviewItem[];
+  totalQuantity: number;
+  originalSubtotalAmount: number;
+  totalPromotionDiscount: number;
+  subtotalAmount: number;
+  voucherCode?: string | null;
+  voucherTitle?: string | null;
+  voucherDiscountAmount: number;
+  totalAmount: number;
+  totalSavings: number;
+  voucherMessage?: string | null;
+  isVoucherApplied: boolean;
+};
+
+export async function previewCheckoutApi(payload: {
+  cartItemIds?: number[];
+  directItem?: DirectCheckoutItem;
+  voucherCode?: string;
+}): Promise<CheckoutPreviewResponse> {
+  const response = await fetch("/api/orders/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const result = (await response.json()) as {
+    success: boolean;
+    message: string;
+    data: CheckoutPreviewResponse;
+  };
+  if (!response.ok || !result.success || !result.data) {
+    throw new Error(result.message || "Không thể tạm tính đơn hàng.");
+  }
+  return result.data;
+}
+
 export type CheckoutPayload = {
   receiverName: string;
   receiverPhone: string;
@@ -82,7 +140,8 @@ export type CheckoutPayload = {
   notes?: string;
   paymentMethod: "BANK_TRANSFER" | "COD";
   voucherCode?: string;
-  cartItemIds: number[];
+  cartItemIds?: number[];
+  directItem?: DirectCheckoutItem;
 };
 
 export async function checkoutOrderApi(

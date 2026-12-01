@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -41,9 +42,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
 
   const [items, setItems] = useState<CartItem[]>([]);
+  const [deselectedIds, setDeselectedIds] = useState<Set<number>>(
+    () => new Set()
+  );
   const [appliedVoucher, setAppliedVoucher] = useState<Voucher | null>(null);
   const [discountAmount, setDiscountAmount] = useState(0);
-  const [isCartOpen, setIsCartOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -144,14 +147,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const addItem: CartContextType["addItem"] = async (
     item,
     quantity = 1,
-    openDrawer = false
+    _openDrawer = false
   ) => {
-    const ok = await mutate("/api/cart/items", "POST", {
+    void _openDrawer;
+    return mutate("/api/cart/items", "POST", {
       variantId: item.variantId,
       quantity,
     });
-    if (ok && openDrawer) setIsCartOpen(true);
-    return ok;
   };
 
   const updateQuantity: CartContextType["updateQuantity"] = async (
@@ -176,6 +178,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       voucherRef.current = null;
       setAppliedVoucher(null);
       setDiscountAmount(0);
+      setDeselectedIds(new Set());
     }
     return ok;
   };
@@ -233,12 +236,79 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const openCart = useCallback(() => setIsCartOpen(true), []);
-  const closeCart = useCallback(() => setIsCartOpen(false), []);
-  const toggleCart = useCallback(() => setIsCartOpen((v) => !v), []);
-
   const totalItems = items.reduce((s, i) => s + i.quantity, 0);
   const totalPrice = items.reduce((s, i) => s + i.quantity * i.price, 0);
+
+  const selectableIds = useMemo(
+    () =>
+      items
+        .map((it) => Number(it.backendCartItemId))
+        .filter((id) => Number.isSafeInteger(id) && id > 0),
+    [items]
+  );
+
+  const selectedItems = useMemo(
+    () =>
+      items.filter((it) => {
+        const bid = Number(it.backendCartItemId);
+        return Number.isSafeInteger(bid) && bid > 0 && !deselectedIds.has(bid);
+      }),
+    [items, deselectedIds]
+  );
+
+  const selectedBackendIds = useMemo(
+    () =>
+      selectedItems
+        .map((it) => Number(it.backendCartItemId))
+        .filter((id) => Number.isSafeInteger(id) && id > 0),
+    [selectedItems]
+  );
+
+  const selectedCount = useMemo(
+    () => selectedItems.reduce((sum, it) => sum + it.quantity, 0),
+    [selectedItems]
+  );
+
+  const selectedSubtotal = useMemo(
+    () => selectedItems.reduce((sum, it) => sum + it.price * it.quantity, 0),
+    [selectedItems]
+  );
+
+  const allSelected =
+    selectableIds.length > 0 &&
+    selectedBackendIds.length === selectableIds.length;
+  const someSelected =
+    selectedBackendIds.length > 0 &&
+    selectedBackendIds.length < selectableIds.length;
+
+  const isItemSelected = useCallback(
+    (backendCartItemId?: number) => {
+      const bid = Number(backendCartItemId);
+      return Number.isSafeInteger(bid) && bid > 0 && !deselectedIds.has(bid);
+    },
+    [deselectedIds]
+  );
+
+  const toggleItemSelection = useCallback((backendCartItemId: number) => {
+    setDeselectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(backendCartItemId)) {
+        next.delete(backendCartItemId);
+      } else {
+        next.add(backendCartItemId);
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleSelectAll = useCallback(() => {
+    setDeselectedIds((prev) => {
+      const currentlyAllSelected =
+        selectableIds.length > 0 &&
+        selectableIds.every((id) => !prev.has(id));
+      return currentlyAllSelected ? new Set(selectableIds) : new Set();
+    });
+  }, [selectableIds]);
 
   return (
     <CartContext.Provider
@@ -253,10 +323,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         appliedVoucher,
         discountAmount,
         finalPrice: Math.max(0, totalPrice - discountAmount),
-        isCartOpen,
-        openCart,
-        closeCart,
-        toggleCart,
+        selectedBackendIds,
+        selectedCount,
+        selectedSubtotal,
+        allSelected,
+        someSelected,
+        isItemSelected,
+        toggleItemSelection,
+        toggleSelectAll,
         addItem,
         updateQuantity,
         removeItem,
