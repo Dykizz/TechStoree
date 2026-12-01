@@ -31,18 +31,11 @@ public class ProductUpdateRequestDto : ProductBaseRequestDto, IValidatableObject
                 [nameof(Variants)]);
         }
 
-        // 2. Tự kiểm tra trùng lặp bộ thuộc tính (attributes signature) giữa các biến thể trong payload
-        var variantSignatures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var v in Variants)
+        if (VariantHelper.HasDuplicateAttributeSignatures(Variants))
         {
-            var sig = VariantHelper.GetAttributesSignature(v.Attributes);
-            if (!variantSignatures.Add(sig))
-            {
-                yield return new ValidationResult(
-                    "Phát hiện các biến thể trong danh sách cập nhật có bộ thuộc tính trùng lặp nhau.",
-                    [nameof(Variants)]);
-                break;
-            }
+            yield return new ValidationResult(
+                "Phát hiện các biến thể trong danh sách cập nhật có bộ thuộc tính trùng lặp nhau.",
+                [nameof(Variants)]);
         }
     }
 }

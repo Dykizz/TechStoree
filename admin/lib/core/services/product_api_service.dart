@@ -4,58 +4,77 @@ import '../models/product.dart';
 import 'base_api_service.dart';
 
 mixin ProductApiService on BaseApiService {
-  Future<List<Product>> getProducts({String? token}) {
-    return _fetchPagedProducts(path: '$baseUrl/products', token: token, logLabel: 'getProducts');
+  Future<List<Product>> getProducts({String? token, String? search}) {
+    return _fetchPagedProducts(
+      path: '$baseUrl/products',
+      token: token,
+      search: search,
+      logLabel: 'getProducts',
+    );
   }
 
-  Future<List<Product>> getAdminProducts({String? token}) {
-    return _fetchPagedProducts(path: '$baseUrl/products/admin', token: token, logLabel: 'getAdminProducts');
+  Future<List<Product>> getAdminProducts({String? token, String? search}) {
+    return _fetchPagedProducts(
+      path: '$baseUrl/products/admin',
+      token: token,
+      search: search,
+      logLabel: 'getAdminProducts',
+    );
   }
 
   Future<List<Product>> _fetchPagedProducts({
     required String path,
     String? token,
+    String? search,
     required String logLabel,
   }) async {
     try {
       final List<Product> allProducts = [];
       int page = 1;
       bool hasMore = true;
+      final trimmedSearch = search?.trim();
 
       while (hasMore) {
-        final response = await httpGet(
-          Uri.parse('$path?page=$page&pageSize=100'),
-          token: token,
-        );
+        final queryParams = <String, String>{
+          'page': '$page',
+          'pageSize': '100',
+          if (trimmedSearch != null && trimmedSearch.isNotEmpty)
+            'search': trimmedSearch,
+        };
+        final uri = Uri.parse(path).replace(queryParameters: queryParams);
+        final response = await httpGet(uri, token: token);
 
-        if (response.statusCode >= 200 && response.statusCode < 300) {
-          final jsonRes = json.decode(utf8.decode(response.bodyBytes));
-          if (jsonRes is Map<String, dynamic> && jsonRes['success'] == true) {
-            final data = jsonRes['data'];
-            if (data is Map<String, dynamic>) {
-              final items = data['items'] as List?;
-              if (items != null) {
-                allProducts.addAll(items.map((j) => Product.fromJson(j as Map<String, dynamic>)).toList());
-              }
-              final meta = data['meta'] as Map<String, dynamic>?;
-              hasMore = meta?['hasNextPage'] == true;
-              page++;
-            } else if (data is List) {
-              allProducts.addAll(data.map((j) => Product.fromJson(j as Map<String, dynamic>)).toList());
-              hasMore = false;
-            } else {
-              hasMore = false;
-            }
-          } else {
-            hasMore = false;
-          }
-        } else {
-          if (response.statusCode == 401 || response.statusCode == 403) {
-            debugPrint('[ProductApiService] HTTP ${response.statusCode}: Không có quyền truy cập');
-            return <Product>[];
-          }
-          hasMore = false;
+        if (response.statusCode == 401 || response.statusCode == 403) {
+          debugPrint('[ProductApiService] HTTP ${response.statusCode}: Không có quyền truy cập');
+          return <Product>[];
         }
+
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          hasMore = false;
+          continue;
+        }
+
+        final jsonRes = json.decode(utf8.decode(response.bodyBytes));
+        if (jsonRes is! Map<String, dynamic> || jsonRes['success'] != true) {
+          hasMore = false;
+          continue;
+        }
+
+        final data = jsonRes['data'];
+        if (data is! Map<String, dynamic>) {
+          hasMore = false;
+          continue;
+        }
+
+        final items = data['items'] as List?;
+        if (items != null) {
+          allProducts.addAll(
+            items.map((j) => Product.fromJson(j as Map<String, dynamic>)),
+          );
+        }
+        final meta = data['meta'] as Map<String, dynamic>?;
+        hasMore = meta?['hasNextPage'] == true;
+        page++;
 
         if (page > 50) break;
       }
@@ -69,13 +88,13 @@ mixin ProductApiService on BaseApiService {
     }
   }
 
-  Future<List<Product>> getProductsWithVariants({String? token}) async {
-    final products = await getProducts(token: token);
+  Future<List<Product>> getProductsWithVariants({String? token, String? search}) async {
+    final products = await getProducts(token: token, search: search);
     return _hydrateProductVariants(products, useAdminEndpoint: false, token: token);
   }
 
-  Future<List<Product>> getAdminProductsWithVariants({String? token}) async {
-    final products = await getAdminProducts(token: token);
+  Future<List<Product>> getAdminProductsWithVariants({String? token, String? search}) async {
+    final products = await getAdminProducts(token: token, search: search);
     return _hydrateProductVariants(products, useAdminEndpoint: true, token: token);
   }
 

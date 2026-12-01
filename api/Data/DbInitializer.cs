@@ -49,6 +49,24 @@ public static class DbInitializer
         public bool IsPublic { get; set; } = true;
     }
 
+    private class PurchaseOrderItemSeedDto
+    {
+        public int VariantId { get; set; }
+        public decimal ImportPrice { get; set; }
+        public int Quantity { get; set; }
+    }
+
+    private class PurchaseOrderSeedDto
+    {
+        public string PoCode { get; set; } = string.Empty;
+        public int SupplierId { get; set; }
+        public string? Username { get; set; }
+        public PurchaseOrderStatus Status { get; set; } = PurchaseOrderStatus.COMPLETED;
+        public string? Note { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public List<PurchaseOrderItemSeedDto> Items { get; set; } = new();
+    }
+
     private class FullDummyData
     {
         public List<AccountSeedDto>? Accounts { get; set; }
@@ -58,6 +76,7 @@ public static class DbInitializer
         public List<ProductVariant>? ProductVariants { get; set; }
         public List<PromotionSeedDto>? Promotions { get; set; }
         public List<VoucherSeedDto>? Vouchers { get; set; }
+        public List<PurchaseOrderSeedDto>? PurchaseOrders { get; set; }
     }
 
     /// <summary>
@@ -81,6 +100,15 @@ public static class DbInitializer
         // 0. Luôn luôn đồng bộ Vai trò hệ thống trước tiên
         await SeedPermissionsAndRolesAsync(context, logger, isFirstInstall);
         await EnsureDefaultAdminAccountAsync(context, logger);
+
+        // Chỉ seed dữ liệu mẫu khi Database chưa có dữ liệu sản phẩm / danh mục
+        var hasProducts = await context.Products.AnyAsync();
+        var hasCategories = await context.Categories.AnyAsync();
+        if (hasProducts || hasCategories)
+        {
+            logger.LogInformation("ℹ️ [DbInitializer] CSDL đã có dữ liệu sản phẩm/danh mục -> Bỏ qua bước seed dữ liệu mẫu.");
+            return;
+        }
 
         var candidatePaths = new[]
         {
@@ -463,7 +491,64 @@ public static class DbInitializer
             }
         }
 
-        // 8. Đồng bộ sequence ID trong PostgreSQL để tránh lỗi duplicate key sau này
+        // 8. Seed Phiếu nhập hàng mẫu (Purchase Orders)
+        if (data.PurchaseOrders != null && data.PurchaseOrders.Count > 0)
+        {
+            try
+            {
+                var defaultUser = await context.Users.FirstOrDefaultAsync(u => u.Username.ToLower() == "warehouse01")
+                    ?? await context.Users.FirstOrDefaultAsync(u => u.Username.ToLower() == "admin");
+
+                foreach (var poDto in data.PurchaseOrders)
+                {
+                    var cleanPoCode = poDto.PoCode.Trim().ToUpper();
+                    if (!await context.PurchaseOrders.AnyAsync(po => po.PoCode == cleanPoCode))
+                    {
+                        var createdUserId = defaultUser?.UserId ?? 1;
+                        if (!string.IsNullOrWhiteSpace(poDto.Username))
+                        {
+                            var user = await context.Users.FirstOrDefaultAsync(u => u.Username.ToLower() == poDto.Username.Trim().ToLower());
+                            if (user != null)
+                            {
+                                createdUserId = user.UserId;
+                            }
+                        }
+
+                        var totalCost = poDto.Items.Sum(i => i.ImportPrice * i.Quantity);
+                        var po = new PurchaseOrder
+                        {
+                            PoCode = cleanPoCode,
+                            SupplierId = poDto.SupplierId,
+                            CreatedByUserId = createdUserId,
+                            TotalCost = totalCost,
+                            Status = poDto.Status,
+                            Note = poDto.Note?.Trim(),
+                            CreatedAt = poDto.CreatedAt == default ? DateTime.UtcNow : poDto.CreatedAt
+                        };
+
+                        foreach (var itemDto in poDto.Items)
+                        {
+                            po.Items.Add(new PurchaseOrderItem
+                            {
+                                VariantId = itemDto.VariantId,
+                                ImportPrice = itemDto.ImportPrice,
+                                Quantity = itemDto.Quantity
+                            });
+                        }
+
+                        context.PurchaseOrders.Add(po);
+                        await context.SaveChangesAsync();
+                        logger.LogInformation("📦 [DbInitializer] Đã nạp Phiếu nhập hàng mẫu: {PoCode} (Tổng tiền: {TotalCost:N0} đ, Trạng thái: {Status})", po.PoCode, po.TotalCost, po.Status);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "[DbInitializer] Không thể nạp toàn bộ Phiếu nhập hàng: {Message}", ex.Message);
+            }
+        }
+
+        // 9. Đồng bộ sequence ID trong PostgreSQL để tránh lỗi duplicate key sau này
         try
         {
             await context.Database.ExecuteSqlRawAsync(@"
@@ -486,6 +571,12 @@ public static class DbInitializer
                     END IF;
                     IF EXISTS (SELECT 1 FROM pg_tables WHERE tablename = 'promotions') THEN
                         PERFORM setval(pg_get_serial_sequence('promotions', 'promotion_id'), COALESCE(MAX(promotion_id), 1)) FROM promotions;
+                    END IF;
+                    IF EXISTS (SELECT 1 FROM pg_tables WHERE tablename = 'purchase_orders') THEN
+                        PERFORM setval(pg_get_serial_sequence('purchase_orders', 'purchase_order_id'), COALESCE(MAX(purchase_order_id), 1)) FROM purchase_orders;
+                    END IF;
+                    IF EXISTS (SELECT 1 FROM pg_tables WHERE tablename = 'purchase_order_items') THEN
+                        PERFORM setval(pg_get_serial_sequence('purchase_order_items', 'po_item_id'), COALESCE(MAX(po_item_id), 1)) FROM purchase_order_items;
                     END IF;
                 END $$;
             ");

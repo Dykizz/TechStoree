@@ -1,9 +1,14 @@
 import '../utils/json_parse_helper.dart';
 import 'voucher.dart';
 
+// Giá trị enum giữ nguyên đúng chuỗi hợp đồng API backend.
+// ignore: constant_identifier_names
 enum SurveyQuestionType {
+  // ignore: constant_identifier_names
   SINGLE_CHOICE,
+  // ignore: constant_identifier_names
   MULTI_CHOICE,
+  // ignore: constant_identifier_names
   TEXT,
 }
 
@@ -30,9 +35,14 @@ extension SurveyQuestionTypeExt on SurveyQuestionType {
       };
 }
 
+// Giá trị enum giữ nguyên đúng chuỗi hợp đồng API backend.
+// ignore: constant_identifier_names
 enum SurveyTargetType {
+  // ignore: constant_identifier_names
   ALL,
+  // ignore: constant_identifier_names
   BY_IDS,
+  // ignore: constant_identifier_names
   BY_INTEREST,
 }
 

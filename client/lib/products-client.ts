@@ -34,8 +34,16 @@ export async function fetchProducts(
   filter: ProductQueryFilter = {},
 ): Promise<PagedResult<ProductBaseDto>> {
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(filter))
-    if (value != null) params.set(key, String(value));
+  for (const [key, value] of Object.entries(filter)) {
+    if (value == null) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item != null) params.append(key, String(item));
+      }
+    } else {
+      params.set(key, String(value));
+    }
+  }
   const data = await read<PagedResult<ProductBaseDto>>(
     `/api/products?${params}`,
   );

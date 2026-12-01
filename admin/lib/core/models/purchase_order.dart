@@ -98,8 +98,6 @@ class PurchaseOrder {
       final s = json['status'].toString().toUpperCase();
       if (s == 'COMPLETE' || s == 'COMPLETED' || s == '1') {
         parsedStatus = 'COMPLETE';
-      } else if (s == 'CANCLE' || s == 'CANCELLED' || s == '2') {
-        parsedStatus = 'CANCLE';
       } else {
         parsedStatus = 'DRAFT';
       }

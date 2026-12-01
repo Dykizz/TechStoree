@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { REVIEW_RATINGS, reviewRequest, type PublicReview, type ReviewPage, type ReviewSummary } from "../../lib/reviews";
 import ReviewCard from "./ReviewCard";
 import { StarRating } from "./StarRating";
+import Pagination from "../ui/Pagination";
+import { ArrowUpRightIcon } from "../ui/icons";
 import styles from "./reviews.module.css";
 
 export default function ProductReviews({ productId }: { productId: number }) {
@@ -45,7 +47,7 @@ export default function ProductReviews({ productId }: { productId: number }) {
     <section id="product-reviews" className={styles.productSection} aria-labelledby="product-reviews-title">
       <div className={styles.sectionHeading}>
         <div><p className={styles.eyebrow}>TRẢI NGHIỆM THỰC TẾ</p><h2 id="product-reviews-title">Đánh giá & nhận xét</h2></div>
-        <Link href="/reviews" className={styles.textLink}>Đánh giá của tôi ↗</Link>
+        <Link href="/reviews" className={styles.textLink} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span>Đánh giá của tôi</span><ArrowUpRightIcon style={{ width: 13, height: 13 }} /></Link>
       </div>
       {summaryError ? <div className={styles.error} role="alert">{summaryError} <button onClick={retry}>Thử lại</button></div> : summary ? (
         <div className={styles.overview}>
@@ -74,7 +76,14 @@ export default function ProductReviews({ productId }: { productId: number }) {
         )}
       </div>
       {!loading && !error && result && result.meta.totalPages > 1 && (
-        <div className={styles.pagination}><button disabled={page <= 1} onClick={() => { setLoading(true); setPage((value) => value - 1); }}>Trang trước</button><span>{page} / {result.meta.totalPages}</span><button disabled={page >= result.meta.totalPages} onClick={() => { setLoading(true); setPage((value) => value + 1); }}>Trang sau</button></div>
+        <Pagination
+          currentPage={page}
+          totalPages={result.meta.totalPages}
+          onPageChange={(nextPage) => {
+            setLoading(true);
+            setPage(nextPage);
+          }}
+        />
       )}
     </section>
   );

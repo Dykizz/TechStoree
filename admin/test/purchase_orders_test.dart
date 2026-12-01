@@ -8,6 +8,7 @@ import 'package:techstore_admin/core/models/supplier.dart';
 import 'package:techstore_admin/core/providers/auth_provider.dart';
 import 'package:techstore_admin/core/providers/theme_provider.dart';
 import 'package:techstore_admin/core/services/api_service.dart';
+import 'package:techstore_admin/core/widgets/advanced_filter_widgets.dart';
 import 'package:techstore_admin/core/widgets/app_pagination.dart';
 import 'package:techstore_admin/features/purchase_orders/dialog/purchase_order_detail_dialog.dart';
 import 'package:techstore_admin/features/purchase_orders/dialog/purchase_order_form_dialog.dart';
@@ -23,10 +24,13 @@ class _FakePurchaseOrderApiService extends ApiService {
     String? status,
     int? supplierId,
     String? search,
+    DateTime? fromDate,
+    DateTime? toDate,
   })? onGetPaged;
 
   final Future<List<Supplier>> Function()? onGetSuppliers;
   final Future<List<Product>> Function()? onGetProducts;
+  final Future<List<Product>> Function()? onGetAdminProducts;
   final Future<PurchaseOrder?> Function(int id)? onGetById;
   final Future<ApiResult> Function(PurchaseOrder po)? onCreate;
   final Future<ApiResult> Function(int id, PurchaseOrder po)? onUpdate;
@@ -36,6 +40,7 @@ class _FakePurchaseOrderApiService extends ApiService {
     this.onGetPaged,
     this.onGetSuppliers,
     this.onGetProducts,
+    this.onGetAdminProducts,
     this.onGetById,
     this.onCreate,
     this.onUpdate,
@@ -50,6 +55,8 @@ class _FakePurchaseOrderApiService extends ApiService {
     String? status,
     int? supplierId,
     String? search,
+    DateTime? fromDate,
+    DateTime? toDate,
     String sortBy = 'createdAt',
     bool isAscending = false,
     bool throwOnError = false,
@@ -61,6 +68,8 @@ class _FakePurchaseOrderApiService extends ApiService {
         status: status,
         supplierId: supplierId,
         search: search,
+        fromDate: fromDate,
+        toDate: toDate,
       );
     }
     return Future.value(
@@ -77,6 +86,7 @@ class _FakePurchaseOrderApiService extends ApiService {
   Future<List<Supplier>> getSuppliers({
     String? token,
     String? status = 'all',
+    String? search,
   }) {
     if (onGetSuppliers != null) return onGetSuppliers!();
     return Future.value(const []);
@@ -89,7 +99,14 @@ class _FakePurchaseOrderApiService extends ApiService {
   }
 
   @override
-  Future<List<Product>> getProductsWithVariants({String? token}) {
+  Future<List<Product>> getProductsWithVariants({String? token, String? search}) {
+    if (onGetProducts != null) return onGetProducts!();
+    return Future.value(const []);
+  }
+
+  @override
+  Future<List<Product>> getAdminProductsWithVariants({String? token, String? search}) {
+    if (onGetAdminProducts != null) return onGetAdminProducts!();
     if (onGetProducts != null) return onGetProducts!();
     return Future.value(const []);
   }
@@ -277,7 +294,15 @@ void main() {
 
     final fakeApi = _FakePurchaseOrderApiService(
       onGetSuppliers: () async => _sampleSuppliers(),
-      onGetPaged: ({page = 1, pageSize = 10, status, supplierId, search}) async =>
+      onGetPaged: ({
+        page = 1,
+        pageSize = 10,
+        status,
+        supplierId,
+        search,
+        fromDate,
+        toDate,
+      }) async =>
           PurchaseOrderPagedResult(
             items: [summaryPo],
             totalCount: 1,
@@ -337,7 +362,15 @@ void main() {
 
     final fakeApi = _FakePurchaseOrderApiService(
       onGetSuppliers: () async => _sampleSuppliers(),
-      onGetPaged: ({page = 1, pageSize = 10, status, supplierId, search}) async =>
+      onGetPaged: ({
+        page = 1,
+        pageSize = 10,
+        status,
+        supplierId,
+        search,
+        fromDate,
+        toDate,
+      }) async =>
           PurchaseOrderPagedResult(
             items: [summaryPo],
             totalCount: 1,
@@ -389,11 +422,11 @@ void main() {
     expect(deletedId, isNull);
 
     // Hoàn thành phiếu từ bảng -> vẫn sử dụng đầy đủ items đã cache từ Quick View (không gửi mảng rỗng)
-    await tester.ensureVisible(find.byTooltip('Hoàn thành phiếu (COMPLETE)'));
+    await tester.ensureVisible(find.byTooltip('Hoàn thành phiếu nhập'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Hoàn thành phiếu (COMPLETE)'));
+    await tester.tap(find.byTooltip('Hoàn thành phiếu nhập'));
     await tester.pumpAndSettle();
-    expect(find.text('Xác nhận Hoàn thành (COMPLETE)'), findsOneWidget);
+    expect(find.text('Xác nhận hoàn thành phiếu nhập'), findsOneWidget);
 
     await tester.tap(
       find.descendant(
@@ -514,7 +547,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('PurchaseOrderFormDialog uses lastImportPrice suggestion, never selling price, and blocks importPrice >= sellingPrice', (tester) async {
+  testWidgets('PurchaseOrderFormDialog uses lastImportPrice suggestion, never selling price, and warns with confirm on importPrice >= sellingPrice', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -583,18 +616,20 @@ void main() {
     final priceFields = find.widgetWithText(TextFormField, 'Đơn giá nhập (*)');
     expect(tester.widget<TextFormField>(priceFields.first).controller?.text, isEmpty);
 
-    // Nhập giá >= giá bán (20,000,000) -> hiện cảnh báo và chặn lưu
+    // Nhập giá >= giá bán (20,000,000) -> hiện cảnh báo cam và hỏi xác nhận khi lưu
     await tester.enterText(priceFields.first, '20000000');
     await tester.pump();
-    expect(find.textContaining('Đơn giá nhập phải nhỏ hơn giá bán hiện tại'), findsOneWidget);
+    expect(find.textContaining('Cảnh báo: Giá nhập đang ≥ giá bán hiện tại'), findsOneWidget);
 
     await tester.tap(find.text('Tạo phiếu nhập hàng'));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('Xác nhận giá nhập ≥ giá bán'), findsOneWidget);
     expect(createdPo, isNull);
 
-    // Sửa lại thành giá hợp lệ 15,000,000
-    await tester.enterText(priceFields.first, '15000000');
-    await tester.pump();
+    // Chọn Kiểm tra lại -> quay về form chưa lưu
+    await tester.tap(find.text('Kiểm tra lại'));
+    await tester.pumpAndSettle();
+    expect(createdPo, isNull);
 
     // 2. Thêm biến thể đã có lastImportPrice -> gợi ý sẵn 14,500,000
     await tester.enterText(searchField, 'Laptop Cũ');
@@ -605,12 +640,15 @@ void main() {
     final secondPriceField = find.widgetWithText(TextFormField, 'Đơn giá nhập (*)').at(1);
     expect(tester.widget<TextFormField>(secondPriceField).controller?.text, '14,500,000');
 
+    // Lưu và bấm "Vẫn lưu phiếu" trên dialog xác nhận -> lưu thành công
     await tester.tap(find.text('Tạo phiếu nhập hàng'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Vẫn lưu phiếu'));
     await tester.pumpAndSettle();
 
     expect(createdPo, isNotNull);
     expect(createdPo!.items.length, 2);
-    expect(createdPo!.items[0].importPrice, 15000000);
+    expect(createdPo!.items[0].importPrice, 20000000);
     expect(createdPo!.items[1].importPrice, 14500000);
 
     await tester.pump(const Duration(seconds: 5));
@@ -792,7 +830,7 @@ void main() {
 
         await tester.tap(find.text('Hoàn thành & Nhập kho'));
         await tester.pumpAndSettle();
-        expect(find.text('Xác nhận Hoàn thành (COMPLETE)'), findsOneWidget);
+        expect(find.text('Xác nhận hoàn thành phiếu nhập'), findsOneWidget);
 
         await tester.tap(
           find.descendant(
@@ -959,16 +997,16 @@ void main() {
         await tester.enterText(qtyField, '4');
         await tester.pump();
 
-        // Chuyển trạng thái sang COMPLETE (Hoàn thành & Nhập kho ngay)
+        // Chuyển trạng thái sang COMPLETE (Đã hoàn thành (Nhập kho ngay))
         await tester.tap(
           find.descendant(
             of: find.byType(PurchaseOrderFormDialog),
-            matching: find.text('DRAFT (Bản nháp - Lưu tạm)'),
+            matching: find.text('Bản nháp (Lưu tạm)'),
           ),
         );
         await tester.pumpAndSettle();
         await tester.tap(
-          find.text('COMPLETE (Hoàn thành & Nhập kho ngay)').last,
+          find.text('Đã hoàn thành (Nhập kho ngay)').last,
         );
         await tester.pumpAndSettle();
 
@@ -1169,6 +1207,367 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'Task 4: Users with Products.View load admin products and editing DRAFT with missing variant marks it inactive and blocks submit',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        var calledAdminEndpoint = false;
+        var calledPublicEndpoint = false;
+        PurchaseOrder? updatedPo;
+
+        final draftWithDiscontinuedVariant = _samplePo(
+          id: 50,
+          code: 'PO-2026-DRAFT-50',
+          status: 'DRAFT',
+          items: [
+            PurchaseOrderItem(
+              poItemId: 501,
+              variantId: 999, // Không còn trong danh sách biến thể đang bán
+              productId: 99,
+              productName: 'Laptop Ngừng Kinh Doanh',
+              variantName: 'Core i5',
+              importPrice: 12000000,
+              quantity: 2,
+            ),
+          ],
+        );
+
+        final fakeApi = _FakePurchaseOrderApiService(
+          onGetSuppliers: () async => _sampleSuppliers(),
+          onGetPaged: ({
+            page = 1,
+            pageSize = 10,
+            status,
+            supplierId,
+            search,
+            fromDate,
+            toDate,
+          }) async =>
+              PurchaseOrderPagedResult(
+                items: [draftWithDiscontinuedVariant],
+                totalCount: 1,
+                page: page,
+                pageSize: pageSize,
+              ),
+          onGetById: (id) async => draftWithDiscontinuedVariant,
+          onGetProducts: () async {
+            calledPublicEndpoint = true;
+            return const [];
+          },
+          onGetAdminProducts: () async {
+            calledAdminEndpoint = true;
+            return [
+              Product(
+                id: '2',
+                name: 'Laptop Active',
+                sku: 'SKU-2',
+                category: 'Laptop',
+                price: 15000000,
+                status: 'In Stock',
+                imageUrl: '',
+                isActive: true,
+                variants: [
+                  ProductVariant(
+                    variantId: 10,
+                    productId: 2,
+                    variantNameAttr: '16GB RAM',
+                    price: 15000000,
+                    stockQuantity: 5,
+                    isActive: true,
+                  ),
+                ],
+              ),
+            ];
+          },
+          onUpdate: (id, po) async {
+            updatedPo = po;
+            return ApiResult(success: true, message: 'OK');
+          },
+        );
+
+        await tester.pumpWidget(
+          _wrapWithProviders(
+            const PurchaseOrdersScreen(),
+            apiService: fakeApi,
+            permissions: const [
+              'PurchaseOrders.View',
+              'PurchaseOrders.Create',
+              'PurchaseOrders.Update',
+              'Products.View',
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.byTooltip('Chỉnh sửa phiếu nháp'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Chỉnh sửa phiếu nháp'));
+        await tester.pumpAndSettle();
+
+        expect(calledAdminEndpoint, isTrue);
+        expect(calledPublicEndpoint, isFalse);
+        expect(find.byType(PurchaseOrderFormDialog), findsOneWidget);
+        expect(find.text('Ngưng KD'), findsOneWidget);
+
+        await tester.tap(find.text('Cập nhật phiếu nhập'));
+        await tester.pump();
+
+        expect(updatedPo, isNull);
+        expect(
+          find.textContaining('đã ngưng kinh doanh, vui lòng xóa khỏi phiếu trước khi lưu'),
+          findsOneWidget,
+        );
+
+        await tester.pump(const Duration(seconds: 5));
+      },
+    );
+
+    testWidgets(
+      'Refuses opening edit form and refreshes list if DRAFT was already COMPLETED remotely',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        var pagedCalls = 0;
+        final staleDraft = _samplePo(id: 60, code: 'PO-2026-RACE-60', status: 'DRAFT');
+        final completedRemote = _samplePo(
+          id: 60,
+          code: 'PO-2026-RACE-60',
+          status: 'COMPLETE',
+          items: [_sampleItem()],
+        );
+
+        final fakeApi = _FakePurchaseOrderApiService(
+          onGetSuppliers: () async => _sampleSuppliers(),
+          onGetPaged: ({
+            page = 1,
+            pageSize = 10,
+            status,
+            supplierId,
+            search,
+            fromDate,
+            toDate,
+          }) async {
+            pagedCalls++;
+            return PurchaseOrderPagedResult(
+              items: [pagedCalls == 1 ? staleDraft : completedRemote],
+              totalCount: 1,
+              page: page,
+              pageSize: pageSize,
+            );
+          },
+          onGetById: (id) async => completedRemote,
+          onGetProducts: () async => [
+            Product(
+              id: '2',
+              name: 'Laptop Active',
+              sku: 'SKU-2',
+              category: 'Laptop',
+              price: 15000000,
+              status: 'In Stock',
+              imageUrl: '',
+              isActive: true,
+              variants: [
+                ProductVariant(
+                  variantId: 10,
+                  productId: 2,
+                  variantNameAttr: '16GB RAM',
+                  price: 15000000,
+                  stockQuantity: 5,
+                  isActive: true,
+                ),
+              ],
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          _wrapWithProviders(const PurchaseOrdersScreen(), apiService: fakeApi),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.byTooltip('Chỉnh sửa phiếu nháp'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Chỉnh sửa phiếu nháp'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(PurchaseOrderFormDialog), findsNothing);
+        expect(
+          find.textContaining('đã hoàn thành và không thể chỉnh sửa'),
+          findsOneWidget,
+        );
+        expect(pagedCalls, 2);
+
+        await tester.pump(const Duration(seconds: 5));
+      },
+    );
+
+    testWidgets(
+      'Filter bar supports recent date range presets (1/3/7 days, 1 month), custom range picker, and Reset button',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        final now = DateTime.now();
+        final todayMidday = DateTime(now.year, now.month, now.day, 12);
+        final backend = _InMemoryPoBackend(
+          initialVariantStock: 5,
+          initialOrders: [
+            PurchaseOrder(
+              purchaseOrderId: 101,
+              poCode: 'PO-TODAY',
+              supplierId: 1,
+              supplierName: 'Sony VN',
+              createdByUserId: 1,
+              createdByName: 'Admin',
+              totalCost: 1000000,
+              totalItems: 1,
+              status: 'COMPLETE',
+              note: '',
+              createdAt: todayMidday,
+            ),
+            PurchaseOrder(
+              purchaseOrderId: 102,
+              poCode: 'PO-2D-AGO',
+              supplierId: 1,
+              supplierName: 'Sony VN',
+              createdByUserId: 1,
+              createdByName: 'Admin',
+              totalCost: 2000000,
+              totalItems: 1,
+              status: 'COMPLETE',
+              note: '',
+              createdAt: todayMidday.subtract(const Duration(days: 2)),
+            ),
+            PurchaseOrder(
+              purchaseOrderId: 103,
+              poCode: 'PO-5D-AGO',
+              supplierId: 1,
+              supplierName: 'Sony VN',
+              createdByUserId: 1,
+              createdByName: 'Admin',
+              totalCost: 3000000,
+              totalItems: 1,
+              status: 'DRAFT',
+              note: '',
+              createdAt: todayMidday.subtract(const Duration(days: 5)),
+            ),
+            PurchaseOrder(
+              purchaseOrderId: 104,
+              poCode: 'PO-20D-AGO',
+              supplierId: 2,
+              supplierName: 'Apple Dist',
+              createdByUserId: 1,
+              createdByName: 'Admin',
+              totalCost: 4000000,
+              totalItems: 1,
+              status: 'DRAFT',
+              note: '',
+              createdAt: todayMidday.subtract(const Duration(days: 20)),
+            ),
+            PurchaseOrder(
+              purchaseOrderId: 105,
+              poCode: 'PO-60D-AGO',
+              supplierId: 2,
+              supplierName: 'Apple Dist',
+              createdByUserId: 1,
+              createdByName: 'Admin',
+              totalCost: 5000000,
+              totalItems: 1,
+              status: 'COMPLETE',
+              note: '',
+              createdAt: todayMidday.subtract(const Duration(days: 60)),
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          _wrapWithProviders(
+            const PurchaseOrdersScreen(),
+            apiService: backend.apiService,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(FilterResetIconButton), findsNothing);
+        expect(find.text('PO-TODAY'), findsOneWidget);
+        expect(find.text('PO-60D-AGO'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        Future<void> pickPreset(String currentText, String targetText) async {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(PurchaseOrderFilterBar),
+              matching: find.text(currentText),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(targetText).last);
+          await tester.pumpAndSettle();
+        }
+
+        // 1 ngày gần đây
+        await pickPreset('Thời gian: Tất cả', '1 ngày gần đây');
+        expect(find.byType(FilterResetIconButton), findsOneWidget);
+        expect(find.text('PO-TODAY'), findsOneWidget);
+        expect(find.text('PO-2D-AGO'), findsNothing);
+
+        // 3 ngày gần đây
+        await pickPreset('1 ngày gần đây', '3 ngày gần đây');
+        expect(find.text('PO-TODAY'), findsOneWidget);
+        expect(find.text('PO-2D-AGO'), findsOneWidget);
+        expect(find.text('PO-5D-AGO'), findsNothing);
+
+        // 7 ngày gần đây
+        await pickPreset('3 ngày gần đây', '7 ngày gần đây');
+        expect(find.text('PO-5D-AGO'), findsOneWidget);
+        expect(find.text('PO-20D-AGO'), findsNothing);
+
+        // 1 tháng gần đây
+        await pickPreset('7 ngày gần đây', '1 tháng gần đây');
+        expect(find.text('PO-20D-AGO'), findsOneWidget);
+        expect(find.text('PO-60D-AGO'), findsNothing);
+
+        // Tùy chọn khoảng ngày (mở DateRangePickerDialog và bấm Chọn với khoảng hiện tại)
+        await pickPreset('1 tháng gần đây', 'Tùy chọn khoảng ngày...');
+        expect(find.text('Chọn khoảng thời gian phiếu nhập'), findsOneWidget);
+        await tester.tap(find.text('Chọn'));
+        await tester.pumpAndSettle();
+        expect(find.byType(FilterResetIconButton), findsOneWidget);
+
+        // Kết hợp thêm tìm kiếm (debounce không cần Enter, không autocomplete) rồi bấm Reset filter
+        final filterSearchField = find.descendant(
+          of: find.byType(PurchaseOrderFilterBar),
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(filterSearchField, 'PO-TODAY');
+        await tester.pump(const Duration(milliseconds: 650));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byType(PurchaseOrderDataTable),
+            matching: find.text('PO-TODAY'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('PO-2D-AGO'), findsNothing);
+
+        await tester.tap(find.byType(FilterResetIconButton));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(FilterResetIconButton), findsNothing);
+        expect(find.text('Thời gian: Tất cả'), findsOneWidget);
+        expect(find.text('PO-TODAY'), findsOneWidget);
+        expect(find.text('PO-60D-AGO'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
 
@@ -1223,8 +1622,16 @@ class _InMemoryPoBackend {
       String? status,
       int? supplierId,
       String? search,
+      DateTime? fromDate,
+      DateTime? toDate,
     }) async {
       final filtered = orders.where((po) {
+        if (fromDate != null && po.createdAt.isBefore(fromDate)) {
+          return false;
+        }
+        if (toDate != null && po.createdAt.isAfter(toDate)) {
+          return false;
+        }
         final normStatus = (status ?? '').trim().toUpperCase();
         if (normStatus.isNotEmpty && normStatus != 'ALL' && normStatus != 'TẤT CẢ') {
           final targetIsComp =

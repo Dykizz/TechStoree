@@ -24,7 +24,7 @@ public class MemoryCacheService(
 
         if (bypassCache)
         {
-            // Bỏ comment dòng dưới nếu muốn giả lập độ trễ I/O CSDL (100ms) khi chạy benchmark tải:
+            // Giả lập độ trễ I/O CSDL (100ms) khi chạy benchmark tải:
             // await Task.Delay(100);
             return await factory();
         }
@@ -40,7 +40,7 @@ public class MemoryCacheService(
                 entry.AddExpirationToken(new CancellationChangeToken(cts.Token));
             }
 
-            // Bỏ comment dòng dưới nếu muốn giả lập độ trễ I/O CSDL (100ms) khi Cache Miss trong benchmark:
+            // Giả lập độ trễ I/O CSDL (100ms) khi Cache Miss trong benchmark:
             // await Task.Delay(100);
 
             return await factory();

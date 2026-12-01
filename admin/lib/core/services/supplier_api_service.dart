@@ -4,28 +4,65 @@ import '../models/supplier.dart';
 import 'base_api_service.dart';
 
 mixin SupplierApiService on BaseApiService {
-  Future<List<Supplier>> getSuppliers({String? token, String? status = 'all'}) async {
+  Future<List<Supplier>> getSuppliers({
+    String? token,
+    String? status = 'all',
+    String? search,
+  }) async {
     try {
-      final queryParams = <String, String>{'pageSize': '100'};
-      if (status != null && status.isNotEmpty) {
-        queryParams['status'] = status;
-      }
-      final uri = Uri.parse('$baseUrl/suppliers').replace(queryParameters: queryParams);
-      final response = await httpGet(
-        uri,
-        token: token,
-      );
+      const maxPages = 50;
+      final allSuppliers = <Supplier>[];
+      var page = 1;
+      var hasMore = true;
 
-      if (response.statusCode == 401 || response.statusCode == 403) {
-        debugPrint('[SupplierApiService] HTTP ${response.statusCode}: Không có quyền truy cập');
-        return <Supplier>[];
+      while (hasMore && page <= maxPages) {
+        final queryParams = <String, String>{
+          'page': page.toString(),
+          'pageSize': '100',
+        };
+        if (status != null && status.isNotEmpty) {
+          queryParams['status'] = status;
+        }
+        if (search != null && search.trim().isNotEmpty) {
+          queryParams['search'] = search.trim();
+        }
+        final uri = Uri.parse('$baseUrl/suppliers').replace(queryParameters: queryParams);
+        final response = await httpGet(uri, token: token);
+
+        if (response.statusCode == 401 || response.statusCode == 403) {
+          debugPrint('[SupplierApiService] HTTP ${response.statusCode}: Không có quyền truy cập');
+          return <Supplier>[];
+        }
+
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          final jsonRes = json.decode(utf8.decode(response.bodyBytes));
+          if (jsonRes is Map<String, dynamic> && jsonRes['success'] == true) {
+            final data = jsonRes['data'];
+            if (data is Map<String, dynamic>) {
+              final items = data['items'] as List?;
+              if (items != null) {
+                allSuppliers.addAll(
+                  items.map((j) => Supplier.fromJson(j as Map<String, dynamic>)),
+                );
+              }
+              final meta = data['meta'] as Map<String, dynamic>?;
+              hasMore = meta?['hasNextPage'] == true;
+              page++;
+              continue;
+            } else if (data is List) {
+              allSuppliers.addAll(
+                data.map((j) => Supplier.fromJson(j as Map<String, dynamic>)),
+              );
+              break;
+            }
+          }
+        }
+
+        debugPrint('[SupplierApiService] getSuppliers thất bại: ${response.statusCode}');
+        hasMore = false;
       }
 
-      final data = parseApiResponse(response);
-      if (data != null && data is List) {
-        return data.map((json) => Supplier.fromJson(json as Map<String, dynamic>)).toList();
-      }
-      debugPrint('[SupplierApiService] getSuppliers: data không hợp lệ: $data');
+      return allSuppliers;
     } catch (e) {
       debugPrint('[SupplierApiService] Error getSuppliers: $e');
     }

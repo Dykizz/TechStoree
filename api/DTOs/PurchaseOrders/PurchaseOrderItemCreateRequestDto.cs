@@ -17,7 +17,7 @@ public class PurchaseOrderItemCreateRequestDto
     /// </summary>
     /// <example>18500000</example>
     [Required(ErrorMessage = "Đơn giá nhập không được để trống.")]
-    [Range(1, (double)decimal.MaxValue, ErrorMessage = "Đơn giá nhập phải lớn hơn 0.")]
+    [Range(1d, 999_999_999_999d, ErrorMessage = "Đơn giá nhập phải từ 1 đến 999,999,999,999 ₫.")]
     public decimal ImportPrice { get; set; }
 
     /// <summary>

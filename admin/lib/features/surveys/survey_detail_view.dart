@@ -191,10 +191,10 @@ class _SurveyDetailViewState extends State<SurveyDetailView> {
                     const SizedBox(width: 12),
                     StatusBadge(
                       label: survey.isExpired
-                          ? 'ĐÃ HẾT HẠN'
+                          ? 'Đã hết hạn'
                           : (!survey.isActive
-                              ? 'TẠM DỪNG'
-                              : (survey.isUpcoming ? 'CHỜ MỞ THEO LỊCH' : 'ĐANG MỞ NỘP BÀI')),
+                              ? 'Tạm dừng'
+                              : (survey.isUpcoming ? 'Chờ mở theo lịch' : 'Đang mở nộp bài')),
                       isSuccess: !survey.isExpired && survey.isActive && !survey.isUpcoming,
                       isDanger: survey.isExpired,
                       isWarning: !survey.isExpired && !survey.isActive,
@@ -426,7 +426,7 @@ class _SurveyDetailViewState extends State<SurveyDetailView> {
               ),
               if (voucher != null)
                 StatusBadge(
-                  label: voucher.isActive ? 'VOUCHER HOẠT ĐỘNG' : 'TẠM TẮT',
+                  label: voucher.isActive ? 'Voucher hoạt động' : 'Tạm tắt',
                   isSuccess: voucher.isActive,
                   isDanger: !voucher.isActive,
                 ),

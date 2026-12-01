@@ -6,31 +6,69 @@
       "password": "admin123",
       "fullName": "Quản Trị Viên Hệ Thống",
       "phone": "0900000001",
-      "roles": ["ADMIN"]
+      "roles": [
+        "ADMIN"
+      ]
+    },
+    {
+      "username": "sales01",
+      "email": "sales01@techstoree.vn",
+      "password": "staff123",
+      "fullName": "Lê Thị Bán Hàng (Sales)",
+      "phone": "0900000003",
+      "roles": [
+        "SALES_STAFF"
+      ]
+    },
+    {
+      "username": "warehouse01",
+      "email": "warehouse01@techstoree.vn",
+      "password": "staff123",
+      "fullName": "Trần Văn Kho (Thủ Kho)",
+      "phone": "0900000002",
+      "roles": [
+        "WAREHOUSE_STAFF"
+      ]
+    },
+    {
+      "username": "survey01",
+      "email": "survey01@techstoree.vn",
+      "password": "staff123",
+      "fullName": "Phạm Văn Chăm Sóc Khách Hàng",
+      "phone": "0900000004",
+      "roles": [
+        "SURVEY_STAFF"
+      ]
     },
     {
       "username": "kho01",
       "email": "kho@techstoree.vn",
       "password": "staff123",
-      "fullName": "Trần Văn Kho (Thủ Kho)",
-      "phone": "0900000002",
-      "roles": ["WAREHOUSE_STAFF"]
+      "fullName": "Trần Văn Kho Dự Phòng",
+      "phone": "0900000005",
+      "roles": [
+        "WAREHOUSE_STAFF"
+      ]
     },
     {
-      "username": "sales01",
+      "username": "sales_lead",
       "email": "sales@techstoree.vn",
       "password": "staff123",
-      "fullName": "Lê Thị Bán Hàng (Sales)",
-      "phone": "0900000003",
-      "roles": ["SALES_STAFF"]
+      "fullName": "Lê Bán Hàng Trưởng",
+      "phone": "0900000006",
+      "roles": [
+        "SALES_STAFF"
+      ]
     },
     {
       "username": "crm01",
       "email": "survey@techstoree.vn",
       "password": "staff123",
-      "fullName": "Phạm Văn Chăm Sóc Khách Hàng",
-      "phone": "0900000004",
-      "roles": ["SURVEY_STAFF"]
+      "fullName": "Phạm CRM Dự Phòng",
+      "phone": "0900000007",
+      "roles": [
+        "SURVEY_STAFF"
+      ]
     },
     {
       "username": "khachhang01",
@@ -38,7 +76,9 @@
       "password": "customer123",
       "fullName": "Nguyễn Văn Khách Hàng",
       "phone": "0987654321",
-      "roles": ["USER"]
+      "roles": [
+        "USER"
+      ]
     }
   ],
   "suppliers": [
@@ -145,7 +185,7 @@
       "productName": "Laptop ASUS Zenbook 14 OLED UX3405",
       "categoryId": 1,
       "description": "Laptop mỏng nhẹ cao cấp màn hình OLED 120Hz, chip Intel Core Ultra thế hệ mới tích hợp NPU AI.",
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/t/e/text_ng_n_4__2_70.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=800&q=80",
       "variantAttributes": [
         "Cấu hình (RAM/SSD)",
         "Màu sắc"
@@ -158,7 +198,7 @@
       "productName": "Laptop Gaming Acer Nitro V 15",
       "categoryId": 1,
       "description": "Laptop gaming hiệu năng cao card đồ họa RTX 4050, tản nhiệt buồng hơi kép, tần số quét 144Hz.",
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/a/c/acer-nitro-5.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1603302576837-37561b2e2302?auto=format&fit=crop&w=800&q=80",
       "variantAttributes": [
         "Cấu hình (RAM/SSD)",
         "Màu sắc"
@@ -171,7 +211,7 @@
       "productName": "Tai nghe chụp tai Sony WH-1000XM5",
       "categoryId": 2,
       "description": "Tai nghe chống ồn chủ động đỉnh cao với bộ xử lý V1 và HD QN1, chất âm Hi-Res Audio, thời lượng pin 30h.",
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/s/o/sony-wh-1000xm5.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&q=80",
       "variantAttributes": [
         "Màu sắc"
       ],
@@ -183,7 +223,7 @@
       "productName": "Bàn phím cơ không dây FL-Esports GP75",
       "categoryId": 3,
       "description": "Bàn phím cơ layout 75% 3 chế độ kết nối (Bluetooth/2.4G/Dây), mạch xuôi, foam tiêu âm Poron cao cấp.",
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/b/a/ban-phim-co-fl-esports-gp75.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=800&q=80",
       "variantAttributes": [
         "Màu sắc",
         "Switch"
@@ -196,7 +236,7 @@
       "productName": "Robot hút bụi lau nhà Xiaomi Dreame L10s Ultra",
       "categoryId": 4,
       "description": "Robot dọn nhà thông minh tự động giặt sấy giẻ, tự đổ rác và bơm nước lau sàn, lực hút 5300Pa với AI camera tránh chướng ngại vật.",
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/r/o/robot-hut-bui-dreame-l10s-ultra.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80",
       "variantAttributes": [
         "Màu sắc",
         "Phiên bản"
@@ -209,7 +249,7 @@
       "productName": "Chuột công thái học không dây Logitech MX Master 3S",
       "categoryId": 3,
       "description": "Chuột văn phòng và lập trình đỉnh cao với công nghệ cuộn MagSpeed siêu tốc, cảm biến 8000 DPI Darkfield và Silent Click êm ái.",
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/m/x/mx-master-3s.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1615663245857-ac93bb7c39e7?auto=format&fit=crop&w=800&q=80",
       "variantAttributes": [
         "Màu sắc"
       ],
@@ -221,7 +261,7 @@
       "productName": "Tai nghe không dây Apple AirPods Pro 2 (USB-C MagSafe)",
       "categoryId": 2,
       "description": "Tai nghe chống ồn Apple với chip H2, âm thanh không gian cá nhân hóa và cổng sạc USB-C chống bụi kháng nước IP54.",
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/a/p/apple-airpods-pro-2-usb-c.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1588423771073-b8903fbb85b5?auto=format&fit=crop&w=800&q=80",
       "variantAttributes": [
         "Màu sắc"
       ],
@@ -233,7 +273,7 @@
       "productName": "Màn hình đồ họa Dell UltraSharp U2724D 27 inch 2K 120Hz",
       "categoryId": 5,
       "description": "Màn hình chuyên nghiệp chuẩn đồ họa tấm nền IPS Black độ tương phản 2000:1, độ phân giải 2K QHD tần số quét 120Hz mượt mà.",
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/m/a/man-hinh-dell-ultrasharp-u2724d.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1527443224154-c4a3942d3acf?auto=format&fit=crop&w=800&q=80",
       "variantAttributes": [
         "Kích thước & Độ phân giải"
       ],
@@ -245,7 +285,7 @@
       "productName": "Màn hình Gaming LG UltraGear 27GR75Q-B 27 inch 2K 165Hz",
       "categoryId": 5,
       "description": "Màn hình gaming Fast IPS 1ms G-Sync Compatible, độ phân giải QHD 2K, 165Hz cho trải nghiệm thể thao điện tử chuẩn esport.",
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/l/g/lg-ultragear-27gr75q.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=800&q=80",
       "variantAttributes": [
         "Tần số quét"
       ],
@@ -257,7 +297,7 @@
       "productName": "Củ sạc nhanh Anker Prime 67W GaN 3 Cổng (A2669)",
       "categoryId": 6,
       "description": "Củ sạc công nghệ GaNPrime siêu nhỏ gọn với 2 cổng USB-C và 1 cổng USB-A, hỗ trợ sạc nhanh cho Laptop MacBook, iPhone và iPad.",
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/s/a/sac-anker-prime-67w.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&fit=crop&w=800&q=80",
       "variantAttributes": [
         "Màu sắc"
       ],
@@ -269,7 +309,7 @@
       "productName": "Pin sạc dự phòng Anker 737 PowerCore 24000mAh 140W",
       "categoryId": 6,
       "description": "Pin sạc dự phòng công suất khủng 140W chuẩn PD 3.1 với màn hình hiển thị số thông minh trực quan theo thời gian thực.",
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/p/i/pin-anker-737-24000mah.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1609592424367-9694468f9a94?auto=format&fit=crop&w=800&q=80",
       "variantAttributes": [
         "Dung lượng"
       ],
@@ -281,7 +321,7 @@
       "productName": "Đèn bàn bảo vệ thị lực Xiaomi Yeelight Pro Smart LED",
       "categoryId": 4,
       "description": "Đèn học và làm việc thông minh đạt chuẩn ánh sáng quốc gia AA, tích hợp điều khiển từ xa qua ứng dụng và trợ lý ảo Apple HomeKit.",
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/d/e/den-ban-yeelight-smart.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1534073828943-f801091bb18c?auto=format&fit=crop&w=800&q=80",
       "variantAttributes": [
         "Màu sắc"
       ],
@@ -296,7 +336,7 @@
       "variantName": "Intel Core Ultra 5 / 16GB RAM / 512GB SSD / Xanh Ponder Blue",
       "price": 24990000,
       "stockQuantity": 25,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/t/e/text_ng_n_4__2_70.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Cấu hình (RAM/SSD)": "Ultra 5 - 16GB / 512GB",
         "Màu sắc": "Xanh Ponder Blue"
@@ -310,7 +350,7 @@
       "variantName": "Intel Core Ultra 7 / 32GB RAM / 1TB SSD / Bạc Foggy Silver",
       "price": 31990000,
       "stockQuantity": 15,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/t/e/text_ng_n_4__2_70.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1588872657578-7efd1f1555ed?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Cấu hình (RAM/SSD)": "Ultra 7 - 32GB / 1TB",
         "Màu sắc": "Bạc Foggy Silver"
@@ -324,7 +364,7 @@
       "variantName": "Core i5-13420H / RTX 4050 6GB / 16GB / 512GB / Đen Obsidian",
       "price": 21490000,
       "stockQuantity": 30,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/a/c/acer-nitro-5.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1603302576837-37561b2e2302?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Cấu hình (RAM/SSD)": "i5-13420H - 16GB / 512GB",
         "Màu sắc": "Đen Obsidian"
@@ -338,7 +378,7 @@
       "variantName": "Đen Nhám Midnight Black",
       "price": 6990000,
       "stockQuantity": 50,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/s/o/sony-wh-1000xm5.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Màu sắc": "Đen Nhám Midnight Black"
       },
@@ -351,7 +391,7 @@
       "variantName": "Bạc Ánh Kim Platinum Silver",
       "price": 6990000,
       "stockQuantity": 35,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/s/o/sony-wh-1000xm5-silver.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1484704849700-f032a568e944?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Màu sắc": "Bạc Ánh Kim Platinum Silver"
       },
@@ -364,7 +404,7 @@
       "variantName": "Polar White / Switch Gateron Pro Yellow / 3 Mode",
       "price": 1850000,
       "stockQuantity": 40,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/b/a/ban-phim-co-fl-esports-gp75.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Màu sắc": "Polar White",
         "Switch": "Gateron Pro Yellow"
@@ -378,7 +418,7 @@
       "variantName": "Taro Purple / Switch Kailh Box Jellyfish / 3 Mode",
       "price": 2190000,
       "stockQuantity": 20,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/b/a/ban-phim-co-fl-esports-gp75-taro.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1595225476474-87563907a212?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Màu sắc": "Taro Purple",
         "Switch": "Kailh Box Jellyfish"
@@ -392,7 +432,7 @@
       "variantName": "Trắng Tinh Khôi (Trạm Tự Động Rửa Sấy Giẻ Hút Bụi)",
       "price": 14990000,
       "stockQuantity": 15,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/r/o/robot-hut-bui-dreame-l10s-ultra.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Màu sắc": "Trắng Tinh Khôi",
         "Phiên bản": "Quốc Tế Trạm Giặt Sấy Toàn Diện"
@@ -406,7 +446,7 @@
       "variantName": "Xám Nhạt Pale Grey (Silent Click / 8000 DPI)",
       "price": 2190000,
       "stockQuantity": 45,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/m/x/mx-master-3s-grey.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1615663245857-ac93bb7c39e7?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Màu sắc": "Xám Nhạt Pale Grey"
       },
@@ -419,7 +459,7 @@
       "variantName": "Đen Graphite (Silent Click / 8000 DPI)",
       "price": 2190000,
       "stockQuantity": 60,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/m/x/mx-master-3s.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1527864550417-7fd91fc51a46?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Màu sắc": "Đen Graphite"
       },
@@ -432,7 +472,7 @@
       "variantName": "Trắng White (Hộp sạc MagSafe USB-C)",
       "price": 5690000,
       "stockQuantity": 40,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/a/p/apple-airpods-pro-2-usb-c.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1588423771073-b8903fbb85b5?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Màu sắc": "Trắng White"
       },
@@ -445,7 +485,7 @@
       "variantName": "27 inch 2K QHD 120Hz IPS Black / USB-C Hub 90W",
       "price": 10990000,
       "stockQuantity": 20,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/m/a/man-hinh-dell-ultrasharp-u2724d.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1527443224154-c4a3942d3acf?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Kích thước & Độ phân giải": "27 inch 2K QHD (2560x1440)"
       },
@@ -458,7 +498,7 @@
       "variantName": "27 inch QHD 165Hz 1ms HDR10 G-Sync Compatible",
       "price": 6490000,
       "stockQuantity": 30,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/l/g/lg-ultragear-27gr75q.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Tần số quét": "165Hz Fast IPS"
       },
@@ -471,7 +511,7 @@
       "variantName": "Đen Nhám Stealth Black (2x Type-C + 1x USB-A 67W)",
       "price": 1090000,
       "stockQuantity": 80,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/s/a/sac-anker-prime-67w.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Màu sắc": "Đen Nhám Stealth Black"
       },
@@ -484,7 +524,7 @@
       "variantName": "Bạc Titanium Silver (2x Type-C + 1x USB-A 67W)",
       "price": 1090000,
       "stockQuantity": 50,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/s/a/sac-anker-prime-67w-silver.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1622445268047-3f1146200234?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Màu sắc": "Bạc Titanium Silver"
       },
@@ -497,7 +537,7 @@
       "variantName": "Đen Viền Bạc Màn Hình LCD 140W Công Suất Cao",
       "price": 2490000,
       "stockQuantity": 35,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/p/i/pin-anker-737-24000mah.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1609592424367-9694468f9a94?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Dung lượng": "24,000mAh (140W Max)"
       },
@@ -510,7 +550,7 @@
       "variantName": "Trắng White (Cảm biến điều chỉnh ánh sáng thông minh)",
       "price": 990000,
       "stockQuantity": 40,
-      "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/d/e/den-ban-yeelight-smart.png",
+      "imageUrl": "https://images.weserv.nl/?url=images.unsplash.com/photo-1534073828943-f801091bb18c?auto=format&fit=crop&w=800&q=80",
       "attributes": {
         "Màu sắc": "Trắng White"
       },
@@ -527,7 +567,11 @@
       "startDate": "2026-01-01T00:00:00Z",
       "endDate": "2026-12-31T23:59:59Z",
       "isActive": true,
-      "variantIds": [4, 5, 11]
+      "variantIds": [
+        4,
+        5,
+        11
+      ]
     },
     {
       "name": "Siêu Sale Laptop Đồ Họa & Gaming - Giảm 1.500.000đ",
@@ -537,7 +581,11 @@
       "startDate": "2026-01-01T00:00:00Z",
       "endDate": "2026-12-31T23:59:59Z",
       "isActive": true,
-      "variantIds": [1, 2, 3]
+      "variantIds": [
+        1,
+        2,
+        3
+      ]
     },
     {
       "name": "Combo Phụ Kiện Lập Trình & Gear - Giảm 15%",
@@ -547,7 +595,12 @@
       "startDate": "2026-01-01T00:00:00Z",
       "endDate": "2026-12-31T23:59:59Z",
       "isActive": true,
-      "variantIds": [6, 7, 9, 10]
+      "variantIds": [
+        6,
+        7,
+        9,
+        10
+      ]
     },
     {
       "name": "Tuần Lễ Màn Hình Đồ Họa & Gaming - Giảm 800.000đ",
@@ -557,7 +610,10 @@
       "startDate": "2026-01-01T00:00:00Z",
       "endDate": "2026-12-31T23:59:59Z",
       "isActive": true,
-      "variantIds": [12, 13]
+      "variantIds": [
+        12,
+        13
+      ]
     },
     {
       "name": "Bứt Phá Năng Lượng - Giảm 20% Cáp Sạc & Pin Anker",
@@ -567,7 +623,11 @@
       "startDate": "2026-01-01T00:00:00Z",
       "endDate": "2026-12-31T23:59:59Z",
       "isActive": true,
-      "variantIds": [14, 15, 16]
+      "variantIds": [
+        14,
+        15,
+        16
+      ]
     },
     {
       "name": "Đổi Mới Không Gian Sống SmartHome - Giảm 12%",
@@ -577,7 +637,10 @@
       "startDate": "2026-01-01T00:00:00Z",
       "endDate": "2026-12-31T23:59:59Z",
       "isActive": true,
-      "variantIds": [8, 17]
+      "variantIds": [
+        8,
+        17
+      ]
     },
     {
       "name": "Mùa Tựu Trường Back to School - Giảm 2.000.000đ Laptop",
@@ -587,7 +650,10 @@
       "startDate": "2026-08-01T00:00:00Z",
       "endDate": "2026-10-31T23:59:59Z",
       "isActive": true,
-      "variantIds": [1, 2]
+      "variantIds": [
+        1,
+        2
+      ]
     },
     {
       "name": "Giờ Vàng Thính Giác Sony - Giảm 1.000.000đ",
@@ -597,7 +663,10 @@
       "startDate": "2026-01-01T00:00:00Z",
       "endDate": "2026-12-31T23:59:59Z",
       "isActive": true,
-      "variantIds": [4, 5]
+      "variantIds": [
+        4,
+        5
+      ]
     }
   ],
   "vouchers": [
@@ -828,6 +897,118 @@
       "questionId": 1,
       "optionText": "Trên 10.000.000 VNĐ",
       "orderNum": 3
+    }
+  ],
+  "purchaseOrders": [
+    {
+      "poCode": "PO-20260110-001",
+      "supplierId": 1,
+      "username": "warehouse01",
+      "status": "COMPLETED",
+      "note": "Nhập lô Laptop ASUS Zenbook 14 OLED phục vụ chiến dịch mở bán đầu năm",
+      "createdAt": "2026-01-10T08:30:00Z",
+      "items": [
+        {
+          "variantId": 1,
+          "importPrice": 19500000,
+          "quantity": 25
+        },
+        {
+          "variantId": 2,
+          "importPrice": 25200000,
+          "quantity": 15
+        }
+      ]
+    },
+    {
+      "poCode": "PO-20260112-002",
+      "supplierId": 2,
+      "username": "warehouse01",
+      "status": "COMPLETED",
+      "note": "Nhập lô tai nghe Sony WH-1000XM5 chính hãng phân phối",
+      "createdAt": "2026-01-12T09:15:00Z",
+      "items": [
+        {
+          "variantId": 4,
+          "importPrice": 5300000,
+          "quantity": 50
+        },
+        {
+          "variantId": 5,
+          "importPrice": 5300000,
+          "quantity": 35
+        }
+      ]
+    },
+    {
+      "poCode": "PO-20260115-003",
+      "supplierId": 5,
+      "username": "warehouse01",
+      "status": "COMPLETED",
+      "note": "Nhập chuột công thái học Logitech MX Master 3S",
+      "createdAt": "2026-01-15T14:00:00Z",
+      "items": [
+        {
+          "variantId": 9,
+          "importPrice": 1650000,
+          "quantity": 45
+        },
+        {
+          "variantId": 10,
+          "importPrice": 1650000,
+          "quantity": 60
+        }
+      ]
+    },
+    {
+      "poCode": "PO-20260118-004",
+      "supplierId": 3,
+      "username": "warehouse01",
+      "status": "COMPLETED",
+      "note": "Nhập lô tai nghe Apple AirPods Pro 2 qua nhà phân phối Synnex FPT",
+      "createdAt": "2026-01-18T10:20:00Z",
+      "items": [
+        {
+          "variantId": 11,
+          "importPrice": 4450000,
+          "quantity": 40
+        }
+      ]
+    },
+    {
+      "poCode": "PO-20260120-005",
+      "supplierId": 8,
+      "username": "warehouse01",
+      "status": "COMPLETED",
+      "note": "Nhập củ sạc GaN Anker Prime và pin dự phòng Anker 737",
+      "createdAt": "2026-01-20T11:45:00Z",
+      "items": [
+        {
+          "variantId": 14,
+          "importPrice": 980000,
+          "quantity": 60
+        },
+        {
+          "variantId": 15,
+          "importPrice": 2200000,
+          "quantity": 35
+        }
+      ]
+    },
+    {
+      "poCode": "PO-20260201-006",
+      "supplierId": 6,
+      "username": "warehouse01",
+      "status": "DRAFT",
+      "note": "Dự thảo kế hoạch nhập bổ sung màn hình đồ họa Dell UltraSharp U2724D tháng 2",
+      "createdAt": "2026-02-01T15:00:00Z",
+      "items": [
+        {
+          "variantId": 12,
+          "importPrice": 8500000,
+          "quantity": 30
+        }
+      ]
     }
   ]
 }

@@ -344,6 +344,13 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
     {
         var now = DateTime.UtcNow;
 
+        var usedCountsByVoucherId = await dbContext.UserVouchers
+            .AsNoTracking()
+            .Where(uv => uv.UserId == userId && uv.IsUsed)
+            .GroupBy(uv => uv.VoucherId)
+            .Select(g => new { VoucherId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.VoucherId, x => x.Count);
+
         var query = dbContext.UserVouchers
             .Include(uv => uv.Voucher)
             .Where(uv => uv.UserId == userId)
@@ -353,9 +360,18 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
         {
             query = status.Value switch
             {
-                UserVoucherWalletStatus.USABLE => query.Where(uv => !uv.IsUsed && uv.Voucher.IsActive && uv.Voucher.StartDate <= now && uv.Voucher.EndDate >= now),
+                UserVoucherWalletStatus.USABLE => query.Where(uv =>
+                    !uv.IsUsed &&
+                    uv.Voucher.IsActive &&
+                    uv.Voucher.StartDate <= now &&
+                    uv.Voucher.EndDate >= now &&
+                    (!uv.Voucher.UsageLimit.HasValue || uv.Voucher.UsedCount < uv.Voucher.UsageLimit.Value)),
                 UserVoucherWalletStatus.USED => query.Where(uv => uv.IsUsed),
-                UserVoucherWalletStatus.EXPIRED => query.Where(uv => !uv.IsUsed && uv.Voucher.EndDate < now),
+                UserVoucherWalletStatus.EXPIRED => query.Where(uv =>
+                    !uv.IsUsed &&
+                    (uv.Voucher.EndDate < now ||
+                     !uv.Voucher.IsActive ||
+                     (uv.Voucher.UsageLimit.HasValue && uv.Voucher.UsedCount >= uv.Voucher.UsageLimit.Value))),
                 _ => query
             };
         }
@@ -364,7 +380,18 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
             .OrderByDescending(uv => uv.AssignedAt)
             .ToListAsync();
 
-        return list.Select(uv => uv.ToUserVoucherItemDto(now));
+        var mapped = list.Select(uv =>
+        {
+            usedCountsByVoucherId.TryGetValue(uv.VoucherId, out var userUsedCount);
+            return uv.ToUserVoucherItemDto(now, userUsedCount);
+        });
+
+        if (status == UserVoucherWalletStatus.USABLE)
+        {
+            return mapped.Where(dto => dto.IsUsable).ToList();
+        }
+
+        return mapped.ToList();
     }
 
     public async Task<UserVoucherItemDto> ClaimVoucherAsync(int voucherId, int userId)

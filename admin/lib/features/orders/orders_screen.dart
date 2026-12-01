@@ -8,7 +8,9 @@ import '../../core/constants/order_status.dart';
 import '../../core/models/order.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/amount_helper.dart';
 import '../../core/utils/date_preset_helper.dart';
+import '../../core/utils/search_debounce.dart';
 import '../../core/widgets/app_date_range_picker.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/page_header.dart';
@@ -31,6 +33,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   final _currencyFormatter = NumberFormat('#,###', 'en_US');
 
   final TextEditingController _searchCtrl = TextEditingController();
+  final SearchDebounce _searchDebounce = SearchDebounce();
   final TextEditingController _minAmountCtrl = TextEditingController();
   final TextEditingController _maxAmountCtrl = TextEditingController();
   Timer? _amountDebounceTimer;
@@ -84,6 +87,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   @override
   void dispose() {
+    _searchDebounce.dispose();
     _amountDebounceTimer?.cancel();
     _searchCtrl.dispose();
     _minAmountCtrl.dispose();
@@ -168,8 +172,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   void _applyCustomAmount() {
-    final min = DatePresetHelper.parseAmount(_minAmountCtrl.text);
-    final max = DatePresetHelper.parseAmount(_maxAmountCtrl.text);
+    final min = AmountHelper.parseAmount(_minAmountCtrl.text);
+    final max = AmountHelper.parseAmount(_maxAmountCtrl.text);
 
     if (min != null && max != null && min > max) {
       return;
@@ -224,7 +228,17 @@ class _OrdersScreenState extends State<OrdersScreen> {
       _maxAmount != null ||
       _selectedSort != 'createdAt_desc';
 
+  void _applySearchQuery(String query) {
+    if (!mounted) return;
+    setState(() {
+      _searchQuery = query;
+      _currentPage = 1;
+    });
+    _loadOrders();
+  }
+
   void _resetFilters() {
+    _searchDebounce.cancel();
     _amountDebounceTimer?.cancel();
     setState(() {
       _searchCtrl.clear();
@@ -425,34 +439,27 @@ class _OrdersScreenState extends State<OrdersScreen> {
           // 2. Thanh Toolbar (Tìm kiếm, Dropdown ngày, Sắp xếp, Nút lọc, Nút đặt lại)
           OrderToolbar(
             searchCtrl: _searchCtrl,
-            orders: _orders,
             selectedDatePreset: _selectedDatePreset,
             selectedDateRange: _selectedDateRange,
             selectedSort: _selectedSort,
             isAdvancedFilterOpen: _isAdvancedFilterOpen,
             advancedFilterCount: _advancedFilterCount,
             hasActiveFilters: _hasActiveFilters,
-            onSearchSelected: (code) {
-              setState(() {
-                _searchQuery = code;
-                _currentPage = 1;
-              });
-              _loadOrders();
-            },
-            onSearchSubmitted: (val) {
-              setState(() {
-                _searchQuery = val;
-                _currentPage = 1;
-              });
-              _loadOrders();
-            },
-            onSearchCleared: () {
-              setState(() {
-                _searchQuery = '';
-                _currentPage = 1;
-              });
-              _loadOrders();
-            },
+            onSearchChanged: (val) => _searchDebounce.onChanged(
+              val,
+              currentQuery: _searchQuery,
+              onSearch: _applySearchQuery,
+            ),
+            onSearchSubmitted: (val) => _searchDebounce.submit(
+              val,
+              currentQuery: _searchQuery,
+              onSearch: _applySearchQuery,
+            ),
+            onSearchCleared: () => _searchDebounce.submit(
+              '',
+              currentQuery: _searchQuery,
+              onSearch: _applySearchQuery,
+            ),
             onDatePresetChanged: _applyDatePreset,
             onSortChanged: (val) {
               setState(() {

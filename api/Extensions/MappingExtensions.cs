@@ -523,11 +523,21 @@ public static class MappingExtensions
         return Math.Min(subtotalAmount, voucher.DiscountValue);
     }
 
-    public static UserVoucherItemDto ToUserVoucherItemDto(this UserVoucher uv, DateTime? currentTime = null)
+    public static UserVoucherItemDto ToUserVoucherItemDto(
+        this UserVoucher uv,
+        DateTime? currentTime = null,
+        int? userUsedCountForVoucher = null)
     {
         var now = currentTime ?? DateTime.UtcNow;
         var voucher = uv.Voucher;
-        var isUsable = !uv.IsUsed && voucher != null && voucher.IsCurrentlyValid(now);
+        var reachedUserLimit = voucher != null
+            && userUsedCountForVoucher.HasValue
+            && userUsedCountForVoucher.Value >= voucher.LimitPerUser;
+        var isUsable = !uv.IsUsed
+            && voucher != null
+            && voucher.IsCurrentlyValid(now)
+            && !voucher.HasReachedUsageLimit()
+            && !reachedUserLimit;
 
         return new UserVoucherItemDto
         {
@@ -562,6 +572,9 @@ public static class MappingExtensions
             OrderItemId = item.OrderItemId,
             OrderId = item.OrderId,
             VariantId = item.VariantId,
+            ProductId = item.Variant?.ProductId,
+            CategoryId = item.Variant?.Product?.CategoryId,
+            CategoryName = item.Variant?.Product?.Category?.CategoryName,
             ProductName = item.ProductName,
             VariantName = item.VariantName,
             ImageUrl = item.ImageUrl,

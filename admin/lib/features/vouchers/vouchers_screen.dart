@@ -8,11 +8,12 @@ import '../../core/models/voucher.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/providers/theme_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/search_debounce.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_date_range_picker.dart';
 import '../../core/widgets/app_dropdown.dart';
+import '../../core/widgets/app_filter_search_field.dart';
 import '../../core/widgets/app_pagination.dart';
-import '../../core/widgets/app_search_field.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/data_table_container.dart';
@@ -36,6 +37,7 @@ class _VouchersScreenState extends State<VouchersScreen> {
   final dateFormat = DateFormat('dd/MM/yyyy HH:mm');
   final dateFormatDate = DateFormat('dd/MM/yyyy');
   final TextEditingController _searchCtrl = TextEditingController();
+  final SearchDebounce _searchDebounce = SearchDebounce();
 
   String _searchQuery = '';
   String _selectedDiscountType = 'Tất cả';
@@ -81,11 +83,24 @@ class _VouchersScreenState extends State<VouchersScreen> {
   void _loadData() {
     final apiService = Provider.of<ApiService>(context, listen: false);
     final token = Provider.of<AuthProvider>(context, listen: false).token;
-    _vouchersFuture = apiService.getVouchers(token: token);
+    _vouchersFuture = apiService.getAllVouchers(
+      token: token,
+      search: _searchQuery,
+    );
+  }
+
+  void _applySearchQuery(String query) {
+    if (!mounted) return;
+    setState(() {
+      _searchQuery = query;
+      _currentPage = 1;
+      _loadData();
+    });
   }
 
   @override
   void dispose() {
+    _searchDebounce.dispose();
     try {
       Provider.of<ApiService>(context, listen: false).removeListener(_onApiServiceChanged);
     } catch (_) {}
@@ -136,6 +151,20 @@ class _VouchersScreenState extends State<VouchersScreen> {
       _selectedStatus != 'Tất cả' ||
       _selectedDateRange != null;
 
+  void _resetFilters() {
+    _searchDebounce.cancel();
+    final hadSearch = _searchQuery.isNotEmpty;
+    setState(() {
+      _searchCtrl.clear();
+      _searchQuery = '';
+      _selectedDiscountType = 'Tất cả';
+      _selectedStatus = 'Tất cả';
+      _selectedDateRange = null;
+      _currentPage = 1;
+      if (hadSearch) _loadData();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final apiService = Provider.of<ApiService>(context);
@@ -153,16 +182,7 @@ class _VouchersScreenState extends State<VouchersScreen> {
 
         var vouchers = snapshot.data ?? [];
 
-        // Apply Search & Filters
-        if (_searchQuery.isNotEmpty) {
-          final query = _searchQuery.toLowerCase();
-          vouchers = vouchers.where((v) =>
-            v.code.toLowerCase().contains(query) ||
-            v.title.toLowerCase().contains(query) ||
-            (v.description?.toLowerCase().contains(query) ?? false)
-          ).toList();
-        }
-
+        // Apply Filters
         if (_selectedDiscountType != 'Tất cả') {
           vouchers = vouchers.where((v) => v.discountType == _selectedDiscountType).toList();
         }
@@ -225,41 +245,35 @@ class _VouchersScreenState extends State<VouchersScreen> {
 
               // Filter Controls Bar
               FilterBar(
-                searchField: AppSearchField<Voucher>(
+                showResetButton: _hasActiveFilters,
+                onResetFilters: _resetFilters,
+                searchField: AppFilterSearchField(
                   controller: _searchCtrl,
                   hintText: 'Tìm theo mã voucher hoặc tiêu đề...',
-                  items: vouchers,
-                  searchFilter: (v, q) => v.code.toLowerCase().contains(q.toLowerCase()) ||
-                      v.title.toLowerCase().contains(q.toLowerCase()),
-                  itemLabel: (v) => '${v.code} - ${v.title}',
-                  itemSubtitle: (v) => '${v.formattedDiscountValue(currencyFormat)} • Đã dùng: ${v.usedCount}${v.usageLimit != null ? "/${v.usageLimit}" : ""}',
-                  onSelected: (v) {
-                    setState(() {
-                      _searchQuery = v.code;
-                      _currentPage = 1;
-                    });
-                  },
-                  onSubmitted: (val) {
-                    setState(() {
-                      _searchQuery = val.trim();
-                      _currentPage = 1;
-                    });
-                  },
-                  onCleared: () {
-                    setState(() {
-                      _searchQuery = '';
-                      _currentPage = 1;
-                    });
-                  },
+                  onChanged: (val) => _searchDebounce.onChanged(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
+                  onSubmitted: (val) => _searchDebounce.submit(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
+                  onCleared: () => _searchDebounce.submit(
+                    '',
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
                 ),
                 filters: [
                   AppDropdown<String>(
+                    height: 40,
                     value: _selectedDiscountType,
-                    labelText: 'Loại giảm giá',
                     items: const [
-                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả loại')),
-                      DropdownMenuItem(value: 'PERCENTAGE', child: Text('Phần trăm (%)')),
-                      DropdownMenuItem(value: 'FIXED_AMOUNT', child: Text('Tiền cố định (VNĐ)')),
+                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả loại', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'PERCENTAGE', child: Text('Phần trăm', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'FIXED_AMOUNT', child: Text('Tiền cố định', overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (val) {
                       if (val != null) {
@@ -271,14 +285,14 @@ class _VouchersScreenState extends State<VouchersScreen> {
                     },
                   ),
                   AppDropdown<String>(
+                    height: 40,
                     value: _selectedStatus,
-                    labelText: 'Trạng thái',
                     items: const [
-                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả trạng thái')),
-                      DropdownMenuItem(value: 'ACTIVE', child: Text('Đang diễn ra (ACTIVE)')),
-                      DropdownMenuItem(value: 'UPCOMING', child: Text('Sắp diễn ra (UPCOMING)')),
-                      DropdownMenuItem(value: 'EXPIRED', child: Text('Đã hết hạn (EXPIRED)')),
-                      DropdownMenuItem(value: 'PAUSED', child: Text('Tạm dừng (PAUSED)')),
+                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả trạng thái', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'ACTIVE', child: Text('Đang diễn ra', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'UPCOMING', child: Text('Sắp diễn ra', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'EXPIRED', child: Text('Đã hết hạn', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'PAUSED', child: Text('Tạm dừng', overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (val) {
                       if (val != null) {
@@ -296,52 +310,6 @@ class _VouchersScreenState extends State<VouchersScreen> {
                     textSecondary: textSecondary,
                   ),
                 ],
-                secondaryRow: _hasActiveFilters
-                    ? Row(
-                        children: [
-                          Text('Đang áp dụng lọc:', style: TextStyle(fontSize: 11.5, color: textSecondary, fontWeight: FontWeight.w500)),
-                          const SizedBox(width: 8),
-                          if (_selectedDateRange != null)
-                            Chip(
-                              label: Text(
-                                'Thời gian: ${dateFormatDate.format(_selectedDateRange!.start)} - ${dateFormatDate.format(_selectedDateRange!.end)}',
-                                style: const TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w600),
-                              ),
-                              backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-                              side: BorderSide.none,
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              deleteIcon: const Icon(Icons.close, size: 14, color: AppColors.primary),
-                              onDeleted: () {
-                                setState(() {
-                                  _selectedDateRange = null;
-                                  _currentPage = 1;
-                                });
-                              },
-                            ),
-                          const Spacer(),
-                          TextButton.icon(
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            icon: const Icon(Icons.refresh_rounded, size: 14, color: AppColors.danger),
-                            label: const Text('Đặt lại bộ lọc', style: TextStyle(fontSize: 11.5, color: AppColors.danger)),
-                            onPressed: () {
-                              setState(() {
-                                _searchCtrl.clear();
-                                _searchQuery = '';
-                                _selectedDiscountType = 'Tất cả';
-                                _selectedStatus = 'Tất cả';
-                                _selectedDateRange = null;
-                                _currentPage = 1;
-                              });
-                            },
-                          ),
-                        ],
-                      )
-                    : null,
               ),
 
               // Data Table Container (Tối ưu 5 cột gọn gàng, đồng bộ với Promotions & Products)
@@ -368,15 +336,16 @@ class _VouchersScreenState extends State<VouchersScreen> {
                                   child: DataTable(
                                       showCheckboxColumn: false,
                                       headingRowHeight: 38,
-                                      dataRowMinHeight: 46,
-                                      dataRowMaxHeight: 52,
+                                      dataRowMinHeight: 52,
+                                      dataRowMaxHeight: 58,
                                       columnSpacing: 20,
                                       horizontalMargin: 16,
                                       headingRowColor: WidgetStateProperty.all(
                                         isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
                                       ),
                                       columns: [
-                                        DataColumn(label: Text('Mã & Tên voucher', style: TextStyle(fontWeight: FontWeight.w800, color: textPrimary, fontSize: 12))),
+                                        DataColumn(label: Text('Mã voucher', style: TextStyle(fontWeight: FontWeight.w800, color: textPrimary, fontSize: 12))),
+                                        DataColumn(label: Text('Tên voucher', style: TextStyle(fontWeight: FontWeight.w800, color: textPrimary, fontSize: 12))),
                                         DataColumn(label: Text('Mức giảm', style: TextStyle(fontWeight: FontWeight.w800, color: textPrimary, fontSize: 12))),
                                         DataColumn(label: Text('Đã dùng', style: TextStyle(fontWeight: FontWeight.w800, color: textPrimary, fontSize: 12))),
                                         DataColumn(label: Text('Trạng thái', style: TextStyle(fontWeight: FontWeight.w800, color: textPrimary, fontSize: 12))),
@@ -395,62 +364,67 @@ class _VouchersScreenState extends State<VouchersScreen> {
                                             return null;
                                           }),
                                           cells: [
-                                            // 1. Mã & Tên voucher (Mã badge + Tên + Mô tả ngắn)
+                                            // 1. Mã voucher (Badge mã + copy + ẩn)
+                                            DataCell(
+                                              Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                                    decoration: BoxDecoration(
+                                                      color: AppColors.primaryLight,
+                                                      borderRadius: BorderRadius.circular(4),
+                                                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                                                    ),
+                                                    child: Text(
+                                                      voucher.code,
+                                                      style: const TextStyle(
+                                                        color: AppColors.primary,
+                                                        fontWeight: FontWeight.bold,
+                                                        fontSize: 11,
+                                                        letterSpacing: 0.5,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Tooltip(
+                                                    message: 'Sao chép mã',
+                                                    child: InkWell(
+                                                      onTap: () {
+                                                        Clipboard.setData(ClipboardData(text: voucher.code));
+                                                        AppToast.success(context, 'Đã sao chép mã: ${voucher.code}');
+                                                      },
+                                                      borderRadius: BorderRadius.circular(4),
+                                                      child: const Padding(
+                                                        padding: EdgeInsets.all(3.0),
+                                                        child: Icon(Icons.copy_rounded, size: 13, color: AppColors.primary),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  if (!voucher.isPublic) ...[
+                                                    const SizedBox(width: 2),
+                                                    Tooltip(
+                                                      message: 'Voucher ẩn / Mã bí mật',
+                                                      child: Icon(Icons.lock_rounded, size: 13, color: textSecondary),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                            ),
+
+                                            // 2. Tên & mô tả voucher
                                             DataCell(
                                               ConstrainedBox(
-                                                constraints: const BoxConstraints(maxWidth: 320),
+                                                constraints: const BoxConstraints(minWidth: 220, maxWidth: 360),
                                                 child: Column(
                                                   crossAxisAlignment: CrossAxisAlignment.start,
                                                   mainAxisAlignment: MainAxisAlignment.center,
                                                   children: [
-                                                    Row(
-                                                      mainAxisSize: MainAxisSize.min,
-                                                      children: [
-                                                        Container(
-                                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                          decoration: BoxDecoration(
-                                                            color: AppColors.primaryLight,
-                                                            borderRadius: BorderRadius.circular(4),
-                                                            border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
-                                                          ),
-                                                          child: Text(
-                                                            voucher.code,
-                                                            style: const TextStyle(
-                                                              color: AppColors.primary,
-                                                              fontWeight: FontWeight.bold,
-                                                              fontSize: 11,
-                                                              letterSpacing: 0.5,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                        const SizedBox(width: 4),
-                                                        InkWell(
-                                                          onTap: () {
-                                                            Clipboard.setData(ClipboardData(text: voucher.code));
-                                                            AppToast.success(context, 'Đã sao chép mã: ${voucher.code}');
-                                                          },
-                                                          child: const Padding(
-                                                            padding: EdgeInsets.all(2.0),
-                                                            child: Icon(Icons.copy_rounded, size: 13, color: AppColors.primary),
-                                                          ),
-                                                        ),
-                                                        if (!voucher.isPublic) ...[
-                                                          const SizedBox(width: 4),
-                                                          Tooltip(
-                                                            message: 'Voucher ẩn / Mã bí mật',
-                                                            child: Icon(Icons.lock_rounded, size: 13, color: textSecondary),
-                                                          ),
-                                                        ],
-                                                        const SizedBox(width: 6),
-                                                        Expanded(
-                                                          child: Text(
-                                                            voucher.title,
-                                                            style: TextStyle(color: textPrimary, fontWeight: FontWeight.w600, fontSize: 12.5),
-                                                            maxLines: 1,
-                                                            overflow: TextOverflow.ellipsis,
-                                                          ),
-                                                        ),
-                                                      ],
+                                                    Text(
+                                                      voucher.title,
+                                                      style: TextStyle(color: textPrimary, fontWeight: FontWeight.w600, fontSize: 12.5),
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
                                                     ),
                                                     if (voucher.description != null && voucher.description!.trim().isNotEmpty) ...[
                                                       const SizedBox(height: 2),
@@ -597,16 +571,16 @@ class _VouchersScreenState extends State<VouchersScreen> {
 
   Widget _buildStatusBadge(String status, bool isActive) {
     if (!isActive) {
-      return const StatusBadge(label: 'TẠM DỪNG', isWarning: true);
+      return const StatusBadge(label: 'Tạm dừng', isWarning: true);
     }
 
     switch (status.toUpperCase()) {
       case 'ACTIVE':
-        return const StatusBadge(label: 'HOẠT ĐỘNG', isSuccess: true);
+        return const StatusBadge(label: 'Hoạt động', isSuccess: true);
       case 'UPCOMING':
-        return const StatusBadge(label: 'SẮP DIỄN RA', isInfo: true);
+        return const StatusBadge(label: 'Sắp diễn ra', isInfo: true);
       case 'EXPIRED':
-        return const StatusBadge(label: 'ĐÃ HẾT HẠN', isDanger: true);
+        return const StatusBadge(label: 'Đã hết hạn', isDanger: true);
       default:
         return StatusBadge(label: status);
     }
@@ -627,7 +601,7 @@ class _VouchersScreenState extends State<VouchersScreen> {
       onTap: _pickDateRange,
       borderRadius: BorderRadius.circular(6),
       child: Container(
-        height: 44,
+        height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: fillColor,
@@ -787,7 +761,7 @@ class _VouchersScreenState extends State<VouchersScreen> {
                               ],
                             ),
                             const SizedBox(height: 12),
-                            _buildDetailRow('Loại giảm giá:', voucher.isPercentage ? 'Phần trăm (%)' : 'Số tiền cố định (VNĐ)', textPrimary, textSecondary),
+                            _buildDetailRow('Loại giảm giá:', voucher.isPercentage ? 'Phần trăm' : 'Số tiền cố định', textPrimary, textSecondary),
                             const SizedBox(height: 8),
                             _buildDetailRow('Mức giảm:', voucher.formattedDiscountValue(currencyFormat), AppColors.success, textSecondary, isBold: true),
                             const SizedBox(height: 8),
@@ -1234,8 +1208,8 @@ class _VouchersScreenState extends State<VouchersScreen> {
                                           value: discountType,
                                           labelText: 'Loại giảm giá*',
                                           items: const [
-                                            DropdownMenuItem(value: 'PERCENTAGE', child: Text('Phần Trăm (%)')),
-                                            DropdownMenuItem(value: 'FIXED_AMOUNT', child: Text('Tiền Cố Định (VNĐ)')),
+                                            DropdownMenuItem(value: 'PERCENTAGE', child: Text('Phần trăm')),
+                                            DropdownMenuItem(value: 'FIXED_AMOUNT', child: Text('Tiền cố định')),
                                           ],
                                           onChanged: (val) {
                                             if (val != null) {
@@ -1257,7 +1231,7 @@ class _VouchersScreenState extends State<VouchersScreen> {
                                           inputFormatters: discountType == 'FIXED_AMOUNT'
                                               ? [CurrencyInputFormatter()]
                                               : [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
-                                          labelText: discountType == 'PERCENTAGE' ? 'Mức giảm (%)*' : 'Mức giảm (VNĐ)*',
+                                          labelText: discountType == 'PERCENTAGE' ? 'Mức giảm (%)*' : 'Mức giảm*',
                                           hintText: discountType == 'PERCENTAGE' ? 'VD: 10' : 'VD: 100,000',
                                           onChanged: (_) => setModalState(() {}),
                                           validator: (val) {
@@ -1280,7 +1254,7 @@ class _VouchersScreenState extends State<VouchersScreen> {
                                           controller: minOrderValCtrl,
                                           keyboardType: TextInputType.number,
                                           inputFormatters: [CurrencyInputFormatter()],
-                                          labelText: 'Đơn tối thiểu (VNĐ)',
+                                          labelText: 'Đơn tối thiểu',
                                           hintText: '0 = Không giới hạn',
                                           onChanged: (_) => setModalState(() {}),
                                         ),
@@ -1292,7 +1266,7 @@ class _VouchersScreenState extends State<VouchersScreen> {
                                             controller: maxDiscountValCtrl,
                                             keyboardType: TextInputType.number,
                                             inputFormatters: [CurrencyInputFormatter()],
-                                            labelText: 'Giảm tối đa (VNĐ)',
+                                            labelText: 'Giảm tối đa',
                                             hintText: 'Để trống = không giới hạn',
                                             onChanged: (_) => setModalState(() {}),
                                           ),

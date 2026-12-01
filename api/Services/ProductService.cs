@@ -37,6 +37,8 @@ public class ProductService(AppDbContext context, ICloudinaryService cloudinaryS
                 v.Promotions.Any(promo => promo.IsActive && promo.StartDate <= now && promo.EndDate >= now)));
         }
 
+        // Lưu ý: Khi đi qua CachedProductService, truy vấn có filter.Search được xử lý trên RAM (SearchProductsInMemoryAsync);
+        // nhánh này giữ làm fallback khi gọi trực tiếp ProductService không qua cache.
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var search = filter.Search.Trim().ToLower();
@@ -46,9 +48,28 @@ public class ProductService(AppDbContext context, ICloudinaryService cloudinaryS
                 (p.Category != null && p.Category.CategoryName.ToLower().Contains(search)));
         }
 
-        if (filter.CategoryId.HasValue)
+        var categoryIds = ResolveCategoryIds(filter);
+        if (categoryIds.Count == 1)
         {
-            query = query.Where(p => p.CategoryId == filter.CategoryId.Value);
+            var singleCategoryId = categoryIds[0];
+            query = query.Where(p => p.CategoryId == singleCategoryId);
+        }
+        else if (categoryIds.Count > 1)
+        {
+            query = query.Where(p => categoryIds.Contains(p.CategoryId));
+        }
+
+        if (filter.InStock == true)
+        {
+            query = isAdmin
+                ? query.Where(p => p.Variants.Any(v => v.StockQuantity > 0))
+                : query.Where(p => p.Variants.Any(v => v.IsActive && v.StockQuantity > 0));
+        }
+        else if (filter.InStock == false)
+        {
+            query = isAdmin
+                ? query.Where(p => !p.Variants.Any(v => v.StockQuantity > 0))
+                : query.Where(p => !p.Variants.Any(v => v.IsActive && v.StockQuantity > 0));
         }
 
         if (filter.MinPrice.HasValue)
@@ -80,6 +101,27 @@ public class ProductService(AppDbContext context, ICloudinaryService cloudinaryS
         };
 
         return await query.ToPagedResultAsync(filter, p => p.ToProductBaseDto(onlyActiveVariants: !isAdmin));
+    }
+
+    public async Task<List<ProductBaseDto>> GetCatalogMasterAsync(bool isAdmin = false)
+    {
+        var query = context.Products
+            .Include(p => p.Category)
+            .Include(p => p.Variants)
+                .ThenInclude(v => v.Promotions)
+            .AsNoTracking();
+
+        if (!isAdmin)
+        {
+            query = query.Where(p => p.IsActive && (!p.Variants.Any() || p.Variants.Any(v => v.IsActive)));
+        }
+
+        var products = await query.ToListAsync();
+        var now = DateTime.UtcNow;
+
+        return products
+            .Select(p => p.ToProductBaseDto(onlyActiveVariants: !isAdmin, currentTime: now))
+            .ToList();
     }
 
     public async Task<ProductDetailDto> GetProductByIdAsync(int id, bool isAdmin = false, bool includeCostInfo = false)
@@ -350,16 +392,35 @@ public class ProductService(AppDbContext context, ICloudinaryService cloudinaryS
             .Where(poi => ids.Contains(poi.VariantId)
                 && poi.PurchaseOrder != null
                 && poi.PurchaseOrder.Status == Enums.PurchaseOrderStatus.COMPLETED)
-            .OrderByDescending(poi => poi.PurchaseOrder!.CreatedAt)
-            .ThenByDescending(poi => poi.PoItemId)
-            .Select(poi => new { poi.VariantId, poi.ImportPrice })
+            .GroupBy(poi => poi.VariantId)
+            .Select(g => new
+            {
+                VariantId = g.Key,
+                ImportPrice = g
+                    .OrderByDescending(poi => poi.PurchaseOrder!.CreatedAt)
+                    .ThenByDescending(poi => poi.PoItemId)
+                    .Select(poi => poi.ImportPrice)
+                    .FirstOrDefault()
+            })
             .ToListAsync();
 
-        var map = new Dictionary<int, decimal>();
-        foreach (var row in rows)
+        return rows.ToDictionary(r => r.VariantId, r => r.ImportPrice);
+    }
+
+    internal static List<int> ResolveCategoryIds(ProductQueryFilter filter)
+    {
+        var ids = new HashSet<int>();
+        if (filter.CategoryId.HasValue && filter.CategoryId.Value > 0)
         {
-            map.TryAdd(row.VariantId, row.ImportPrice);
+            ids.Add(filter.CategoryId.Value);
         }
-        return map;
+        if (filter.CategoryIds is { Count: > 0 })
+        {
+            foreach (var cid in filter.CategoryIds)
+            {
+                if (cid > 0) ids.Add(cid);
+            }
+        }
+        return ids.ToList();
     }
 }

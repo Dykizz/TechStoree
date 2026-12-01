@@ -1,61 +1,108 @@
 import 'package:flutter/material.dart';
 import 'app_date_formatter.dart';
 
-/// Tiện ích xử lý các mốc thời gian chọn nhanh (Date Presets) và phân tích chuỗi tiền tệ
+/// Tiện ích xử lý các mốc thời gian chọn nhanh (Date Presets).
 class DatePresetHelper {
   DatePresetHelper._();
 
-  /// Tính toán khoảng DateTimeRange tương ứng với preset đã chọn
+  static DateTime _dayStart(DateTime date) => DateTime(date.year, date.month, date.day);
+
+  static DateTime _dayEnd(DateTime date) => DateTime(date.year, date.month, date.day, 23, 59, 59);
+
+  static DateTimeRange _recentRange(DateTime now, int daysBack) => DateTimeRange(
+        start: _dayStart(now).subtract(Duration(days: daysBack)),
+        end: _dayEnd(now),
+      );
+
+  /// Tính toán khoảng DateTimeRange tương ứng với preset đã chọn.
   static DateTimeRange? getRangeForPreset(String preset) {
     final now = DateTime.now();
 
     switch (preset) {
       case 'TODAY':
-        final start = DateTime(now.year, now.month, now.day);
-        final end = DateTime(now.year, now.month, now.day, 23, 59, 59);
-        return DateTimeRange(start: start, end: end);
+      case 'LAST_1_DAY':
+        return _recentRange(now, 0);
       case 'YESTERDAY':
-        final y = now.subtract(const Duration(days: 1));
-        final start = DateTime(y.year, y.month, y.day);
-        final end = DateTime(y.year, y.month, y.day, 23, 59, 59);
-        return DateTimeRange(start: start, end: end);
+        final yesterday = now.subtract(const Duration(days: 1));
+        return DateTimeRange(start: _dayStart(yesterday), end: _dayEnd(yesterday));
+      case 'LAST_3_DAYS':
+        return _recentRange(now, 2);
       case 'LAST_7_DAYS':
-        final start = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 6));
-        final end = DateTime(now.year, now.month, now.day, 23, 59, 59);
-        return DateTimeRange(start: start, end: end);
+        return _recentRange(now, 6);
+      case 'LAST_1_MONTH':
+        return _recentRange(now, 29);
       case 'THIS_MONTH':
-        final start = DateTime(now.year, now.month, 1);
-        final end = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
-        return DateTimeRange(start: start, end: end);
+        return DateTimeRange(
+          start: DateTime(now.year, now.month, 1),
+          end: DateTime(now.year, now.month + 1, 0, 23, 59, 59),
+        );
       case 'ALL':
       default:
         return null;
     }
   }
 
-  /// Danh sách mục chọn chuẩn cho Dropdown lọc theo mốc thời gian
+  static String _customRangeLabel({
+    required DateTimeRange? selectedDateRange,
+    required String selectedDatePreset,
+    required String fallback,
+  }) {
+    if (selectedDateRange != null && selectedDatePreset == 'CUSTOM') {
+      return '${AppDateFormatter.formatDate(selectedDateRange.start)} - ${AppDateFormatter.formatDate(selectedDateRange.end)}';
+    }
+    return fallback;
+  }
+
+  static List<DropdownMenuItem<String>> _toMenuItems(List<(String, String)> entries) {
+    return entries
+        .map(
+          (entry) => DropdownMenuItem(
+            value: entry.$1,
+            child: Text(entry.$2, overflow: TextOverflow.ellipsis),
+          ),
+        )
+        .toList();
+  }
+
+  /// Danh sách mục chọn chuẩn cho Dropdown lọc theo mốc thời gian.
   static List<DropdownMenuItem<String>> buildDropdownItems({
     DateTimeRange? selectedDateRange,
     String selectedDatePreset = 'ALL',
   }) {
-    final customLabel = (selectedDateRange != null && selectedDatePreset == 'CUSTOM')
-        ? '${AppDateFormatter.formatDate(selectedDateRange.start)} - ${AppDateFormatter.formatDate(selectedDateRange.end)}'
-        : 'Tùy chọn ngày...';
+    final customLabel = _customRangeLabel(
+      selectedDateRange: selectedDateRange,
+      selectedDatePreset: selectedDatePreset,
+      fallback: 'Tùy chọn ngày...',
+    );
 
-    return [
-      const DropdownMenuItem(value: 'ALL', child: Text('Thời gian: Tất cả')),
-      const DropdownMenuItem(value: 'TODAY', child: Text('Hôm nay')),
-      const DropdownMenuItem(value: 'YESTERDAY', child: Text('Hôm qua')),
-      const DropdownMenuItem(value: 'LAST_7_DAYS', child: Text('7 ngày qua')),
-      const DropdownMenuItem(value: 'THIS_MONTH', child: Text('Tháng này')),
-      DropdownMenuItem(value: 'CUSTOM', child: Text(customLabel)),
-    ];
+    return _toMenuItems([
+      ('ALL', 'Thời gian: Tất cả'),
+      ('TODAY', 'Hôm nay'),
+      ('YESTERDAY', 'Hôm qua'),
+      ('LAST_7_DAYS', '7 ngày qua'),
+      ('THIS_MONTH', 'Tháng này'),
+      ('CUSTOM', customLabel),
+    ]);
   }
 
-  /// Chuyển đổi chuỗi số tiền đã định dạng (VD: "1,000,000") thành double
-  static double? parseAmount(String text) {
-    final clean = text.replaceAll(RegExp(r'[^0-9]'), '').trim();
-    return clean.isNotEmpty ? double.tryParse(clean) : null;
+  /// Danh sách mục chọn lọc theo khoảng thời gian gần đây (1/3/7 ngày, 1 tháng, tùy chọn).
+  static List<DropdownMenuItem<String>> buildRecentRangeDropdownItems({
+    DateTimeRange? selectedDateRange,
+    String selectedDatePreset = 'ALL',
+  }) {
+    final customLabel = _customRangeLabel(
+      selectedDateRange: selectedDateRange,
+      selectedDatePreset: selectedDatePreset,
+      fallback: 'Tùy chọn khoảng ngày...',
+    );
+
+    return _toMenuItems([
+      ('ALL', 'Thời gian: Tất cả'),
+      ('LAST_1_DAY', '1 ngày gần đây'),
+      ('LAST_3_DAYS', '3 ngày gần đây'),
+      ('LAST_7_DAYS', '7 ngày gần đây'),
+      ('LAST_1_MONTH', '1 tháng gần đây'),
+      ('CUSTOM', customLabel),
+    ]);
   }
 }
-

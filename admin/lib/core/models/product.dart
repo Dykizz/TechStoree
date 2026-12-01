@@ -123,6 +123,16 @@ class ProductVariant {
   })  : attributes = attributes ?? {},
         hasPromotion = hasPromotion ?? (promotion != null && promotion.hasPromotion);
 
+  /// Tạo chữ ký chuẩn hóa (trim, lowercase, sort key) khớp với VariantHelper.GetAttributesSignature ở Backend.
+  static String attributeSignature(Map<String, String> attributes) {
+    if (attributes.isEmpty) return '';
+    final entries = attributes.entries.toList()
+      ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
+    return entries
+        .map((e) => '${e.key.trim().toLowerCase()}=${e.value.trim().toLowerCase()}')
+        .join(';');
+  }
+
   factory ProductVariant.fromJson(Map<String, dynamic> json) {
     final promo = json['promotion'] is Map<String, dynamic>
         ? VariantPromotionSummary.fromJson(json['promotion'] as Map<String, dynamic>)

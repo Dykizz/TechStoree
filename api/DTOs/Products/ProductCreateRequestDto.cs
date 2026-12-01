@@ -24,18 +24,11 @@ public class ProductCreateRequestDto : ProductBaseRequestDto, IValidatableObject
                 [nameof(Variants)]);
         }
 
-        // 2. Tự kiểm tra trùng lặp bộ thuộc tính giữa các biến thể trong danh sách tạo mới
-        var variantSignatures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var v in Variants)
+        if (VariantHelper.HasDuplicateAttributeSignatures(Variants))
         {
-            var sig = VariantHelper.GetAttributesSignature(v.Attributes);
-            if (!variantSignatures.Add(sig))
-            {
-                yield return new ValidationResult(
-                    "Phát hiện các biến thể trong danh sách tạo mới có bộ thuộc tính trùng lặp nhau.",
-                    [nameof(Variants)]);
-                break;
-            }
+            yield return new ValidationResult(
+                "Phát hiện các biến thể trong danh sách tạo mới có bộ thuộc tính trùng lặp nhau.",
+                [nameof(Variants)]);
         }
     }
 }

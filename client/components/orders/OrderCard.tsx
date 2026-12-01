@@ -5,6 +5,7 @@ import Link from "next/link";
 import { formatPrice } from "@/lib/products-client";
 import type { Order, OrderItem } from "@/lib/types/order";
 import OrderReviewActions from "@/components/reviews/OrderReviewActions";
+import { ArrowUpRightIcon, CalendarIcon, CheckIcon, ClockIcon } from "@/components/ui/icons";
 import { ORDER_TABS } from "./OrderFilterBar";
 import { cn } from "@/lib/utils";
 
@@ -57,8 +58,11 @@ export default function OrderCard({
       <div className="bg-[#fafafa] px-5 sm:px-6 py-4 border-b border-[#eeeeee] flex justify-between items-center flex-wrap gap-3">
         <div>
           <strong className="text-[1.05rem] font-bold text-[#111111] tracking-[0.04em]">{order.orderCode}</strong>
-          <p className="text-[0.84rem] text-[#777777] mt-0.5">
-            📅 <strong>Đặt lúc:</strong> {formatOrderDateTime(order.createdAt)}
+          <p className="text-[0.84rem] text-[#777777] mt-0.5 flex items-center gap-1.5">
+            <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              <strong>Đặt lúc:</strong> {formatOrderDateTime(order.createdAt)}
+            </span>
           </p>
         </div>
         <span
@@ -185,15 +189,27 @@ export default function OrderCard({
               ·{" "}
               <span
                 className={cn(
-                  "font-semibold",
+                  "font-semibold inline-flex items-center gap-1",
                   order.paymentStatus === "PAID"
                     ? "text-[#16a34a]"
                     : "text-[#d97706]"
                 )}
               >
-                {order.paymentStatus === "PAID"
-                  ? `✓ Đã thanh toán (lúc ${formatOrderDateTime(order.paidAt || order.updatedAt || order.createdAt)})`
-                  : `⏳ Chờ chuyển khoản (tạo lúc ${formatOrderDateTime(order.createdAt)})`}
+                {order.paymentStatus === "PAID" ? (
+                  <>
+                    <CheckIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      Đã thanh toán (lúc {formatOrderDateTime(order.paidAt || order.updatedAt || order.createdAt)})
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <ClockIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      Chờ chuyển khoản (tạo lúc {formatOrderDateTime(order.createdAt)})
+                    </span>
+                  </>
+                )}
               </span>
             </p>
             <div
@@ -209,9 +225,10 @@ export default function OrderCard({
                 order.status !== "CANCELLED" && (
                   <Link
                     href={`/checkout?orderId=${order.orderId}`}
-                    className="inline-block mt-1 px-3 py-1.5 rounded-md bg-[#bd202d] text-white text-[0.82rem] font-semibold hover:bg-brand-hover no-underline"
+                    className="inline-flex items-center gap-1.5 mt-1 px-3 py-1.5 rounded-md bg-[#bd202d] text-white text-[0.82rem] font-semibold hover:bg-brand-hover no-underline"
                   >
-                    Thanh toán chuyển khoản ↗
+                    <span>Thanh toán chuyển khoản</span>
+                    <ArrowUpRightIcon className="w-3.5 h-3.5 shrink-0" />
                   </Link>
                 )}
             </div>

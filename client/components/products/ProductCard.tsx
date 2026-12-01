@@ -2,9 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState, useEffect, type MouseEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useState, useEffect, useRef, type MouseEvent } from "react";
 import { formatPrice, fetchProductById } from "@/lib/products-client";
-import { ProductBaseDto } from "@/lib/types/product";
+import { flyToCart } from "@/lib/fly-to-cart";
+import QuickBuyVariantModal from "@/components/products/QuickBuyVariantModal";
+import { ProductBaseDto, ProductDetailDto } from "@/lib/types/product";
 import { useCart } from "@/lib/context/CartContext";
 import { cn } from "@/lib/utils";
 
@@ -13,11 +16,17 @@ interface ProductCardProps {
 }
 
 export default function ProductCard({ product }: ProductCardProps) {
+  const router = useRouter();
+  const imageBoxRef = useRef<HTMLDivElement>(null);
   const [imageError, setImageError] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
+  const [isBuying, setIsBuying] = useState(false);
   const [addedSuccess, setAddedSuccess] = useState(false);
+  const [buyModalProduct, setBuyModalProduct] =
+    useState<ProductDetailDto | null>(null);
   const { addItem } = useCart();
   const isOutOfStock = product.totalStock <= 0;
+  const isBusy = isAdding || isBuying;
   const promo =
     product.promotion && product.promotion.hasPromotion
       ? product.promotion
@@ -26,7 +35,6 @@ export default function ProductCard({ product }: ProductCardProps) {
   // Lưu URL trang hiện tại và ID sản phẩm để khi bấm "Tiếp tục mua sắm" có thể quay về đúng vị trí
   const handleCardClick = () => {
     if (typeof window !== "undefined") {
-      // Chỉ cập nhật trang danh sách mua sắm nếu trang hiện tại KHÔNG PHẢI là trang chi tiết sản phẩm /products/:id
       const isDetailPage = /^\/products\/\d+/.test(window.location.pathname);
       if (!isDetailPage) {
         sessionStorage.setItem(
@@ -69,52 +77,54 @@ export default function ProductCard({ product }: ProductCardProps) {
     }
   }, [product.productId]);
 
+  // Nạp biến thể mặc định còn hàng và thêm vào giỏ hàng
+  const addDefaultVariantToCart = async (): Promise<boolean> => {
+    const detail = await fetchProductById(product.productId);
+    if (!detail || !detail.variants || detail.variants.length === 0) {
+      throw new Error("Không tìm thấy biến thể của sản phẩm.");
+    }
+
+    const defaultVariant =
+      detail.variants.find((v) => v.isActive && v.stockQuantity > 0) ||
+      detail.variants[0];
+
+    const variantPromo =
+      defaultVariant.promotion && defaultVariant.promotion.hasPromotion
+        ? defaultVariant.promotion
+        : null;
+    const unitPrice =
+      variantPromo && variantPromo.promotionalPrice != null
+        ? variantPromo.promotionalPrice
+        : defaultVariant.price;
+
+    return addItem(
+      {
+        productId: product.productId,
+        productName: product.productName,
+        variantId: defaultVariant.variantId,
+        variantName: defaultVariant.variantName,
+        attributes: defaultVariant.attributes || {},
+        price: unitPrice,
+        imageUrl: defaultVariant.imageUrl || product.imageUrl,
+        stockQuantity: defaultVariant.stockQuantity,
+      },
+      1,
+      false
+    );
+  };
+
   // Thêm nhanh vào giỏ hàng trực tiếp từ Card sản phẩm
   const handleQuickAddToCart = async (e: MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
 
-    if (isOutOfStock || isAdding) return;
+    if (isOutOfStock || isBusy) return;
 
     setIsAdding(true);
     try {
-      // Tải chi tiết sản phẩm để lấy danh sách biến thể
-      const detail = await fetchProductById(product.productId);
-      if (!detail || !detail.variants || detail.variants.length === 0) {
-        throw new Error("Không tìm thấy biến thể của sản phẩm.");
-      }
-
-      // Chọn biến thể đầu tiên còn hàng hoặc biến thể đầu tiên
-      const defaultVariant =
-        detail.variants.find((v) => v.isActive && v.stockQuantity > 0) ||
-        detail.variants[0];
-
-      const variantPromo =
-        defaultVariant.promotion && defaultVariant.promotion.hasPromotion
-          ? defaultVariant.promotion
-          : null;
-      const unitPrice =
-        variantPromo && variantPromo.promotionalPrice != null
-          ? variantPromo.promotionalPrice
-          : defaultVariant.price;
-
-      // Thực hiện thêm thẳng vào giỏ hàng (không bật popup CartDrawer)
-      const ok = await addItem(
-        {
-          productId: product.productId,
-          productName: product.productName,
-          variantId: defaultVariant.variantId,
-          variantName: defaultVariant.variantName,
-          attributes: defaultVariant.attributes || {},
-          price: unitPrice,
-          imageUrl: defaultVariant.imageUrl || product.imageUrl,
-          stockQuantity: defaultVariant.stockQuantity,
-        },
-        1,
-        false // Thêm thẳng vào giỏ hàng luôn
-      );
-
+      const ok = await addDefaultVariantToCart();
       if (ok) {
+        flyToCart(imageBoxRef.current, product.imageUrl);
         setAddedSuccess(true);
         setTimeout(() => setAddedSuccess(false), 2200);
       }
@@ -125,10 +135,52 @@ export default function ProductCard({ product }: ProductCardProps) {
     }
   };
 
-  // Hiển thị giá thấp nhất theo yêu cầu
-  const displayOriginalPrice = () => {
-    return formatPrice(product.minPrice);
+  const navigateBuyNow = (variantId: number, qty: number) => {
+    handleCardClick();
+    const params = new URLSearchParams({
+      mode: "buy-now",
+      variantId: String(variantId),
+      qty: String(qty),
+    });
+    router.push(`/checkout?${params.toString()}`);
   };
+
+  // Mua ngay: không đụng vào giỏ hàng; nếu nhiều biến thể thì mở modal chọn nhanh
+  const handleBuyNow = async (e: MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (isOutOfStock || isBusy) return;
+
+    setIsBuying(true);
+    try {
+      const detail = await fetchProductById(product.productId);
+      if (!detail || !detail.variants || detail.variants.length === 0) {
+        throw new Error("Không tìm thấy biến thể của sản phẩm.");
+      }
+
+      const activeVariants = detail.variants.filter((v) => v.isActive);
+      if (activeVariants.length > 1) {
+        setBuyModalProduct(detail);
+        return;
+      }
+
+      const singleVariant =
+        activeVariants.find((v) => v.stockQuantity > 0) ||
+        detail.variants.find((v) => v.stockQuantity > 0);
+      if (!singleVariant) {
+        throw new Error("Sản phẩm tạm hết hàng.");
+      }
+
+      navigateBuyNow(singleVariant.variantId, 1);
+    } catch (err) {
+      console.error("Lỗi khi mua ngay:", err);
+    } finally {
+      setIsBuying(false);
+    }
+  };
+
+  const displayOriginalPrice = () => formatPrice(product.minPrice);
 
   const displayPromotionalPrice = () => {
     if (!promo) return null;
@@ -147,11 +199,12 @@ export default function ProductCard({ product }: ProductCardProps) {
   };
 
   return (
+    <>
     <div
       id={`product-card-${product.productId}`}
-      className="group flex flex-col bg-white border border-neutral-200 rounded-2xl overflow-hidden text-inherit transition-all duration-300 ease-out relative hover:-translate-y-1 hover:shadow-lg hover:border-neutral-300"
+      className="group flex flex-col bg-white border border-neutral-200 rounded-2xl overflow-hidden text-inherit transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] relative hover:-translate-y-1 hover:shadow-lg hover:border-neutral-300"
     >
-      {/* Backdrop link: Bấm vào bất kỳ đâu trên card để xem chi tiết */}
+      {/* Backdrop link: Bấm vào ảnh hoặc tên sản phẩm để xem chi tiết */}
       <Link
         href={`/products/${product.productId}`}
         onClick={handleCardClick}
@@ -160,13 +213,16 @@ export default function ProductCard({ product }: ProductCardProps) {
       />
 
       {/* Vùng hình ảnh sản phẩm */}
-      <div className="relative w-full aspect-[4/3] bg-[#f7f7f7] overflow-hidden pointer-events-none">
+      <div
+        ref={imageBoxRef}
+        className="relative w-full aspect-[4/3] bg-[#f7f7f7] overflow-hidden pointer-events-none"
+      >
         {product.imageUrl && !imageError ? (
           <Image
             src={product.imageUrl}
             alt={product.productName}
             fill
-            className="object-contain p-5 transition-transform duration-300 ease-out text-transparent group-hover:scale-105"
+            className="object-contain p-5 transition-transform duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)] text-transparent group-hover:scale-105"
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
             onError={() => setImageError(true)}
           />
@@ -181,6 +237,7 @@ export default function ProductCard({ product }: ProductCardProps) {
               strokeWidth="1.2"
               strokeLinecap="round"
               strokeLinejoin="round"
+              aria-hidden="true"
             >
               <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
               <line x1="8" y1="21" x2="16" y2="21" />
@@ -212,119 +269,137 @@ export default function ProductCard({ product }: ProductCardProps) {
           </h3>
         </div>
 
-        <div className="mt-auto pt-3 border-t border-neutral-100 flex flex-col">
-          <div className="flex items-end justify-between gap-3 flex-wrap">
-            <div className="flex flex-col gap-0.5 min-w-0">
-              <span className="text-xs text-neutral-400 uppercase">
-                {promo ? "Giá ưu đãi" : "Giá bán"}
-              </span>
-              {promo ? (
-                <div className="flex items-baseline gap-2 flex-wrap">
-                  <span className="text-lg font-bold text-brand tracking-tight">
-                    {displayPromotionalPrice()}
-                  </span>
-                  <span className="text-xs text-neutral-400 line-through font-normal">
-                    {displayOriginalPrice()}
-                  </span>
-                </div>
-              ) : (
-                <span className="text-base font-bold text-neutral-900 tracking-tight">
+        <div className="mt-auto pt-3 border-t border-neutral-100 flex flex-col gap-3">
+          {/* Giá bán */}
+          <div className="min-w-0">
+            {promo ? (
+              <div className="flex items-baseline gap-2 flex-wrap">
+                <span className="text-lg font-bold text-brand tracking-tight">
+                  {displayPromotionalPrice()}
+                </span>
+                <span className="text-xs text-neutral-400 line-through font-normal">
                   {displayOriginalPrice()}
                 </span>
-              )}
-            </div>
-
-            <span className="text-xs font-semibold text-brand flex items-center gap-1 transition-transform duration-150 group-hover:translate-x-1">
-              Chi tiết &rarr;
-            </span>
+              </div>
+            ) : (
+              <span className="text-lg font-bold text-neutral-900 tracking-tight">
+                {displayOriginalPrice()}
+              </span>
+            )}
           </div>
 
-          {/* Nút Thêm vào giỏ hàng xuất hiện khi đưa chuột vào (hover) */}
-          <div className="overflow-hidden transition-all duration-300 ease-out max-h-0 opacity-0 group-hover:max-h-14 group-hover:opacity-100 group-hover:mt-3 max-sm:max-h-14 max-sm:opacity-100 max-sm:mt-3">
+          {/* Hành động cố định (không phụ thuộc hover): Icon Thêm vào giỏ + Nút Mua ngay */}
+          <div className="flex items-center gap-2 pointer-events-auto">
             <button
               type="button"
-              disabled={isOutOfStock || isAdding}
+              disabled={isOutOfStock || isBusy}
               onClick={handleQuickAddToCart}
-              className={cn(
-                "pointer-events-auto w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all duration-200 shadow-sm cursor-pointer",
-                addedSuccess
-                  ? "!bg-emerald-600 !text-white !border-emerald-600"
-                  : isOutOfStock
-                    ? "bg-neutral-100 text-neutral-400 border border-neutral-200 cursor-not-allowed"
-                    : "bg-neutral-900 text-white hover:bg-brand hover:shadow-md active:scale-[0.98]"
-              )}
+              title={
+                isOutOfStock
+                  ? "Sản phẩm tạm hết hàng"
+                  : addedSuccess
+                    ? "Đã thêm vào giỏ hàng"
+                    : "Thêm vào giỏ hàng"
+              }
               aria-label={`Thêm ${product.productName} vào giỏ hàng`}
+              className={cn(
+                "w-10 h-10 shrink-0 rounded-xl border flex items-center justify-center transition-colors duration-200 cursor-pointer",
+                isOutOfStock
+                  ? "bg-neutral-100 text-neutral-400 border-neutral-200 cursor-not-allowed"
+                  : "bg-white text-ink border-[#e5e5e7] hover:bg-[#fff5f5] hover:border-brand/45 hover:text-brand active:scale-[0.97]"
+              )}
             >
               {addedSuccess ? (
-                <>
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  <span>Đã thêm vào giỏ!</span>
-                </>
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
               ) : isAdding ? (
-                <>
-                  <svg
-                    className="animate-spin"
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
+                <svg
+                  className="animate-spin"
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="12"
+                    cy="12"
+                    r="10"
                     stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <circle
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeOpacity="0.25"
-                      fill="none"
-                    />
-                    <path
-                      d="M12 2a10 10 0 0 1 10 10"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      fill="none"
-                    />
-                  </svg>
-                  <span>Đang thêm...</span>
-                </>
-              ) : (
-                <>
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
+                    strokeOpacity="0.25"
                     fill="none"
+                  />
+                  <path
+                    d="M12 2a10 10 0 0 1 10 10"
                     stroke="currentColor"
                     strokeWidth="2"
                     strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-                    <path d="M3 6h18" />
-                    <path d="M16 10a4 4 0 0 1-8 0" />
-                  </svg>
-                  <span>
-                    {isOutOfStock ? "Tạm hết hàng" : "Thêm vào giỏ hàng"}
-                  </span>
-                </>
+                    fill="none"
+                  />
+                </svg>
+              ) : (
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+                  <path d="M3 6h18" />
+                  <path d="M16 10a4 4 0 0 1-8 0" />
+                </svg>
               )}
+            </button>
+
+            <button
+              type="button"
+              disabled={isOutOfStock || isBusy}
+              onClick={handleBuyNow}
+              className={cn(
+                "flex-1 h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center transition-colors duration-200 border-none cursor-pointer",
+                isOutOfStock
+                  ? "bg-neutral-100 text-neutral-400 border border-neutral-200 cursor-not-allowed"
+                  : "bg-brand text-white hover:bg-brand-hover active:scale-[0.98]"
+              )}
+            >
+              {isOutOfStock
+                ? "Tạm hết hàng"
+                : isBuying
+                  ? "Đang chuyển..."
+                  : "Mua ngay"}
             </button>
           </div>
         </div>
       </div>
     </div>
+    {buyModalProduct && (
+      <QuickBuyVariantModal
+        product={buyModalProduct}
+        onClose={() => setBuyModalProduct(null)}
+        onConfirm={(variantId, qty) => {
+          setBuyModalProduct(null);
+          navigateBuyNow(variantId, qty);
+        }}
+      />
+    )}
+    </>
   );
 }

@@ -669,7 +669,7 @@ class DashboardDataProvider {
       for (var item in order.items) {
         final key = item.variantId;
         final lookup = variantLookup[key];
-        final realProductId = lookup?.productId ?? int.tryParse(item.productId) ?? 0;
+        final realProductId = lookup?.productId ?? item.productId ?? 0;
         final realImg = item.imageUrl?.isNotEmpty == true ? item.imageUrl : lookup?.imageUrl;
 
         if (aggregatedMap.containsKey(key)) {

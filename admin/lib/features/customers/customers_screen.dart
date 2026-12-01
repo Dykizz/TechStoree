@@ -8,10 +8,11 @@ import '../../core/providers/auth_provider.dart';
 import '../../core/providers/theme_provider.dart';
 import '../../core/services/api_service.dart';
 import '../../core/utils/app_date_formatter.dart';
+import '../../core/utils/search_debounce.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_dropdown.dart';
+import '../../core/widgets/app_filter_search_field.dart';
 import '../../core/widgets/app_pagination.dart';
-import '../../core/widgets/app_search_field.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/data_table_container.dart';
@@ -32,6 +33,7 @@ class CustomersScreen extends StatefulWidget {
 
 class _CustomersScreenState extends State<CustomersScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
+  final SearchDebounce _searchDebounce = SearchDebounce();
   String _searchQuery = '';
   String _selectedTechInterest = 'Tất cả';
   String _selectedStatus = 'Tất cả';
@@ -60,32 +62,42 @@ class _CustomersScreenState extends State<CustomersScreen> {
   void _loadCustomers() {
     final apiService = Provider.of<ApiService>(context, listen: false);
     final token = Provider.of<AuthProvider>(context, listen: false).token;
-    _customersFuture = apiService.getAllCustomers(token: token);
+    _customersFuture = apiService.getAllCustomers(
+      token: token,
+      search: _searchQuery,
+    );
   }
 
-  void _applySearch(String query) {
+  bool get _hasActiveFilters =>
+      _searchQuery.isNotEmpty ||
+      _selectedTechInterest != 'Tất cả' ||
+      _selectedStatus != 'Tất cả';
+
+  void _resetFilters() {
+    _searchDebounce.cancel();
+    final hadSearch = _searchQuery.isNotEmpty;
     setState(() {
-      _searchQuery = query;
+      _searchCtrl.clear();
+      _searchQuery = '';
+      _selectedTechInterest = 'Tất cả';
+      _selectedStatus = 'Tất cả';
       _currentPage = 1;
+      if (hadSearch) _loadCustomers();
     });
   }
 
-  bool _matchesCustomerQuery(AppUser u, String rawQuery) {
-    final q = rawQuery.toLowerCase();
-    final interestLabel = u.techInterest != null && u.techInterest!.trim().isNotEmpty
-        ? TechInterestCatalog.displayLabel(u.techInterest, options: _techInterests).toLowerCase()
-        : '';
-    return u.fullName.toLowerCase().contains(q) ||
-        u.userName.toLowerCase().contains(q) ||
-        u.email.toLowerCase().contains(q) ||
-        u.phone.toLowerCase().contains(q) ||
-        (u.address != null && u.address!.toLowerCase().contains(q)) ||
-        (u.techInterest != null && u.techInterest!.toLowerCase().contains(q)) ||
-        interestLabel.contains(q);
+  void _applySearch(String query) {
+    if (!mounted) return;
+    setState(() {
+      _searchQuery = query;
+      _currentPage = 1;
+      _loadCustomers();
+    });
   }
 
   @override
   void dispose() {
+    _searchDebounce.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -122,11 +134,6 @@ class _CustomersScreenState extends State<CustomersScreen> {
         var allUsers = snapshot.data ?? [];
         // Lọc chắc chắn chỉ lấy khách hàng
         var customers = allUsers.where(_isCustomer).toList();
-
-        // Lọc tìm kiếm
-        if (_searchQuery.isNotEmpty) {
-          customers = customers.where((u) => _matchesCustomerQuery(u, _searchQuery)).toList();
-        }
 
         // Lọc sở thích công nghệ
         if (_selectedTechInterest != 'Tất cả') {
@@ -186,28 +193,45 @@ class _CustomersScreenState extends State<CustomersScreen> {
               ),
 
               FilterBar(
-                searchField: AppSearchField<AppUser>(
+                showResetButton: _hasActiveFilters,
+                onResetFilters: _resetFilters,
+                searchField: AppFilterSearchField(
                   controller: _searchCtrl,
-                  hintText: 'Tìm theo tên khách hàng, email, sđt, địa chỉ...',
-                  items: (snapshot.data ?? []).where(_isCustomer).toList(),
-                  searchFilter: _matchesCustomerQuery,
-                  itemLabel: (u) => '${u.fullName} (@${u.userName})',
-                  itemSubtitle: (u) =>
-                      'Email: ${u.email} • Sở thích: ${TechInterestCatalog.displayLabel(u.techInterest, options: _techInterests)}',
-                  onSelected: (u) => _applySearch(u.fullName),
-                  onSubmitted: (val) => _applySearch(val.trim()),
-                  onCleared: () => _applySearch(''),
+                  hintText: 'Tìm theo tên khách hàng, username, email, sđt...',
+                  onChanged: (val) => _searchDebounce.onChanged(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearch,
+                  ),
+                  onSubmitted: (val) => _searchDebounce.submit(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearch,
+                  ),
+                  onCleared: () => _searchDebounce.submit(
+                    '',
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearch,
+                  ),
                 ),
                 filters: [
                   AppDropdown<String>(
+                    height: 40,
                     value: _selectedTechInterest,
-                    labelText: 'Sở thích công nghệ',
                     items: [
-                      const DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả sở thích')),
-                      ..._techInterests.map((t) => DropdownMenuItem(value: t.key, child: Text(t.displayName))),
+                      const DropdownMenuItem(
+                        value: 'Tất cả',
+                        child: Text('Tất cả sở thích', overflow: TextOverflow.ellipsis),
+                      ),
+                      ..._techInterests.map(
+                        (t) => DropdownMenuItem(
+                          value: t.key,
+                          child: Text(t.displayName, overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
                       const DropdownMenuItem(
                         value: TechInterestCatalog.unsetLabel,
-                        child: Text(TechInterestCatalog.unsetLabel),
+                        child: Text(TechInterestCatalog.unsetLabel, overflow: TextOverflow.ellipsis),
                       ),
                     ],
                     onChanged: (val) {
@@ -219,14 +243,13 @@ class _CustomersScreenState extends State<CustomersScreen> {
                       }
                     },
                   ),
-                  const SizedBox(width: 8),
                   AppDropdown<String>(
+                    height: 40,
                     value: _selectedStatus,
-                    labelText: 'Trạng thái',
                     items: const [
-                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả trạng thái')),
-                      DropdownMenuItem(value: 'active', child: Text('Đang hoạt động')),
-                      DropdownMenuItem(value: 'locked', child: Text('Đã bị khóa')),
+                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả trạng thái', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'active', child: Text('Đang hoạt động', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'locked', child: Text('Đã bị khóa', overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (val) {
                       if (val != null) {
@@ -319,16 +342,16 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                           mainAxisAlignment: MainAxisAlignment.center,
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            Text(u.email, style: TextStyle(color: textPrimary, fontSize: 11)),
+                                            Text(u.email, style: TextStyle(color: textPrimary, fontSize: 12)),
                                             if (u.phone.isNotEmpty)
-                                              Text(u.phone, style: TextStyle(color: textSecondary, fontSize: 10)),
+                                              Text(u.phone, style: TextStyle(color: textSecondary, fontSize: 11)),
                                           ],
                                         ),
                                       ),
                                       DataCell(_buildTechInterestBadge(u.techInterest, isDark)),
                                       DataCell(
                                         StatusBadge(
-                                          label: u.isLocked ? 'ĐÃ KHÓA' : 'HOẠT ĐỘNG',
+                                          label: u.isLocked ? 'Đã khóa' : 'Hoạt động',
                                           isSuccess: !u.isLocked,
                                           isDanger: u.isLocked,
                                         ),
@@ -413,17 +436,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
     final badgeColor = TechInterestCatalog.badgeColor(trimmed, options: _techInterests);
     final label = TechInterestCatalog.displayLabel(trimmed, options: _techInterests);
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: badgeColor.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: badgeColor.withValues(alpha: 0.3), width: 0.8),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(color: badgeColor, fontSize: 10, fontWeight: FontWeight.w600),
-      ),
+    return StatusBadge(
+      label: label,
+      color: badgeColor,
+      backgroundColor: badgeColor.withValues(alpha: 0.12),
     );
   }
 
@@ -443,7 +459,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
             children: [
               CircleAvatar(
                 radius: 14,
-                backgroundColor: AppColors.primary.withOpacity(0.15),
+                backgroundColor: AppColors.primary.withValues(alpha: 0.15),
                 child: Text(
                   user.fullName.isNotEmpty ? user.fullName[0].toUpperCase() : 'K',
                   style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 12),

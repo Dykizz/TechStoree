@@ -13,6 +13,11 @@ public class CreateOrderRequestDto
     public List<int>? CartItemIds { get; set; }
 
     /// <summary>
+    /// Sản phẩm mua ngay trực tiếp (nếu có sẽ bỏ qua giỏ hàng và giữ nguyên giỏ cũ)
+    /// </summary>
+    public DirectCheckoutItemDto? DirectItem { get; set; }
+
+    /// <summary>
     /// Mã giảm giá bill áp dụng (tùy chọn)
     /// </summary>
     /// <example>CELLPHONES100K</example>

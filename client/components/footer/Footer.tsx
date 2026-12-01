@@ -2,26 +2,26 @@ import Link from "next/link";
 
 export default function Footer() {
   return (
-    <footer className="bg-surface text-muted border-t border-border pt-12 pb-6 text-sm">
-      <div className="max-w-7xl mx-auto px-8 max-md:px-5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-12 max-md:gap-8 pb-10">
-          <div className="sm:col-span-2 md:col-span-2">
+    <footer className="bg-white text-muted border-t border-border pt-8 pb-5 text-sm">
+      <div className="max-w-[1280px] mx-auto px-6 max-md:px-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-x-8 gap-y-6 pb-6">
+          <div className="col-span-2">
             <Link href="/" className="inline-flex gap-2.5 items-center text-ink text-sm font-extrabold tracking-widest no-underline">
               <span
-                className="w-8 h-8 rounded-md bg-brand relative before:content-[''] before:absolute before:top-2 before:left-1.5 before:w-5 before:h-1 before:bg-white after:content-[''] after:absolute after:top-3 after:left-3 after:w-1.5 after:h-3 after:bg-white"
+                className="w-7 h-7 rounded-md bg-brand relative before:content-[''] before:absolute before:top-[6px] before:left-[5px] before:w-[17px] before:h-[5px] before:bg-white after:content-[''] after:absolute after:top-[11px] after:left-[11px] after:w-[5px] after:h-[11px] after:bg-white"
                 aria-hidden="true"
               />
               <span>TECHSTOREE</span>
             </Link>
-            <p className="leading-relaxed mt-4 text-sm">
+            <p className="leading-relaxed mt-3 text-[13px] text-neutral-600">
               Thiết bị công nghệ. Lựa chọn tinh tế.
               <br />
               Một trải nghiệm giản đơn, dành cho bạn.
             </p>
           </div>
-          <div className="sm:col-span-1 md:col-span-1">
-            <h2 className="text-sm text-ink mt-1 mb-4 font-semibold">Khám phá</h2>
-            <ul className="flex flex-col gap-3.5 list-none p-0 m-0">
+          <div className="col-span-1">
+            <h2 className="text-[13px] text-ink mt-0.5 mb-3 font-semibold">Khám phá</h2>
+            <ul className="flex flex-col gap-2.5 list-none p-0 m-0 text-[13px]">
               <li>
                 <Link href="/products" className="text-muted no-underline transition-colors hover:text-brand">
                   Tất cả sản phẩm
@@ -39,9 +39,9 @@ export default function Footer() {
               </li>
             </ul>
           </div>
-          <div className="sm:col-span-1 md:col-span-1">
-            <h2 className="text-sm text-ink mt-1 mb-4 font-semibold">Tài khoản của bạn</h2>
-            <ul className="flex flex-col gap-3.5 list-none p-0 m-0">
+          <div className="col-span-1">
+            <h2 className="text-[13px] text-ink mt-0.5 mb-3 font-semibold">Tài khoản của bạn</h2>
+            <ul className="flex flex-col gap-2.5 list-none p-0 m-0 text-[13px]">
               <li>
                 <Link href="/profile" className="text-muted no-underline transition-colors hover:text-brand">
                   Hồ sơ cá nhân
@@ -60,7 +60,7 @@ export default function Footer() {
             </ul>
           </div>
         </div>
-        <div className="flex flex-wrap justify-between gap-3 pt-5 border-t border-neutral-300 text-xs">
+        <div className="flex flex-wrap justify-between gap-2 pt-4 border-t border-[#ececef] text-xs">
           <p>© {new Date().getFullYear()} TechStoree · Dự án học tập</p>
           <p>Thông tin giá và đơn hàng được xác nhận bởi hệ thống.</p>
         </div>

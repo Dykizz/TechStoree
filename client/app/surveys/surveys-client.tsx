@@ -2,16 +2,66 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useProtectedSession } from "@/lib/use-protected-session";
 import { publishNotification } from "@/lib/customer-notifications";
 import { useSurveys } from "@/hooks/queries/useSurveys";
 import { useSurveyDetail } from "@/hooks/queries/useSurveyDetail";
 import { useSubmitSurvey } from "@/hooks/mutations/useSubmitSurvey";
-import type {
-  SurveyResult,
-} from "@/lib/surveys-api";
-import { cn } from "@/lib/utils";
+import type { SurveyResult } from "@/lib/surveys-api";
+import {
+  AlertCircleIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ArrowUpRightIcon,
+  CalendarIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  ClipboardListIcon,
+  ClockIcon,
+  CloseIcon,
+  CopyIcon,
+  GiftIcon,
+  SearchIcon,
+  TicketIcon,
+} from "./survey-icons";
+
+type SurveyFilter = "all" | "pending" | "completed";
+
+const FILTER_OPTIONS: ReadonlyArray<{ key: SurveyFilter; label: string }> = [
+  { key: "all", label: "Tất cả" },
+  { key: "pending", label: "Chưa thực hiện" },
+  { key: "completed", label: "Đã hoàn thành" },
+];
+
+function formatDate(iso?: string | null) {
+  if (!iso) return "";
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString("vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+function formatDateTime(iso?: string | null) {
+  if (!iso) return "";
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return `${d.toLocaleDateString("vi-VN")} ${d.toLocaleTimeString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+    })}`;
+  } catch {
+    return iso;
+  }
+}
 
 export default function SurveysClient({ surveyId }: { surveyId?: string }) {
   const session = useProtectedSession();
@@ -36,9 +86,11 @@ export default function SurveysClient({ surveyId }: { surveyId?: string }) {
 
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [multiAnswers, setMultiAnswers] = useState<Record<number, number[]>>({});
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState<SurveyFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [actionError, setActionError] = useState("");
   const [result, setResult] = useState<SurveyResult | null>(null);
+  const [copiedRewardCode, setCopiedRewardCode] = useState(false);
 
   function toggleMultiChoice(questionId: number, optionId: number) {
     setMultiAnswers((prev) => {
@@ -58,7 +110,7 @@ export default function SurveysClient({ surveyId }: { surveyId?: string }) {
   useEffect(() => {
     if (queryError instanceof Error && queryError.message === "UNAUTHORIZED") {
       router.replace(
-        `/login?next=${encodeURIComponent(surveyId ? "/surveys/" + surveyId : "/surveys")}`
+        `/login?next=${encodeURIComponent(surveyId ? "/surveys/" + surveyId : "/surveys")}`,
       );
     }
   }, [queryError, surveyId, router]);
@@ -89,10 +141,24 @@ export default function SurveysClient({ surveyId }: { surveyId?: string }) {
     actionError ||
     (queryError ? (queryError as Error).message || "Không thể tải khảo sát." : "");
 
+  const sortedQuestions = useMemo(() => {
+    if (!form) return [];
+    return [...form.questions].sort((a, b) => a.orderNum - b.orderNum);
+  }, [form]);
+
+  const answeredCount = useMemo(() => {
+    return sortedQuestions.filter((q) => {
+      if (q.questionType === "MULTI_CHOICE") {
+        return (multiAnswers[q.questionId]?.length ?? 0) > 0;
+      }
+      return Boolean(answers[q.questionId]?.trim());
+    }).length;
+  }, [sortedQuestions, answers, multiAnswers]);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form || submitting || result) return;
-    const missing = form.questions.find((q) => {
+    const missing = sortedQuestions.find((q) => {
       if (!q.isRequired) return false;
       if (q.questionType === "SINGLE_CHOICE") {
         return !answers[q.questionId]?.trim();
@@ -106,7 +172,7 @@ export default function SurveysClient({ surveyId }: { surveyId?: string }) {
       setActionError(
         missing.questionType === "MULTI_CHOICE"
           ? `Vui lòng chọn ít nhất 1 đáp án cho: ${missing.questionText}`
-          : `Vui lòng trả lời: ${missing.questionText}`
+          : `Vui lòng trả lời: ${missing.questionText}`,
       );
       return;
     }
@@ -115,7 +181,7 @@ export default function SurveysClient({ surveyId }: { surveyId?: string }) {
     submitSurvey(
       {
         surveyId: form.surveyId,
-        answers: form.questions
+        answers: sortedQuestions
           .map((q) => {
             if (q.questionType === "SINGLE_CHOICE") {
               const optId = answers[q.questionId]?.trim();
@@ -135,11 +201,11 @@ export default function SurveysClient({ surveyId }: { surveyId?: string }) {
               : null;
           })
           .filter(Boolean) as {
-            questionId: number;
-            selectedOptionId?: number;
-            selectedOptionIds?: number[];
-            textAnswer?: string;
-          }[],
+          questionId: number;
+          selectedOptionId?: number;
+          selectedOptionIds?: number[];
+          textAnswer?: string;
+        }[],
       },
       {
         onSuccess: (data) => {
@@ -157,54 +223,487 @@ export default function SurveysClient({ surveyId }: { surveyId?: string }) {
         onError: (err) => {
           if (err.message === "UNAUTHORIZED") {
             router.replace(
-              `/login?next=${encodeURIComponent("/surveys/" + form.surveyId)}`
+              `/login?next=${encodeURIComponent("/surveys/" + form.surveyId)}`,
             );
             return;
           }
           setActionError(
-            err.message || "Không thể nộp khảo sát. Vui lòng thử lại."
+            err.message || "Không thể nộp khảo sát. Vui lòng thử lại.",
           );
         },
-      }
+      },
     );
   }
 
-  const visible = list.filter(
-    (item) => filter === "all" || item.isCompleted === (filter === "completed"),
-  );
+  const handleCopyRewardCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      // Clipboard API may be unavailable in restricted contexts.
+    }
+    setCopiedRewardCode(true);
+    window.setTimeout(() => {
+      setCopiedRewardCode(false);
+    }, 2000);
+  };
+
+  const counts = useMemo(() => {
+    let pending = 0;
+    let completed = 0;
+    for (const item of list) {
+      if (item.isCompleted) completed += 1;
+      else pending += 1;
+    }
+    return {
+      all: list.length,
+      pending,
+      completed,
+    };
+  }, [list]);
+
+  const visible = useMemo(() => {
+    const keyword = searchQuery.trim().toLowerCase();
+    return list.filter((item) => {
+      if (filter === "pending" && item.isCompleted) return false;
+      if (filter === "completed" && !item.isCompleted) return false;
+      if (!keyword) return true;
+      return (
+        item.title.toLowerCase().includes(keyword) ||
+        (item.description ?? "").toLowerCase().includes(keyword) ||
+        (item.rewardVoucherTitle ?? "").toLowerCase().includes(keyword)
+      );
+    });
+  }, [list, filter, searchQuery]);
+
+  /* CHI TIẾT KHẢO SÁT (/surveys/[id]) */
+  if (surveyId) {
+    const totalQuestions = sortedQuestions.length;
+    const progressPercent =
+      totalQuestions > 0 ? Math.round((answeredCount / totalQuestions) * 100) : 0;
+
+    return (
+      <main className="min-h-[calc(100vh-68px)] bg-[#f7f7f6] px-4 pt-6 pb-14 sm:px-6 sm:pt-10 sm:pb-20">
+        <div className="mx-auto max-w-[820px]">
+          <Link
+            href="/surveys"
+            className="mb-5 inline-flex items-center gap-2 rounded-md py-1 text-[13px] font-semibold text-[#475569] no-underline transition-colors duration-150 hover:text-[var(--brand,#bd202d)] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[var(--brand,#bd202d)]"
+          >
+            <ArrowLeftIcon className="h-[15px] w-[15px] shrink-0" />
+            <span>Quay lại Khảo sát của tôi</span>
+          </Link>
+
+          {error && (
+            <div
+              className="mb-[18px] flex flex-wrap items-center justify-between gap-[14px] rounded-[14px] border border-[#fecdd3] bg-[#fff1f2] px-[18px] py-[14px] text-[#9f1239]"
+              role="alert"
+            >
+              <div className="flex items-center gap-2.5 text-[13.5px] font-medium">
+                <AlertCircleIcon className="h-[15px] w-[15px] shrink-0" />
+                <span>{error}</span>
+              </div>
+              <button
+                type="button"
+                className="min-h-[34px] cursor-pointer rounded-lg border border-[#fda4af] bg-white px-[14px] py-1.5 text-[12.5px] font-semibold text-[#9f1239] hover:bg-[#ffe4e6]"
+                onClick={() => {
+                  setActionError("");
+                  void refetchDetail();
+                }}
+              >
+                Thử lại
+              </button>
+            </div>
+          )}
+
+          {loading ? (
+            <div
+              className="flex flex-col gap-[14px]"
+              aria-busy="true"
+              aria-label="Đang tải biểu mẫu khảo sát"
+            >
+              <div className="h-[98px] animate-pulse rounded-[20px] bg-gradient-to-r from-[#ececef] via-[#f4f4f6] to-[#ececef] motion-reduce:animate-none" />
+              <div className="h-[210px] animate-pulse rounded-[20px] bg-gradient-to-r from-[#ececef] via-[#f4f4f6] to-[#ececef] motion-reduce:animate-none" />
+              <div className="h-[210px] animate-pulse rounded-[20px] bg-gradient-to-r from-[#ececef] via-[#f4f4f6] to-[#ececef] motion-reduce:animate-none" />
+            </div>
+          ) : form ? (
+            result ? (
+              <section
+                className="rounded-[20px] border border-[#e9e9eb] bg-white p-[18px] text-center shadow-[0_16px_50px_rgba(22,23,30,0.035)] sm:px-7 sm:py-9"
+                role="status"
+              >
+                <div
+                  className="mx-auto mb-[18px] flex h-[58px] w-[58px] items-center justify-center rounded-2xl border border-[#a7f3d0] bg-[#ecfdf5] text-[#059669]"
+                  aria-hidden="true"
+                >
+                  <CheckCircleIcon className="h-7 w-7" />
+                </div>
+                <h1 className="m-0 mb-2 text-[22px] font-bold tracking-[-0.02em] text-[var(--ink,#1d1d1f)]">
+                  Cảm ơn bạn đã chia sẻ
+                </h1>
+                <p className="mx-auto mb-[22px] max-w-[460px] text-sm leading-[1.6] text-[#52525b]">
+                  {result.message}
+                </p>
+
+                {result.rewardVoucher && (
+                  <div className="mx-auto mb-6 max-w-[460px] rounded-[14px] border border-[#fda4af] bg-[linear-gradient(155deg,#fff1f2_0%,#ffe4e6_100%)] px-5 py-[18px] text-left">
+                    <div className="mb-1.5 flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#9f1239]">
+                      <GiftIcon className="h-[15px] w-[15px] shrink-0" />
+                      <span>Phần thưởng khảo sát</span>
+                    </div>
+                    <h2 className="m-0 mb-3 text-base font-bold text-[#881337]">
+                      {result.rewardVoucher.title}
+                    </h2>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[10px] border border-[#fecdd3] bg-white px-3 py-2">
+                      <code className="font-mono text-sm font-bold tracking-[0.06em] text-[var(--brand,#bd202d)]">
+                        {result.rewardVoucher.code}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyRewardCode(result.rewardVoucher!.code)
+                        }
+                        className={`inline-flex min-h-[32px] cursor-pointer items-center gap-[5px] rounded-lg border px-[11px] py-[5px] text-xs font-semibold transition-colors ${
+                          copiedRewardCode
+                            ? "border-[#a7f3d0] bg-[#ecfdf5] text-[#047857]"
+                            : "border-[#fecdd3] bg-[#fff1f2] text-[#9f1239] hover:bg-[#ffe4e6]"
+                        }`}
+                      >
+                        {copiedRewardCode ? (
+                          <>
+                            <CheckIcon className="h-[15px] w-[15px] shrink-0" />
+                            <span>Đã chép</span>
+                          </>
+                        ) : (
+                          <>
+                            <CopyIcon className="h-[15px] w-[15px] shrink-0" />
+                            <span>Sao chép mã</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <p className="mt-2.5 text-xs font-medium text-[#9f1239]">
+                      Hạn sử dụng: {formatDate(result.rewardVoucher.endDate)}
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  {result.rewardVoucher && (
+                    <Link
+                      href="/vouchers"
+                      className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-[10px] border-0 bg-[var(--brand,#bd202d)] px-5 py-[9px] text-[13px] font-semibold text-white no-underline transition-all duration-150 hover:-translate-y-px hover:bg-[var(--brand-hover,#9e1925)] motion-reduce:transition-none"
+                    >
+                      <TicketIcon className="h-[15px] w-[15px] shrink-0" />
+                      <span>Mở ví voucher</span>
+                    </Link>
+                  )}
+                  <Link
+                    href="/surveys"
+                    className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-[#d4d4d8] bg-white px-[18px] py-[9px] text-[13px] font-semibold text-[var(--ink,#1d1d1f)] no-underline transition-colors duration-150 hover:border-[#a1a1aa] hover:bg-[#f4f4f5]"
+                  >
+                    <span>Về danh sách khảo sát</span>
+                  </Link>
+                </div>
+              </section>
+            ) : (
+              <>
+                <header className="mb-[18px] rounded-[20px] border border-[#e9e9eb] bg-white p-[18px] shadow-[0_16px_50px_rgba(22,23,30,0.035)] sm:px-7 sm:py-[26px]">
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className="rounded-full bg-[#f4f4f5] px-2.5 py-[3px] text-xs font-semibold text-[#52525b]">
+                      {totalQuestions} câu hỏi
+                    </span>
+                  </div>
+
+                  <h1 className="m-0 mb-2.5 text-[clamp(24px,3.2vw,32px)] font-bold leading-[1.25] tracking-[-0.03em] text-[var(--ink,#1d1d1f)]">
+                    {form.title}
+                  </h1>
+                  {form.description && (
+                    <p className="m-0 text-sm leading-[1.65] text-[#52525b]">
+                      {form.description}
+                    </p>
+                  )}
+
+                  {form.rewardVoucherTitle && (
+                    <div className="mt-[18px] mb-0 flex items-center gap-2.5 rounded-xl border border-[#fecdd3] bg-[#fff5f5] px-[14px] py-2.5 text-[13px] leading-[1.45] text-[#9f1239]">
+                      <span
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white shadow-[0_1px_4px_rgba(0,0,0,0.05)]"
+                        aria-hidden="true"
+                      >
+                        <GiftIcon className="h-[15px] w-[15px] shrink-0" />
+                      </span>
+                      <span>
+                        <strong>Phần thưởng khi hoàn thành:</strong>{" "}
+                        {form.rewardVoucherTitle}
+                      </span>
+                    </div>
+                  )}
+
+                  {totalQuestions > 0 && (
+                    <div className="mt-5 border-t border-[#ececef] pt-4">
+                      <div className="mb-2 flex items-center justify-between gap-3 text-[12.5px] font-semibold text-[#475569]">
+                        <span>Tiến độ hoàn thành</span>
+                        <span className="tabular-nums text-[var(--brand,#bd202d)]">
+                          {answeredCount}/{totalQuestions} câu hỏi ({progressPercent}%)
+                        </span>
+                      </div>
+                      <div
+                        className="h-[7px] w-full overflow-hidden rounded-full bg-[#f1f5f9]"
+                        aria-hidden="true"
+                      >
+                        <div
+                          className="h-full rounded-full bg-[linear-gradient(90deg,#bd202d_0%,#e11d48_100%)] transition-[width] duration-200 ease-out motion-reduce:transition-none"
+                          style={{ width: `${progressPercent}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </header>
+
+                <form className="flex flex-col gap-4" onSubmit={submit}>
+                  {sortedQuestions.map((q, index) => {
+                    const sortedOptions = [...q.options].sort(
+                      (a, b) => a.orderNum - b.orderNum,
+                    );
+
+                    return (
+                      <section
+                        key={q.questionId}
+                        className="rounded-[20px] border border-[#e9e9eb] bg-white p-[18px] shadow-[0_16px_50px_rgba(22,23,30,0.035)] sm:px-[26px] sm:py-6"
+                      >
+                        <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
+                          <div className="mb-1 flex items-center justify-between gap-2.5">
+                            <span className="rounded-md border border-[#fecdd3] bg-[#fff1f2] px-[9px] py-[3px] text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--brand,#bd202d)]">
+                              Câu {index + 1}
+                            </span>
+                            {q.isRequired && (
+                              <span className="rounded-full border border-[#fde68a] bg-[#fffbeb] px-2 py-0.5 text-[11px] font-semibold text-[#b45309]">
+                                Bắt buộc
+                              </span>
+                            )}
+                          </div>
+
+                          <legend className="m-0 mb-1.5 p-0 text-base font-semibold leading-[1.45] text-[var(--ink,#1d1d1f)]">
+                            {q.questionText}
+                          </legend>
+
+                          {q.questionType === "SINGLE_CHOICE" ? (
+                            <div className="flex flex-col gap-[9px]">
+                              {sortedOptions.map((option) => {
+                                const selected =
+                                  answers[q.questionId] === String(option.optionId);
+                                return (
+                                  <label
+                                    key={option.optionId}
+                                    className={`flex min-h-[46px] cursor-pointer items-center gap-3 rounded-xl border px-[14px] py-3 text-sm transition-colors duration-150 ${
+                                      selected
+                                        ? "border-[var(--brand,#bd202d)] bg-[#fff1f2] font-semibold text-[#9f1239] hover:border-[var(--brand,#bd202d)] hover:bg-[#ffe4e6]"
+                                        : "border-[#e2e8f0] bg-white font-medium text-[#334155] hover:border-[#cbd5e1] hover:bg-[#f8fafc]"
+                                    }`}
+                                  >
+                                    <input
+                                      type="radio"
+                                      name={`q_${q.questionId}`}
+                                      value={option.optionId}
+                                      className="h-[17px] w-[17px] shrink-0 cursor-pointer accent-[var(--brand,#bd202d)]"
+                                      checked={selected}
+                                      onChange={(e) =>
+                                        setAnswers((a) => ({
+                                          ...a,
+                                          [q.questionId]: e.target.value,
+                                        }))
+                                      }
+                                    />
+                                    <span>{option.optionText}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          ) : q.questionType === "MULTI_CHOICE" ? (
+                            <div className="flex flex-col gap-[9px]">
+                              {sortedOptions.map((option) => {
+                                const checked = (
+                                  multiAnswers[q.questionId] || []
+                                ).includes(option.optionId);
+                                return (
+                                  <label
+                                    key={option.optionId}
+                                    className={`flex min-h-[46px] cursor-pointer items-center gap-3 rounded-xl border px-[14px] py-3 text-sm transition-colors duration-150 ${
+                                      checked
+                                        ? "border-[var(--brand,#bd202d)] bg-[#fff1f2] font-semibold text-[#9f1239] hover:border-[var(--brand,#bd202d)] hover:bg-[#ffe4e6]"
+                                        : "border-[#e2e8f0] bg-white font-medium text-[#334155] hover:border-[#cbd5e1] hover:bg-[#f8fafc]"
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      name={`q_${q.questionId}`}
+                                      className="h-[17px] w-[17px] shrink-0 cursor-pointer accent-[var(--brand,#bd202d)]"
+                                      checked={checked}
+                                      onChange={() =>
+                                        toggleMultiChoice(
+                                          q.questionId,
+                                          option.optionId,
+                                        )
+                                      }
+                                    />
+                                    <span>{option.optionText}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <textarea
+                              aria-label={q.questionText}
+                              required={q.isRequired}
+                              maxLength={5000}
+                              rows={4}
+                              placeholder="Nhập ý kiến hoặc trải nghiệm của bạn..."
+                              className="min-h-[110px] w-full resize-y rounded-xl border border-[#cbd5e1] bg-white px-[15px] py-[13px] text-sm leading-[1.55] text-[var(--ink,#1d1d1f)] transition-[border-color,box-shadow] duration-150 focus:border-[var(--brand,#bd202d)] focus:shadow-[0_0_0_3px_rgba(189,32,45,0.12)] focus:outline-none"
+                              value={answers[q.questionId] || ""}
+                              onChange={(e) =>
+                                setAnswers((a) => ({
+                                  ...a,
+                                  [q.questionId]: e.target.value,
+                                }))
+                              }
+                            />
+                          )}
+                        </fieldset>
+                      </section>
+                    );
+                  })}
+
+                  <div className="flex flex-col items-stretch justify-between gap-[18px] rounded-[20px] border border-[#e9e9eb] bg-white p-[18px] shadow-[0_16px_50px_rgba(22,23,30,0.035)] sm:flex-row sm:items-center sm:px-6 sm:py-[18px]">
+                    <p className="m-0 text-[13px] leading-normal text-[#52525b]">
+                      Câu hỏi có nhãn <strong>Bắt buộc</strong> cần được hoàn tất. Sau khi nộp, bạn không thể chỉnh sửa câu trả lời.
+                    </p>
+                    <button
+                      type="submit"
+                      className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[11px] border-0 bg-[var(--brand,#bd202d)] px-6 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:enabled:-translate-y-px hover:enabled:bg-[var(--brand-hover,#9e1925)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand,#bd202d)] disabled:cursor-wait disabled:opacity-60 motion-reduce:transition-none sm:w-auto"
+                      disabled={submitting}
+                    >
+                      <span>{submitting ? "Đang nộp khảo sát…" : "Nộp khảo sát"}</span>
+                      {!submitting && <ArrowRightIcon className="h-[15px] w-[15px] shrink-0" />}
+                    </button>
+                  </div>
+                </form>
+              </>
+            )
+          ) : null}
+        </div>
+      </main>
+    );
+  }
+
+  /* DANH SÁCH KHẢO SÁT (/surveys) — BỐ CỤC HEADER + LƯỚI 2 CỘT */
+  const hasActiveFilters = filter !== "all" || searchQuery.trim().length > 0;
 
   return (
-    <main className="bg-surface min-h-[65vh] px-6 pt-12 pb-20 max-sm:px-4 max-sm:pt-8 max-sm:pb-14">
-      <div className="max-w-5xl mx-auto">
+    <main className="min-h-[calc(100vh-68px)] bg-[#f7f7f6] px-4 pt-6 pb-14 sm:px-6 sm:pt-10 sm:pb-20">
+      <div className="mx-auto max-w-[1020px]">
         <Link
-          href={surveyId ? "/surveys" : "/profile"}
-          className="text-muted no-underline text-sm hover:text-brand transition-colors"
+          href="/profile"
+          className="mb-5 inline-flex items-center gap-2 rounded-md py-1 text-[13px] font-semibold text-[#475569] no-underline transition-colors duration-150 hover:text-[var(--brand,#bd202d)] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[var(--brand,#bd202d)]"
         >
-          ← {surveyId ? "Khảo sát của tôi" : "Hồ sơ cá nhân"}
+          <ArrowLeftIcon className="h-[15px] w-[15px] shrink-0" />
+          <span>Quay lại Hồ sơ cá nhân</span>
         </Link>
-        <p className="text-brand font-bold text-xs tracking-widest mt-8 mb-4">
-          TÀI KHOẢN TECHSTOREE
-        </p>
-        <h1 className="text-ink text-3xl sm:text-4xl lg:text-5xl tracking-tight leading-tight max-w-4xl mb-5 mt-0 font-bold">
-          {surveyId
-            ? form?.title || "Thực hiện khảo sát"
-            : "Ý kiến của bạn. Trải nghiệm tốt hơn."}
-        </h1>
-        <p className="max-w-3xl text-neutral-600 leading-relaxed mb-8 text-sm sm:text-base">
-          {surveyId
-            ? form?.description
-            : "Các khảo sát được giao riêng cho tài khoản của bạn. Phần thưởng (nếu có) sẽ được cấp tự động sau khi bạn nộp biểu mẫu."}
-        </p>
+
+        <header className="mb-[22px] flex flex-wrap items-end justify-between gap-5 border-b border-[#e9e9eb] pb-[22px]">
+          <div>
+            <h1 className="m-0 mb-1.5 text-[clamp(26px,3.2vw,34px)] font-bold leading-[1.18] tracking-[-0.03em] text-[var(--ink,#1d1d1f)]">
+              Khảo sát của tôi
+            </h1>
+            <p className="m-0 text-sm leading-[1.55] text-[#52525b]">
+              Trả lời các khảo sát sản phẩm được giao để nhận voucher ưu đãi.
+            </p>
+          </div>
+
+          <Link
+            href="/vouchers"
+            className="inline-flex items-center gap-[7px] whitespace-nowrap rounded-full border border-[#e9e9eb] bg-white px-[14px] py-2 text-[13px] font-semibold text-[var(--brand,#bd202d)] no-underline shadow-[0_4px_14px_rgba(22,23,30,0.03)] transition-colors duration-150 hover:border-[#fda4af] hover:bg-[#fff5f5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand,#bd202d)]"
+          >
+            <TicketIcon className="h-[15px] w-[15px] shrink-0" />
+            <span>Ví voucher của tôi</span>
+            <ArrowUpRightIcon className="h-[15px] w-[15px] shrink-0" />
+          </Link>
+        </header>
+
+        {!loading && loaded && list.length > 0 && (
+          <div className="mb-[22px] flex flex-wrap items-center justify-between gap-4">
+            <div
+              className="flex flex-wrap gap-1.5"
+              role="group"
+              aria-label="Lọc trạng thái khảo sát"
+            >
+              {FILTER_OPTIONS.map((opt) => {
+                const isActive = filter === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    className={`inline-flex min-h-[36px] cursor-pointer items-center gap-[7px] whitespace-nowrap rounded-full border px-[14px] py-1.5 text-[13px] font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand,#bd202d)] ${
+                      isActive
+                        ? "border-[#fda4af] bg-[#fff1f2] text-[var(--brand,#bd202d)] hover:border-[#fb7185] hover:bg-[#ffe4e6] hover:text-[#9f1239]"
+                        : "border-[#e9e9eb] bg-white text-[#475569] hover:border-[#d4d4d8] hover:text-[var(--ink,#1d1d1f)]"
+                    }`}
+                    onClick={() => setFilter(opt.key)}
+                    aria-pressed={isActive}
+                  >
+                    <span>{opt.label}</span>
+                    <span
+                      className={`inline-flex h-[19px] min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums ${
+                        isActive ? "bg-white/85" : "bg-[#0f172a]/[0.06]"
+                      }`}
+                    >
+                      {counts[opt.key]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {list.length >= 2 && (
+              <div className="relative flex-[1_1_100%] md:max-w-[320px] md:flex-[1_1_240px]">
+                <SearchIcon className="pointer-events-none absolute top-1/2 left-[13px] h-[15px] w-[15px] -translate-y-1/2 text-[#64748b]" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Tìm khảo sát hoặc phần thưởng..."
+                  aria-label="Tìm khảo sát hoặc phần thưởng"
+                  className="h-[38px] w-full rounded-full border border-[#e9e9eb] bg-white px-9 text-[13px] text-[var(--ink,#1d1d1f)] transition-[border-color,box-shadow] duration-150 placeholder:text-[#64748b] hover:border-[#d4d4d8] focus:border-[var(--brand,#bd202d)] focus:shadow-[0_0_0_3px_rgba(189,32,45,0.1)] focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="absolute top-1/2 right-[7px] inline-flex h-[26px] w-[26px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-[#64748b] hover:bg-[#f4f4f5] hover:text-[var(--ink,#1d1d1f)]"
+                    aria-label="Xóa từ khóa tìm kiếm"
+                  >
+                    <CloseIcon className="h-[15px] w-[15px] shrink-0" />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {error && (
-          <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-5 mb-8 flex justify-between items-center" role="alert">
-            <p className="m-0 text-sm font-medium">{error}</p>
+          <div
+            className="mb-[18px] flex flex-wrap items-center justify-between gap-[14px] rounded-[14px] border border-[#fecdd3] bg-[#fff1f2] px-[18px] py-[14px] text-[#9f1239]"
+            role="alert"
+          >
+            <div className="flex items-center gap-2.5 text-[13.5px] font-medium">
+              <AlertCircleIcon className="h-[15px] w-[15px] shrink-0" />
+              <span>{error}</span>
+            </div>
             <button
-              className="bg-white border border-rose-300 rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer hover:bg-rose-100 transition-colors"
+              type="button"
+              className="min-h-[34px] cursor-pointer rounded-lg border border-[#fda4af] bg-white px-[14px] py-1.5 text-[12.5px] font-semibold text-[#9f1239] hover:bg-[#ffe4e6]"
               onClick={() => {
                 setActionError("");
-                if (surveyId) void refetchDetail();
-                else void refetchList();
+                void refetchList();
               }}
             >
               Thử lại
@@ -213,255 +712,166 @@ export default function SurveysClient({ surveyId }: { surveyId?: string }) {
         )}
 
         {loading ? (
-          <div className="bg-white border border-border rounded-2xl p-12 text-center text-neutral-500 text-sm" role="status">
-            Đang tải dữ liệu khảo sát…
-          </div>
-        ) : surveyId && form ? (
-          <form
-            className="bg-white border border-border rounded-2xl p-8 max-sm:p-5"
-            onSubmit={submit}
+          <div
+            className="grid grid-cols-1 gap-5 md:grid-cols-2"
+            aria-busy="true"
+            aria-label="Đang tải danh sách khảo sát"
           >
-            {result ? (
-              <div className="py-6 text-center" role="status">
-                <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4 text-xl">
-                  ✓
-                </div>
-                <h2 className="text-xl leading-snug tracking-tight m-0 mb-3.5 font-semibold text-ink">
-                  Cảm ơn bạn đã chia sẻ.
-                </h2>
-                <p className="text-neutral-600 leading-relaxed text-sm">{result.message}</p>
-                {result.rewardVoucher && (
-                  <div className="bg-red-50 text-red-900 rounded-xl p-5 my-5 border border-red-200 text-left max-w-md mx-auto">
-                    <strong className="block text-base font-bold mb-1">🎁 {result.rewardVoucher.title}</strong>
-                    <p className="text-sm m-0">
-                      Mã ưu đãi: <code className="bg-white px-2 py-0.5 rounded border border-red-200 font-mono font-bold text-brand">{result.rewardVoucher.code}</code>
-                    </p>
-                    <p className="text-xs text-neutral-600 mt-2 mb-0">
-                      Hạn sử dụng: {new Date(result.rewardVoucher.endDate).toLocaleDateString("vi-VN")}
-                    </p>
-                  </div>
-                )}
-                <div className="mt-6">
-                  <Link
-                    className="inline-block no-underline border-0 rounded-lg bg-ink text-white px-6 py-3 font-semibold cursor-pointer transition-opacity hover:opacity-90"
-                    href="/surveys"
-                  >
-                    Về danh sách khảo sát
-                  </Link>
-                </div>
-              </div>
-            ) : (
-              <>
-                {form.rewardVoucherTitle && (
-                  <div className="bg-red-50 border border-red-100 text-red-900 rounded-xl p-4 mb-6 text-sm">
-                    <strong>Phần thưởng khi hoàn thành:</strong>{" "}
-                    {form.rewardVoucherTitle}
-                  </div>
-                )}
-                <div className="flex flex-col gap-8">
-                  {form.questions
-                    .sort((a, b) => a.orderNum - b.orderNum)
-                    .map((q) => (
-                      <fieldset
-                        key={q.questionId}
-                        className="border-0 p-0 m-0 flex flex-col gap-3"
-                      >
-                        <legend className="text-base font-semibold text-ink mb-1">
-                          {q.questionText}{" "}
-                          {q.isRequired && (
-                            <span className="text-brand">*</span>
-                          )}
-                        </legend>
-                        {q.questionType === "SINGLE_CHOICE" ? (
-                          q.options
-                            .sort((a, b) => a.orderNum - b.orderNum)
-                            .map((option) => (
-                              <label
-                                key={option.optionId}
-                                className={cn(
-                                  "flex items-center gap-3 p-3.5 border rounded-xl cursor-pointer text-sm font-medium transition-colors",
-                                  answers[q.questionId] ===
-                                    String(option.optionId)
-                                    ? "bg-red-50/50 border-brand text-brand"
-                                    : "border-border hover:bg-neutral-50 text-neutral-800"
-                                )}
-                              >
-                                <input
-                                  type="radio"
-                                  name={`q_${q.questionId}`}
-                                  value={option.optionId}
-                                  className="accent-brand w-4 h-4"
-                                  checked={
-                                    answers[q.questionId] ===
-                                    String(option.optionId)
-                                  }
-                                  onChange={(e) =>
-                                    setAnswers((a) => ({
-                                      ...a,
-                                      [q.questionId]: e.target.value,
-                                    }))
-                                  }
-                                />
-                                {option.optionText}
-                              </label>
-                            ))
-                        ) : q.questionType === "MULTI_CHOICE" ? (
-                          q.options
-                            .sort((a, b) => a.orderNum - b.orderNum)
-                            .map((option) => {
-                              const checked = (multiAnswers[q.questionId] || []).includes(option.optionId);
-                              return (
-                                <label
-                                  key={option.optionId}
-                                  className={cn(
-                                    "flex items-center gap-3 p-3.5 border rounded-xl cursor-pointer text-sm font-medium transition-colors",
-                                    checked
-                                      ? "bg-red-50/50 border-brand text-brand"
-                                      : "border-border hover:bg-neutral-50 text-neutral-800"
-                                  )}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    name={`q_${q.questionId}`}
-                                    className="accent-brand w-4 h-4"
-                                    checked={checked}
-                                    onChange={() =>
-                                      toggleMultiChoice(
-                                        q.questionId,
-                                        option.optionId
-                                      )
-                                    }
-                                  />
-                                  {option.optionText}
-                                </label>
-                              );
-                            })
-                        ) : (
-                          <textarea
-                            aria-label={q.questionText}
-                            required={q.isRequired}
-                            maxLength={5000}
-                            rows={4}
-                            className="border border-border rounded-xl p-3.5 text-sm w-full outline-none focus:border-brand focus:ring-1 focus:ring-brand"
-                            value={answers[q.questionId] || ""}
-                            onChange={(e) =>
-                              setAnswers((a) => ({
-                                ...a,
-                                [q.questionId]: e.target.value,
-                              }))
-                            }
-                          />
-                        )}
-                      </fieldset>
-                    ))}
-                </div>
-                <div className="flex gap-5 justify-between items-center my-7 max-sm:flex-col max-sm:items-stretch">
-                  <p className="text-sm text-neutral-600 leading-relaxed max-w-lg">
-                    Câu có dấu * là bắt buộc. Sau khi nộp, bạn không thể sửa câu
-                    trả lời.
-                  </p>
-                  <button
-                    className="inline-block no-underline border-0 rounded-lg bg-ink text-white px-6 py-3.5 font-semibold cursor-pointer shrink-0 transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-wait"
-                    disabled={submitting}
-                  >
-                    {submitting ? "Đang nộp…" : "Nộp khảo sát"}
-                  </button>
-                </div>
-              </>
+            <div className="h-[210px] animate-pulse rounded-[20px] bg-gradient-to-r from-[#ececef] via-[#f4f4f6] to-[#ececef] motion-reduce:animate-none" />
+            <div className="h-[210px] animate-pulse rounded-[20px] bg-gradient-to-r from-[#ececef] via-[#f4f4f6] to-[#ececef] motion-reduce:animate-none" />
+          </div>
+        ) : loaded && visible.length === 0 ? (
+          <div className="w-full rounded-[20px] border border-[#e9e9eb] bg-white px-6 py-12 text-center shadow-[0_16px_50px_rgba(22,23,30,0.035)]">
+            <div className="mx-auto mb-4 flex h-[54px] w-[54px] items-center justify-center rounded-[15px] border border-[#fecdd3] bg-[#fff1f2] text-[var(--brand,#bd202d)]">
+              <ClipboardListIcon className="h-6 w-6" />
+            </div>
+            <h2 className="m-0 mb-2 text-lg font-bold tracking-[-0.02em] text-[var(--ink,#1d1d1f)]">
+              {list.length === 0
+                ? "Bạn chưa có khảo sát nào"
+                : "Không có khảo sát trong mục này"}
+            </h2>
+            <p className="mx-auto mb-[22px] max-w-[440px] text-[13.5px] leading-[1.6] text-[#52525b]">
+              {list.length === 0
+                ? "Khi có bài khảo sát sản phẩm mới phù hợp với bạn, danh sách sẽ hiển thị tại đây."
+                : "Chuyển sang mục Tất cả hoặc xóa từ khóa tìm kiếm để xem các khảo sát hiện có."}
+            </p>
+
+            {hasActiveFilters && list.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilter("all");
+                  setSearchQuery("");
+                }}
+                className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-[#d4d4d8] bg-white px-[18px] py-[9px] text-[13px] font-semibold text-[var(--ink,#1d1d1f)] no-underline transition-colors duration-150 hover:border-[#a1a1aa] hover:bg-[#f4f4f5]"
+              >
+                Xem tất cả khảo sát ({list.length})
+              </button>
             )}
-          </form>
+          </div>
         ) : (
-          !surveyId &&
-          loaded && (
-            <>
-              <div className="flex flex-wrap gap-2.5 my-8" aria-label="Lọc khảo sát">
-                {[
-                  ["all", "Tất cả"],
-                  ["pending", "Chưa thực hiện"],
-                  ["completed", "Đã hoàn thành"],
-                ].map(([key, label]) => (
-                  <button
-                    key={key}
-                    aria-pressed={filter === key}
-                    onClick={() => setFilter(key)}
-                    className={cn(
-                      "border rounded-full px-5 py-2.5 cursor-pointer text-sm transition-colors",
-                      filter === key
-                        ? "bg-ink text-white border-ink font-semibold"
-                        : "border-border bg-white text-neutral-700 hover:border-neutral-400"
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            {visible.map((item) => {
+              const isExpired = !item.isCompleted && Boolean(item.isExpired);
+
+              return (
+                <article
+                  key={item.surveyId}
+                  className={`flex flex-col justify-between rounded-[20px] border border-[#e9e9eb] p-6 shadow-[0_16px_50px_rgba(22,23,30,0.035)] transition-all duration-150 hover:border-[#d4d4d8] hover:shadow-[0_16px_50px_rgba(22,23,30,0.06)] motion-reduce:transition-none ${
+                    isExpired ? "bg-[#fafafa]" : "bg-white hover:-translate-y-px"
+                  }`}
+                >
+                  <div>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                      <span
+                        className={`text-[11.5px] font-bold uppercase tracking-[0.04em] ${
+                          item.isCompleted
+                            ? "text-[#047857]"
+                            : isExpired
+                              ? "text-[#be123c]"
+                              : "text-[#b45309]"
+                        }`}
+                      >
+                        {item.isCompleted
+                          ? "Đã hoàn thành"
+                          : isExpired
+                            ? "Đã hết hạn"
+                            : "Chưa thực hiện"}
+                      </span>
+
+                      {item.isCompleted && item.completedAt ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#52525b]">
+                          <CalendarIcon className="h-[15px] w-[15px] shrink-0" />
+                          <span>Đã nộp {formatDate(item.completedAt)}</span>
+                        </span>
+                      ) : item.expiredAt ? (
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs ${
+                            !isExpired
+                              ? "font-semibold text-[#b45309]"
+                              : "font-medium text-[#52525b]"
+                          }`}
+                        >
+                          <ClockIcon className="h-[15px] w-[15px] shrink-0" />
+                          <span>
+                            {isExpired ? "Hết hạn " : "Hạn chót "}
+                            {formatDateTime(item.expiredAt)}
+                          </span>
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <h2 className="m-0 mb-2 text-lg font-bold leading-[1.38] tracking-[-0.02em] text-[var(--ink,#1d1d1f)]">
+                      {item.title}
+                    </h2>
+                    {item.description && (
+                      <p className="m-0 mb-4 text-[13.5px] leading-[1.6] text-[#52525b]">
+                        {item.description}
+                      </p>
                     )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {visible.length === 0 ? (
-                <section className="bg-white border border-border rounded-2xl p-7 max-sm:p-5 min-w-0 m-0">
-                  <h2 className="text-xl leading-snug tracking-tight m-0 mb-2 font-semibold text-ink">
-                    Chưa có khảo sát trong mục này.
-                  </h2>
-                  <p className="text-neutral-600 text-sm">Khi được phân công khảo sát mới, bạn sẽ thấy tại đây.</p>
-                </section>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  {visible.map((item) => (
-                    <article className="bg-white border border-border rounded-2xl p-7 max-sm:p-5 min-w-0 m-0 flex flex-col justify-between" key={item.surveyId}>
-                      <div>
-                        <p className="text-brand font-bold text-xs tracking-widest mt-0 mb-3">
-                          {item.isCompleted ? "ĐÃ HOÀN THÀNH" : "CHƯA THỰC HIỆN"}
-                        </p>
-                        <h2 className="text-xl leading-snug tracking-tight m-0 mb-3 font-semibold text-ink">
-                          {item.title}
-                        </h2>
-                        <p className="text-neutral-600 leading-relaxed text-sm mb-4">{item.description}</p>
-                        {item.rewardVoucherTitle && (
-                          <p className="bg-red-50 text-red-900 rounded-lg p-3.5 my-3 leading-relaxed text-sm border border-red-100 font-medium">
+
+                    {item.rewardVoucherTitle && (
+                      <div
+                        className={`mb-[18px] flex items-center gap-2.5 rounded-xl border px-[14px] py-2.5 text-[13px] leading-[1.45] ${
+                          item.isCompleted
+                            ? "border-[#a7f3d0] bg-[#ecfdf5] text-[#065f46]"
+                            : "border-[#fecdd3] bg-[#fff5f5] text-[#9f1239]"
+                        }`}
+                      >
+                        <span
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white shadow-[0_1px_4px_rgba(0,0,0,0.05)]"
+                          aria-hidden="true"
+                        >
+                          <GiftIcon className="h-[15px] w-[15px] shrink-0" />
+                        </span>
+                        <span>
+                          <strong>
                             {item.isCompleted
-                              ? "Phần thưởng của khảo sát"
-                              : "Phần thưởng dự kiến"}
-                            : {item.rewardVoucherTitle}
-                          </p>
-                        )}
+                              ? "Phần thưởng đã nhận:"
+                              : "Phần thưởng:"}
+                          </strong>{" "}
+                          {item.rewardVoucherTitle}
+                        </span>
                       </div>
-                      <div className="mt-4 pt-3 border-t border-neutral-100">
-                        {item.isCompleted ? (
-                          <p className="text-xs text-neutral-500 font-medium">
-                            Đã nộp{" "}
-                            {item.completedAt &&
-                              new Date(item.completedAt).toLocaleDateString(
-                                "vi-VN",
-                              )}
-                          </p>
-                        ) : item.isExpired ? (
-                          <p className="text-sm text-red-600 font-semibold m-0">
-                            Đã hết hạn làm bài
-                          </p>
-                        ) : (
-                          <>
-                            {item.expiredAt && (
-                              <p className="text-xs text-amber-600 font-medium mb-3">
-                                Hạn chót: {new Date(item.expiredAt).toLocaleDateString("vi-VN")}{" "}
-                                {new Date(item.expiredAt).toLocaleTimeString("vi-VN", {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
-                              </p>
-                            )}
-                            <Link
-                              className="inline-block no-underline border-0 rounded-lg bg-ink text-white px-5 py-2.5 text-sm font-semibold cursor-pointer transition-opacity hover:opacity-90"
-                              href={`/surveys/${item.surveyId}`}
-                            >
-                              Bắt đầu khảo sát ↗
-                            </Link>
-                          </>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col flex-wrap items-stretch justify-between gap-3 border-t border-[#ececef] pt-4 sm:flex-row sm:items-center">
+                    {item.isCompleted ? (
+                      <>
+                        <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#475569]">
+                          <CheckCircleIcon className="h-[15px] w-[15px] shrink-0" />
+                          <span>Đã ghi nhận phản hồi</span>
+                        </span>
+                        {item.rewardVoucherTitle && (
+                          <Link
+                            href="/vouchers"
+                            className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-[9px] border border-[#a7f3d0] bg-[#ecfdf5] px-[14px] py-[7px] text-[12.5px] font-semibold text-[#047857] no-underline transition-colors duration-150 hover:border-[#6ee7b7] hover:bg-[#d1fae5] sm:ml-auto"
+                          >
+                            <TicketIcon className="h-[15px] w-[15px] shrink-0" />
+                            <span>Xem ví voucher</span>
+                          </Link>
                         )}
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </>
-          )
+                      </>
+                    ) : isExpired ? (
+                      <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#475569]">
+                        <AlertCircleIcon className="h-[15px] w-[15px] shrink-0" />
+                        <span>Đã quá thời hạn thực hiện</span>
+                      </span>
+                    ) : (
+                      <Link
+                        href={`/surveys/${item.surveyId}`}
+                        className="inline-flex min-h-[40px] w-full items-center justify-center gap-[7px] rounded-[10px] bg-[var(--brand,#bd202d)] px-[18px] py-[9px] text-[13px] font-semibold text-white no-underline transition-all duration-150 hover:-translate-y-px hover:bg-[var(--brand-hover,#9e1925)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand,#bd202d)] motion-reduce:transition-none"
+                      >
+                        <span>Bắt đầu khảo sát</span>
+                        <ArrowRightIcon className="h-[15px] w-[15px] shrink-0" />
+                      </Link>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         )}
       </div>
     </main>

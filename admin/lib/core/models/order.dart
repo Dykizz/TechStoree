@@ -5,6 +5,9 @@ class OrderItem {
   final int orderItemId;
   final int orderId;
   final int variantId;
+  final int? productId;
+  final int? categoryId;
+  final String? categoryName;
   final String productName;
   final String variantName;
   final String? imageUrl;
@@ -18,9 +21,6 @@ class OrderItem {
   final double totalPrice;
   final bool hasPromotion;
 
-  // Backward compatibility getter for productId
-  String get productId => variantId.toString();
-
   double get totalCost => costPrice * quantity;
   double get grossProfit => totalPrice - totalCost;
 
@@ -28,6 +28,9 @@ class OrderItem {
     this.orderItemId = 0,
     this.orderId = 0,
     required this.variantId,
+    this.productId,
+    this.categoryId,
+    this.categoryName,
     required this.productName,
     this.variantName = '',
     this.imageUrl,
@@ -62,7 +65,10 @@ class OrderItem {
     return OrderItem(
       orderItemId: JsonParseHelper.parseInt(json['orderItemId']),
       orderId: JsonParseHelper.parseInt(json['orderId']),
-      variantId: JsonParseHelper.parseInt(json['variantId'] ?? json['productId']),
+      variantId: JsonParseHelper.parseInt(json['variantId']),
+      productId: JsonParseHelper.parseNullableInt(json['productId']),
+      categoryId: JsonParseHelper.parseNullableInt(json['categoryId']),
+      categoryName: json['categoryName']?.toString(),
       productName: pName,
       variantName: vName,
       imageUrl: json['imageUrl']?.toString(),

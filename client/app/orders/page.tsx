@@ -17,6 +17,7 @@ import {
 import type { Order, OrderItem } from "@/lib/types/order";
 import { OrderReviewProvider } from "@/components/reviews/OrderReviewActions";
 import Pagination from "@/components/ui/Pagination";
+import { ArrowRightIcon } from "@/components/ui/icons";
 import OrderFilterBar from "@/components/orders/OrderFilterBar";
 import OrderCard from "@/components/orders/OrderCard";
 
@@ -253,7 +254,10 @@ function OrdersContent() {
               Đơn hàng sẽ xuất hiện ở đây sau khi bạn đặt hàng hoặc khớp bộ
               lọc.
             </p>
-            <Link href="/products">Khám phá sản phẩm →</Link>
+            <Link href="/products" className="!inline-flex items-center gap-1.5">
+              <span>Khám phá sản phẩm</span>
+              <ArrowRightIcon className="w-4 h-4 shrink-0" />
+            </Link>
           </div>
         ) : (
           !error && (

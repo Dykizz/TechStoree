@@ -7,11 +7,12 @@ import '../../core/providers/auth_provider.dart';
 import '../../core/providers/theme_provider.dart';
 import '../../core/services/api_service.dart';
 import '../../core/utils/app_date_formatter.dart';
+import '../../core/utils/search_debounce.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_dropdown.dart';
+import '../../core/widgets/app_filter_search_field.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/app_pagination.dart';
-import '../../core/widgets/app_search_field.dart';
 import '../../core/widgets/data_table_container.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/filter_bar.dart';
@@ -45,6 +46,7 @@ class SurveyListView extends StatefulWidget {
 
 class _SurveyListViewState extends State<SurveyListView> {
   final TextEditingController _searchCtrl = TextEditingController();
+  final SearchDebounce _searchDebounce = SearchDebounce();
   String _searchQuery = '';
   bool? _isActiveFilter; // null = Tất cả, true = Đang mở, false = Tạm dừng
   bool? _hasRewardFilter; // null = Tất cả, true = Có thưởng, false = Không thưởng
@@ -82,8 +84,35 @@ class _SurveyListViewState extends State<SurveyListView> {
     );
   }
 
+  bool get _hasActiveFilters =>
+      _searchQuery.isNotEmpty ||
+      _isActiveFilter != null ||
+      _hasRewardFilter != null;
+
+  void _resetFilters() {
+    _searchDebounce.cancel();
+    setState(() {
+      _searchCtrl.clear();
+      _searchQuery = '';
+      _isActiveFilter = null;
+      _hasRewardFilter = null;
+      _currentPage = 1;
+      _loadSurveys();
+    });
+  }
+
+  void _applySearchQuery(String query) {
+    if (!mounted) return;
+    setState(() {
+      _searchQuery = query;
+      _currentPage = 1;
+      _loadSurveys();
+    });
+  }
+
   @override
   void dispose() {
+    _searchDebounce.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -124,43 +153,35 @@ class _SurveyListViewState extends State<SurveyListView> {
               ),
 
               FilterBar(
-                searchField: AppSearchField<SurveyAdminList>(
+                showResetButton: _hasActiveFilters,
+                onResetFilters: _resetFilters,
+                searchField: AppFilterSearchField(
                   controller: _searchCtrl,
                   hintText: 'Tìm theo tiêu đề bài khảo sát...',
-                  items: surveys,
-                  searchFilter: (s, q) => s.title.toLowerCase().contains(q.toLowerCase()),
-                  itemLabel: (s) => s.title,
-                  itemSubtitle: (s) => 'Voucher: ${s.rewardVoucherCode ?? "Không có"} • Đã nộp: ${s.totalCompleted}/${s.totalAssigned}',
-                  onSelected: (s) {
-                    setState(() {
-                      _searchQuery = s.title;
-                      _currentPage = 1;
-                      _loadSurveys();
-                    });
-                  },
-                  onSubmitted: (val) {
-                    setState(() {
-                      _searchQuery = val.trim();
-                      _currentPage = 1;
-                      _loadSurveys();
-                    });
-                  },
-                  onCleared: () {
-                    setState(() {
-                      _searchQuery = '';
-                      _currentPage = 1;
-                      _loadSurveys();
-                    });
-                  },
+                  onChanged: (val) => _searchDebounce.onChanged(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
+                  onSubmitted: (val) => _searchDebounce.submit(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
+                  onCleared: () => _searchDebounce.submit(
+                    '',
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
                 ),
                 filters: [
                   AppDropdown<bool?>(
+                    height: 40,
                     value: _isActiveFilter,
-                    labelText: 'Trạng thái nộp bài',
                     items: const [
-                      DropdownMenuItem(value: null, child: Text('Tất cả trạng thái')),
-                      DropdownMenuItem(value: true, child: Text('Đang mở nộp bài')),
-                      DropdownMenuItem(value: false, child: Text('Đã tạm dừng')),
+                      DropdownMenuItem(value: null, child: Text('Tất cả trạng thái', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: true, child: Text('Đang mở nộp bài', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: false, child: Text('Đã tạm dừng', overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (val) {
                       setState(() {
@@ -170,14 +191,13 @@ class _SurveyListViewState extends State<SurveyListView> {
                       });
                     },
                   ),
-                  const SizedBox(width: 8),
                   AppDropdown<bool?>(
+                    height: 40,
                     value: _hasRewardFilter,
-                    labelText: 'Voucher phần thưởng',
                     items: const [
-                      DropdownMenuItem(value: null, child: Text('Tất cả phần thưởng')),
-                      DropdownMenuItem(value: true, child: Text('Có voucher thưởng')),
-                      DropdownMenuItem(value: false, child: Text('Không có phần thưởng')),
+                      DropdownMenuItem(value: null, child: Text('Tất cả phần thưởng', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: true, child: Text('Có voucher thưởng', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: false, child: Text('Không có phần thưởng', overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (val) {
                       setState(() {
@@ -295,10 +315,10 @@ class _SurveyListViewState extends State<SurveyListView> {
                                             DataCell(
                                               StatusBadge(
                                                 label: s.isExpired
-                                                    ? 'HẾT HẠN'
+                                                    ? 'Hết hạn'
                                                     : (!s.isActive
-                                                        ? 'TẠM DỪNG'
-                                                        : (s.isUpcoming ? 'CHỜ MỞ' : 'ĐANG MỞ')),
+                                                        ? 'Tạm dừng'
+                                                        : (s.isUpcoming ? 'Chờ mở' : 'Đang mở')),
                                                 isSuccess: !s.isExpired && s.isActive && !s.isUpcoming,
                                                 isDanger: s.isExpired,
                                                 isWarning: !s.isExpired && !s.isActive,

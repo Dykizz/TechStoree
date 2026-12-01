@@ -5,6 +5,7 @@ import '../../core/constants/app_tokens.dart';
 import '../../core/models/review.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/search_debounce.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/page_header.dart';
@@ -24,6 +25,8 @@ class ReviewsScreen extends StatefulWidget {
 
 class _ReviewsScreenState extends State<ReviewsScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
+  final SearchDebounce _searchDebounce = SearchDebounce();
+  String _searchQuery = '';
 
   // Filter States
   int _currentPage = 1;
@@ -50,6 +53,7 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
 
   @override
   void dispose() {
+    _searchDebounce.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -91,7 +95,7 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
         hasReply: hasReply,
         isHidden: isHidden,
         hasImages: _onlyWithImages ? true : null,
-        search: _searchCtrl.text.trim(),
+        search: _searchQuery,
         sortBy: 'created_at',
         isAscending: false,
         token: token,
@@ -130,6 +134,37 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
       msg = msg.substring(prefix.length).trim();
     }
     return msg.isNotEmpty ? msg : 'Đã xảy ra lỗi khi tải dữ liệu. Vui lòng thử lại.';
+  }
+
+  bool get _hasActiveFilters =>
+      _searchQuery.isNotEmpty ||
+      _selectedRating != null ||
+      _onlyWithImages ||
+      _filteredProductId != null ||
+      _selectedStatusTab != 'all';
+
+  void _resetFilters() {
+    _searchDebounce.cancel();
+    setState(() {
+      _searchCtrl.clear();
+      _searchQuery = '';
+      _selectedRating = null;
+      _onlyWithImages = false;
+      _filteredProductId = null;
+      _filteredProductName = null;
+      _selectedStatusTab = 'all';
+      _currentPage = 1;
+      _loadData(reloadStats: false);
+    });
+  }
+
+  void _applySearchQuery(String query) {
+    if (!mounted) return;
+    setState(() {
+      _searchQuery = query;
+      _currentPage = 1;
+      _loadData(reloadStats: false);
+    });
   }
 
   void _refreshList({bool resetPage = false, bool reloadStats = true}) {
@@ -351,12 +386,22 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
             onlyWithImages: _onlyWithImages,
             filteredProductId: _filteredProductId,
             filteredProductName: _filteredProductName,
-            onSearchChanged: () => setState(() {}),
-            onClearSearch: () {
-              _searchCtrl.clear();
-              _refreshList(resetPage: true, reloadStats: false);
-            },
-            onSearchSubmitted: () => _refreshList(resetPage: true, reloadStats: false),
+            hasActiveFilters: _hasActiveFilters,
+            onSearchChanged: (val) => _searchDebounce.onChanged(
+              val,
+              currentQuery: _searchQuery,
+              onSearch: _applySearchQuery,
+            ),
+            onClearSearch: () => _searchDebounce.submit(
+              '',
+              currentQuery: _searchQuery,
+              onSearch: _applySearchQuery,
+            ),
+            onSearchSubmitted: (val) => _searchDebounce.submit(
+              val,
+              currentQuery: _searchQuery,
+              onSearch: _applySearchQuery,
+            ),
             onRatingChanged: (val) {
               setState(() {
                 _selectedRating = val;
@@ -372,6 +417,7 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
               });
             },
             onClearProductFilter: _clearProductFilter,
+            onResetFilters: _resetFilters,
           ),
 
           // 5. BẢNG DANH SÁCH ĐÁNH GIÁ & PHÂN TRANG

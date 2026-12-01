@@ -6,9 +6,10 @@ import '../../core/models/supplier.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/providers/theme_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/search_debounce.dart';
 import '../../core/widgets/app_button.dart';
+import '../../core/widgets/app_filter_search_field.dart';
 import '../../core/widgets/app_pagination.dart';
-import '../../core/widgets/app_search_field.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/data_table_container.dart';
 import '../../core/widgets/empty_state.dart';
@@ -27,6 +28,7 @@ class SuppliersScreen extends StatefulWidget {
 
 class _SuppliersScreenState extends State<SuppliersScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
+  final SearchDebounce _searchDebounce = SearchDebounce();
   String _searchQuery = '';
   String _selectedStatus = 'all'; // 'all', 'active', 'deleted'
   int _currentPage = 1;
@@ -42,11 +44,25 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   void _loadSuppliers() {
     final apiService = Provider.of<ApiService>(context, listen: false);
     final token = Provider.of<AuthProvider>(context, listen: false).token;
-    _suppliersFuture = apiService.getSuppliers(token: token, status: 'all');
+    _suppliersFuture = apiService.getSuppliers(
+      token: token,
+      status: 'all',
+      search: _searchQuery,
+    );
+  }
+
+  void _applySearchQuery(String query) {
+    if (!mounted) return;
+    setState(() {
+      _searchQuery = query;
+      _currentPage = 1;
+      _loadSuppliers();
+    });
   }
 
   @override
   void dispose() {
+    _searchDebounce.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -79,13 +95,6 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
         }
 
         var suppliers = filteredByStatus;
-        if (_searchQuery.isNotEmpty) {
-          suppliers = suppliers.where((s) =>
-            s.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-            s.phone.contains(_searchQuery) ||
-            s.email.toLowerCase().contains(_searchQuery.toLowerCase())
-          ).toList();
-        }
 
         final totalItems = suppliers.length;
         final totalPages = (totalItems / _itemsPerPage).ceil();
@@ -116,18 +125,36 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
               _buildStatusTabBar(allCount, activeCount, inactiveCount, isDark, textPrimary, textSecondary),
 
               FilterBar(
-                searchField: AppSearchField<Supplier>(
+                showResetButton: _searchQuery.isNotEmpty || _selectedStatus != 'all',
+                onResetFilters: () {
+                  _searchDebounce.cancel();
+                  final hadSearch = _searchQuery.isNotEmpty;
+                  setState(() {
+                    _searchCtrl.clear();
+                    _searchQuery = '';
+                    _selectedStatus = 'all';
+                    _currentPage = 1;
+                    if (hadSearch) _loadSuppliers();
+                  });
+                },
+                searchField: AppFilterSearchField(
                   controller: _searchCtrl,
                   hintText: 'Tìm theo tên nhà cung cấp, sđt, email...',
-                  items: filteredByStatus,
-                  searchFilter: (s, q) => s.name.toLowerCase().contains(q.toLowerCase()) ||
-                      s.phone.contains(q) ||
-                      s.email.toLowerCase().contains(q.toLowerCase()),
-                  itemLabel: (s) => s.name,
-                  itemSubtitle: (s) => 'SĐT: ${s.phone} • Email: ${s.email}',
-                  onSelected: (s) => setState(() => _searchQuery = s.name),
-                  onSubmitted: (val) => setState(() => _searchQuery = val.trim()),
-                  onCleared: () => setState(() => _searchQuery = ''),
+                  onChanged: (val) => _searchDebounce.onChanged(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
+                  onSubmitted: (val) => _searchDebounce.submit(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
+                  onCleared: () => _searchDebounce.submit(
+                    '',
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
                 ),
               ),
 

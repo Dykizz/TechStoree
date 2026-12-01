@@ -4,22 +4,39 @@ import '../models/category.dart';
 import 'base_api_service.dart';
 
 mixin CategoryApiService on BaseApiService {
-  Future<List<Category>> getCategories({String? token}) {
-    return _fetchCategories(endpoint: '$baseUrl/categories', token: token, logLabel: 'getCategories');
+  Future<List<Category>> getCategories({String? token, String? search}) {
+    return _fetchCategories(
+      endpoint: '$baseUrl/categories',
+      token: token,
+      search: search,
+      logLabel: 'getCategories',
+    );
   }
 
-  Future<List<Category>> getAdminCategories({String? token}) {
-    return _fetchCategories(endpoint: '$baseUrl/categories/admin', token: token, logLabel: 'getAdminCategories');
+  Future<List<Category>> getAdminCategories({String? token, String? search}) {
+    return _fetchCategories(
+      endpoint: '$baseUrl/categories/admin',
+      token: token,
+      search: search,
+      logLabel: 'getAdminCategories',
+    );
   }
 
   Future<List<Category>> _fetchCategories({
     required String endpoint,
     String? token,
+    String? search,
     required String logLabel,
   }) async {
     try {
+      final trimmedSearch = search?.trim();
+      final uri = Uri.parse(endpoint).replace(
+        queryParameters: (trimmedSearch != null && trimmedSearch.isNotEmpty)
+            ? {'search': trimmedSearch}
+            : null,
+      );
       final response = await httpGet(
-        Uri.parse(endpoint),
+        uri,
         token: token,
       );
 

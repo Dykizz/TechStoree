@@ -9,6 +9,7 @@ class StatusBadge extends StatelessWidget {
   final bool isWarning;
   final bool isDanger;
   final bool isInfo;
+  final bool showDot;
 
   const StatusBadge({
     super.key,
@@ -19,13 +20,16 @@ class StatusBadge extends StatelessWidget {
     this.isWarning = false,
     this.isDanger = false,
     this.isInfo = false,
+    this.showDot = false,
   });
 
   @override
   Widget build(BuildContext context) {
     Color textColor = color ?? AppColors.lightTextSecondary;
     Color bgColor = backgroundColor ?? const Color(0xFFF1F5F9);
-    Color borderColor = const Color(0xFFE2E8F0);
+    Color borderColor = color != null
+        ? color!.withValues(alpha: 0.3)
+        : const Color(0xFFE2E8F0);
 
     if (isSuccess) {
       textColor = AppColors.success;
@@ -55,15 +59,17 @@ class StatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 5,
-            height: 5,
-            decoration: BoxDecoration(
-              color: textColor,
-              shape: BoxShape.circle,
+          if (showDot) ...[
+            Container(
+              width: 5,
+              height: 5,
+              decoration: BoxDecoration(
+                color: textColor,
+                shape: BoxShape.circle,
+              ),
             ),
-          ),
-          const SizedBox(width: 5),
+            const SizedBox(width: 5),
+          ],
           Text(
             label,
             style: TextStyle(

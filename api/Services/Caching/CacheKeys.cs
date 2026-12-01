@@ -15,6 +15,9 @@ public static class CacheKeys
     {
         public const string Prefix = "products";
 
+        public static string Catalog(bool isAdmin) 
+            => $"{Prefix}:catalog:{(isAdmin ? "admin" : "public")}";
+
         public static string Detail(int id, bool isAdmin, bool includeCostInfo = false)
             => $"{Prefix}:detail:{id}:{(isAdmin ? "admin" : "public")}:{(includeCostInfo || isAdmin ? "cost" : "nocost")}";
 
@@ -22,7 +25,10 @@ public static class CacheKeys
         {
             var role = isAdmin ? "admin" : "public";
             var sortBy = string.IsNullOrWhiteSpace(filter.SortBy) ? "default" : filter.SortBy.Trim().ToLower();
-            return $"{Prefix}:list:{role}:p{filter.Page}:s{filter.PageSize}:c{filter.CategoryId}:min{filter.MinPrice}:max{filter.MaxPrice}:sort_{sortBy}:{filter.IsAscending}:sale{filter.OnSale}:act{filter.IsActive}:q_{Normalize(filter.Search)}";
+            var cats = filter.CategoryIds is { Count: > 0 }
+                ? string.Join(",", filter.CategoryIds.Where(id => id > 0).Distinct().OrderBy(id => id))
+                : string.Empty;
+            return $"{Prefix}:list:{role}:p{filter.Page}:s{filter.PageSize}:c{filter.CategoryId}:cats_{cats}:stock{filter.InStock}:min{filter.MinPrice}:max{filter.MaxPrice}:sort_{sortBy}:{filter.IsAscending}:sale{filter.OnSale}:act{filter.IsActive}:q_{Normalize(filter.Search)}";
         }
     }
 

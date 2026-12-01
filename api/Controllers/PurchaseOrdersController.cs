@@ -74,7 +74,7 @@ public class PurchaseOrdersController(IPurchaseOrderService purchaseOrderService
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdatePurchaseOrder(int id, [FromBody] PurchaseOrderUpdateRequestDto dto)
     {
-        var result = await purchaseOrderService.UpdatePurchaseOrderAsync(id, dto);
+        var result = await purchaseOrderService.UpdatePurchaseOrderAsync(CurrentUserId, id, dto);
         return Success(result, "Cập nhật phiếu nhập hàng thành công.");
     }
 
@@ -91,7 +91,7 @@ public class PurchaseOrdersController(IPurchaseOrderService purchaseOrderService
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeletePurchaseOrder(int id)
     {
-        await purchaseOrderService.DeletePurchaseOrderAsync(id);
+        await purchaseOrderService.DeletePurchaseOrderAsync(CurrentUserId, id);
         return Success<object?>(null, "Xóa phiếu nhập hàng thành công.");
     }
 }

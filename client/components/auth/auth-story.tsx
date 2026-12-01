@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import { ArrowLeftIcon, ArrowRightIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
 const ROTATION_MS = 5000;
@@ -229,7 +230,7 @@ export default function AuthStory() {
           })}
         </div>
 
-        <div className="flex gap-[7px] [&>button]:w-[34px] [&>button]:h-[34px] [&>button]:border [&>button]:border-current [&>button]:rounded-full [&>button]:bg-transparent [&>button]:text-inherit [&>button]:cursor-pointer [&>button]:text-[17px] [&>button]:opacity-65 [&>button]:transition-[background,opacity] [&>button]:duration-200 hover:[&>button]:bg-gray-500/12 hover:[&>button]:opacity-100 focus-visible:[&>button]:outline focus-visible:[&>button]:outline-2 focus-visible:[&>button]:outline-current focus-visible:[&>button]:outline-offset-2">
+        <div className="flex gap-[7px] [&>button]:w-[34px] [&>button]:h-[34px] [&>button]:border [&>button]:border-current [&>button]:rounded-full [&>button]:bg-transparent [&>button]:text-inherit [&>button]:cursor-pointer [&>button]:inline-flex [&>button]:items-center [&>button]:justify-center [&>button]:opacity-65 [&>button]:transition-[background,opacity] [&>button]:duration-200 hover:[&>button]:bg-gray-500/12 hover:[&>button]:opacity-100 focus-visible:[&>button]:outline focus-visible:[&>button]:outline-2 focus-visible:[&>button]:outline-current focus-visible:[&>button]:outline-offset-2">
           <button
             type="button"
             onClick={() =>
@@ -237,14 +238,14 @@ export default function AuthStory() {
             }
             aria-label="Sản phẩm trước"
           >
-            ←
+            <ArrowLeftIcon className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={() => showSlide((activeIndex + 1) % slides.length)}
             aria-label="Sản phẩm tiếp theo"
           >
-            →
+            <ArrowRightIcon className="w-4 h-4" />
           </button>
         </div>
       </div>

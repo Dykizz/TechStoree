@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -7,7 +8,9 @@ import '../../core/models/purchase_order.dart';
 import '../../core/models/supplier.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/date_preset_helper.dart';
 import '../../core/widgets/app_button.dart';
+import '../../core/widgets/app_date_range_picker.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/data_table_container.dart';
 import '../../core/widgets/empty_state.dart';
@@ -30,10 +33,13 @@ class PurchaseOrdersScreen extends StatefulWidget {
 
 class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
+  Timer? _searchDebounce;
 
   String _searchQuery = '';
   String _selectedStatus = 'Tất cả';
   int _selectedSupplierId = 0;
+  String _selectedDatePreset = 'ALL';
+  DateTimeRange? _selectedDateRange;
   int _currentPage = 1;
   int _itemsPerPage = 10;
 
@@ -58,6 +64,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _searchCtrl.dispose();
     super.dispose();
@@ -95,6 +102,8 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
         status: _selectedStatus,
         supplierId: _selectedSupplierId,
         search: _searchQuery,
+        fromDate: _selectedDateRange?.start,
+        toDate: _selectedDateRange?.end,
         token: token,
         throwOnError: true,
       ),
@@ -215,28 +224,95 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
     await _fetchQuickViewItems(po, apiService, token);
   }
 
+  bool get _hasActiveFilters =>
+      _searchQuery.isNotEmpty ||
+      _selectedSupplierId != 0 ||
+      _selectedStatus != 'Tất cả' ||
+      _selectedDatePreset != 'ALL' ||
+      _selectedDateRange != null;
+
+  void _applyDatePreset(String? preset) {
+    final target = preset ?? 'ALL';
+    setState(() {
+      _selectedDatePreset = target;
+      _selectedDateRange = DatePresetHelper.getRangeForPreset(target);
+      _currentPage = 1;
+      _loadData(reloadSuppliers: false);
+    });
+  }
+
+  Future<void> _pickDateRange() async {
+    final picked = await showAppDateRangePicker(
+      context: context,
+      initialDateRange: _selectedDateRange,
+      helpText: 'Chọn khoảng thời gian phiếu nhập',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedDatePreset = 'CUSTOM';
+      _selectedDateRange = DateTimeRange(
+        start: DateTime(picked.start.year, picked.start.month, picked.start.day),
+        end: DateTime(picked.end.year, picked.end.month, picked.end.day, 23, 59, 59),
+      );
+      _currentPage = 1;
+      _loadData(reloadSuppliers: false);
+    });
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    final trimmed = value.trim();
+    if (trimmed == _searchQuery) return;
+    _searchDebounce = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      setState(() {
+        _searchQuery = trimmed;
+        _currentPage = 1;
+        _loadData(reloadSuppliers: false);
+      });
+    });
+  }
+
+  void _triggerImmediateSearch(String value) {
+    _searchDebounce?.cancel();
+    final trimmed = value.trim();
+    if (trimmed == _searchQuery) return;
+    setState(() {
+      _searchQuery = trimmed;
+      _currentPage = 1;
+      _loadData(reloadSuppliers: false);
+    });
+  }
+
+  void _resetFilters() {
+    _searchDebounce?.cancel();
+    _searchCtrl.clear();
+    setState(() {
+      _searchQuery = '';
+      _selectedSupplierId = 0;
+      _selectedStatus = 'Tất cả';
+      _selectedDatePreset = 'ALL';
+      _selectedDateRange = null;
+      _currentPage = 1;
+      _loadData(reloadSuppliers: false);
+    });
+  }
+
   void _closeQuickView() {
     if (_selectedPo != null || _isLoadingPoItems || _quickViewError != null) {
       setState(_clearQuickViewState);
     }
   }
 
-  void _confirmStatusChange(
-    BuildContext context,
-    ApiService apiService,
-    String? token,
-    PurchaseOrder po,
-    String targetStatus,
-  ) {
+  void _showConfirmActionDialog({
+    required BuildContext context,
+    required String title,
+    required String message,
+    required String confirmLabel,
+    required bool isPrimary,
+    required Future<void> Function() onConfirmed,
+  }) {
     if (_isActionBusy) return;
-
-    final isCompleting = targetStatus == 'COMPLETE';
-    final dialogTitle = isCompleting
-        ? 'Xác nhận Hoàn thành (COMPLETE)'
-        : 'Xác nhận xóa phiếu nháp';
-    final message = isCompleting
-        ? 'Chốt phiếu nhập "${po.poCode}"? Sau khi hoàn thành, số lượng tồn kho của các biến thể sẽ được cộng vào hệ thống.'
-        : 'Bạn có chắc muốn xóa vĩnh viễn phiếu nháp "${po.poCode}"? Thao tác này không thể hoàn tác và tồn kho giữ nguyên.';
 
     showDialog(
       context: context,
@@ -247,16 +323,16 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
         title: Row(
           children: [
             Icon(
-              isCompleting
+              isPrimary
                   ? Icons.check_circle_outline
                   : Icons.warning_amber_rounded,
-              color: isCompleting ? AppColors.success : AppColors.danger,
+              color: isPrimary ? AppColors.success : AppColors.danger,
               size: 20,
             ),
             const SizedBox(width: AppTokens.space8),
             Expanded(
               child: Text(
-                dialogTitle,
+                title,
                 style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
               ),
             ),
@@ -270,12 +346,12 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
             onPressed: () => Navigator.pop(ctx),
           ),
           AppButton(
-            label: isCompleting ? 'Hoàn thành' : 'Xóa phiếu nháp',
+            label: confirmLabel,
             variant:
-                isCompleting ? AppButtonVariant.primary : AppButtonVariant.danger,
+                isPrimary ? AppButtonVariant.primary : AppButtonVariant.danger,
             onPressed: () async {
               Navigator.pop(ctx);
-              await _executeStatusChange(apiService, token, po, targetStatus);
+              await onConfirmed();
             },
           ),
         ],
@@ -283,81 +359,53 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
     );
   }
 
-  Future<void> _executeStatusChange(
+  void _confirmCompleteDraft(
+    BuildContext context,
     ApiService apiService,
     String? token,
     PurchaseOrder po,
-    String targetStatus,
+  ) {
+    _showConfirmActionDialog(
+      context: context,
+      title: 'Xác nhận hoàn thành phiếu nhập',
+      message:
+          'Chốt phiếu nhập "${po.poCode}"? Sau khi hoàn thành, số lượng tồn kho của các biến thể sẽ được cộng vào hệ thống.',
+      confirmLabel: 'Hoàn thành',
+      isPrimary: true,
+      onConfirmed: () => _completeDraftOrder(apiService, token, po),
+    );
+  }
+
+  void _confirmDeleteDraft(
+    BuildContext context,
+    ApiService apiService,
+    String? token,
+    PurchaseOrder po,
+  ) {
+    _showConfirmActionDialog(
+      context: context,
+      title: 'Xác nhận xóa phiếu nháp',
+      message:
+          'Bạn có chắc muốn xóa vĩnh viễn phiếu nháp "${po.poCode}"? Thao tác này không thể hoàn tác và tồn kho giữ nguyên.',
+      confirmLabel: 'Xóa phiếu nháp',
+      isPrimary: false,
+      onConfirmed: () => _deleteDraftOrder(apiService, token, po),
+    );
+  }
+
+  Future<void> _runPoMutation(
+    int poId,
+    Future<ApiResult?> Function() action,
   ) async {
     if (_isActionBusy) return;
     setState(() => _isActionBusy = true);
 
     try {
-      final isDeletingDraft =
-          targetStatus == 'DELETE' ||
-          targetStatus == 'CANCLE' ||
-          targetStatus == 'CANCEL';
-      late final ApiResult res;
+      final res = await action();
+      if (!mounted || res == null) return;
 
-      if (isDeletingDraft) {
-        res = await apiService.deletePurchaseOrder(
-          po.purchaseOrderId,
-          token: token,
-        );
-      } else {
-        // Danh sách PO từ GET /purchase-orders không trả items nên cần lấy từ cache hoặc chi tiết trước khi PUT.
-        var itemsToSubmit = po.items.isNotEmpty
-            ? po.items
-            : (_poItemsCache[po.purchaseOrderId] ?? const <PurchaseOrderItem>[]);
-        var sourcePo = po;
-
-        if (itemsToSubmit.isEmpty) {
-          final fullPo = await apiService.getPurchaseOrderById(
-            po.purchaseOrderId,
-            token: token,
-          );
-          if (!mounted) return;
-          if (fullPo != null) {
-            sourcePo = fullPo;
-            itemsToSubmit = fullPo.items;
-            _poItemsCache[po.purchaseOrderId] = fullPo.items;
-          }
-        }
-
-        if (itemsToSubmit.isEmpty) {
-          if (mounted) {
-            AppToast.error(
-              context,
-              'Không thể tải danh sách mặt hàng của phiếu "${po.poCode}". Vui lòng thử lại.',
-            );
-          }
-          return;
-        }
-
-        final updatedPo = PurchaseOrder(
-          purchaseOrderId: sourcePo.purchaseOrderId,
-          poCode: sourcePo.poCode,
-          supplierId: sourcePo.supplierId,
-          supplierName: sourcePo.supplierName,
-          createdByUserId: sourcePo.createdByUserId,
-          createdByName: sourcePo.createdByName,
-          status: targetStatus,
-          note: sourcePo.note,
-          createdAt: sourcePo.createdAt,
-          totalCost: sourcePo.totalCost,
-          totalItems: itemsToSubmit.length,
-          items: itemsToSubmit,
-        );
-        res = await apiService.updatePurchaseOrder(
-          sourcePo.purchaseOrderId,
-          updatedPo,
-          token: token,
-        );
-      }
-
-      if (!mounted) return;
       if (res.success) {
-        _poItemsCache.remove(po.purchaseOrderId);
+        _poItemsCache.remove(poId);
         setState(() => _loadData());
         AppToast.success(
           context,
@@ -378,6 +426,74 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
         setState(() => _isActionBusy = false);
       }
     }
+  }
+
+  Future<void> _deleteDraftOrder(
+    ApiService apiService,
+    String? token,
+    PurchaseOrder po,
+  ) {
+    return _runPoMutation(
+      po.purchaseOrderId,
+      () => apiService.deletePurchaseOrder(po.purchaseOrderId, token: token),
+    );
+  }
+
+  Future<void> _completeDraftOrder(
+    ApiService apiService,
+    String? token,
+    PurchaseOrder po,
+  ) {
+    return _runPoMutation(po.purchaseOrderId, () async {
+      // Danh sách PO từ GET /purchase-orders không trả items nên cần lấy từ cache hoặc chi tiết trước khi PUT.
+      var itemsToSubmit = po.items.isNotEmpty
+          ? po.items
+          : (_poItemsCache[po.purchaseOrderId] ?? const <PurchaseOrderItem>[]);
+      var sourcePo = po;
+
+      if (itemsToSubmit.isEmpty) {
+        final fullPo = await apiService.getPurchaseOrderById(
+          po.purchaseOrderId,
+          token: token,
+        );
+        if (!mounted) return null;
+        if (fullPo != null) {
+          sourcePo = fullPo;
+          itemsToSubmit = fullPo.items;
+          _poItemsCache[po.purchaseOrderId] = fullPo.items;
+        }
+      }
+
+      if (itemsToSubmit.isEmpty) {
+        if (mounted) {
+          AppToast.error(
+            context,
+            'Không thể tải danh sách mặt hàng của phiếu "${po.poCode}". Vui lòng thử lại.',
+          );
+        }
+        return null;
+      }
+
+      final updatedPo = PurchaseOrder(
+        purchaseOrderId: sourcePo.purchaseOrderId,
+        poCode: sourcePo.poCode,
+        supplierId: sourcePo.supplierId,
+        supplierName: sourcePo.supplierName,
+        createdByUserId: sourcePo.createdByUserId,
+        createdByName: sourcePo.createdByName,
+        status: 'COMPLETE',
+        note: sourcePo.note,
+        createdAt: sourcePo.createdAt,
+        totalCost: sourcePo.totalCost,
+        totalItems: itemsToSubmit.length,
+        items: itemsToSubmit,
+      );
+      return apiService.updatePurchaseOrder(
+        sourcePo.purchaseOrderId,
+        updatedPo,
+        token: token,
+      );
+    });
   }
 
   Future<void> _openDetailDialog(
@@ -404,22 +520,10 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
         builder: (_) => PurchaseOrderDetailDialog(
           purchaseOrder: po,
           onCancel: canUpdate
-              ? () => _confirmStatusChange(
-                    this.context,
-                    apiService,
-                    token,
-                    po,
-                    'DELETE',
-                  )
+              ? () => _confirmDeleteDraft(this.context, apiService, token, po)
               : null,
           onComplete: canUpdate
-              ? () => _confirmStatusChange(
-                    this.context,
-                    apiService,
-                    token,
-                    po,
-                    'COMPLETE',
-                  )
+              ? () => _confirmCompleteDraft(this.context, apiService, token, po)
               : null,
         ),
       );
@@ -442,11 +546,15 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
     int? existingPoId,
   }) async {
     if (_isActionBusy) return;
+    final canViewAdminProducts =
+        Provider.of<AuthProvider>(context, listen: false).can('Products.View');
     setState(() => _isActionBusy = true);
 
     try {
       final isEditing = existingPoId != null && existingPoId > 0;
-      final productsFuture = apiService.getProductsWithVariants(token: token);
+      final productsFuture = canViewAdminProducts
+          ? apiService.getAdminProductsWithVariants(token: token)
+          : apiService.getProductsWithVariants(token: token);
       final poFuture = isEditing
           ? apiService.getPurchaseOrderById(existingPoId, token: token)
           : Future<PurchaseOrder?>.value(null);
@@ -464,6 +572,16 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
         AppToast.error(
           this.context,
           'Không thể tải thông tin phiếu nhập để chỉnh sửa.',
+        );
+        return;
+      }
+
+      if (isEditing && !existingPo!.isDraft) {
+        _poItemsCache.remove(existingPoId);
+        setState(() => _loadData(reloadSuppliers: false));
+        AppToast.warning(
+          this.context,
+          'Phiếu nhập "${existingPo.poCode}" đã hoàn thành và không thể chỉnh sửa.',
         );
         return;
       }
@@ -548,121 +666,28 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
             final activeError = snapshot.error ?? _ordersError;
             final hasError = !isLoading && activeError != null;
 
-            final Widget leftContent;
-            if (hasError && (!hasData || paginatedOrders.isEmpty)) {
-              leftContent = DataTableContainer(
-                child: EmptyState(
-                  title: 'Không thể tải danh sách phiếu nhập hàng',
-                  message: _extractFriendlyError(activeError),
-                  icon: Icons.error_outline_rounded,
-                  action: AppButton(
-                    label: 'Thử lại',
-                    icon: Icons.refresh_rounded,
-                    onPressed: () => setState(() => _loadData()),
-                  ),
-                ),
-              );
-            } else if (paginatedOrders.isEmpty) {
-              leftContent = const DataTableContainer(
-                child: EmptyState(
-                  title: 'Chưa có phiếu nhập hàng nào',
-                  message: 'Không tìm thấy phiếu nhập khớp với bộ lọc.',
-                  icon: Icons.inventory_2_outlined,
-                ),
-              );
-            } else {
-              leftContent = PurchaseOrderDataTable(
-                paginatedOrders: paginatedOrders,
-                selectedPoId: _selectedPo?.purchaseOrderId,
-                totalItems: totalItems,
-                safePage: safePage,
-                totalPages: totalPages,
-                itemsPerPage: _itemsPerPage,
-                canUpdate: canUpdate,
-                errorMessage: hasError ? _extractFriendlyError(activeError) : null,
-                onRetry: () => setState(() => _loadData(reloadSuppliers: false)),
-                onRowTap: (po) => _toggleQuickView(
-                  po,
-                  apiService,
-                  authProvider.token,
-                ),
-                onEdit: (po) => _openCreateOrEditDialog(
-                  context,
-                  apiService,
-                  authProvider.token,
-                  suppliers: suppliers,
-                  existingPoId: po.purchaseOrderId,
-                ),
-                onComplete: (po) => _confirmStatusChange(
-                  context,
-                  apiService,
-                  authProvider.token,
-                  po,
-                  'COMPLETE',
-                ),
-                onCancel: (po) => _confirmStatusChange(
-                  context,
-                  apiService,
-                  authProvider.token,
-                  po,
-                  'DELETE',
-                ),
-                onViewDetail: (po) => _openDetailDialog(
-                  context,
-                  apiService,
-                  authProvider,
-                  po.purchaseOrderId,
-                ),
-                onPageChanged: (page) => setState(() {
-                  _currentPage = page;
-                  _loadData(reloadSuppliers: false);
-                }),
-                onItemsPerPageChanged: (size) => setState(() {
-                  _itemsPerPage = size;
-                  _currentPage = 1;
-                  _loadData(reloadSuppliers: false);
-                }),
-              );
-            }
+            final leftContent = _buildLeftContent(
+              context: context,
+              apiService: apiService,
+              authProvider: authProvider,
+              suppliers: suppliers,
+              paginatedOrders: paginatedOrders,
+              totalItems: totalItems,
+              safePage: safePage,
+              totalPages: totalPages,
+              canUpdate: canUpdate,
+              hasData: hasData,
+              hasError: hasError,
+              activeError: activeError,
+            );
 
-            final Widget rightPanel;
-            if (_selectedPo != null) {
-              final selectedPo = _selectedPo!;
-              final currentItems =
-                  _poItemsCache[selectedPo.purchaseOrderId] ?? selectedPo.items;
-              rightPanel = PurchaseOrderQuickViewPanel(
-                key: ValueKey('po_panel_${selectedPo.purchaseOrderId}'),
-                purchaseOrder: selectedPo,
-                items: currentItems,
-                isLoadingItems: _isLoadingPoItems,
-                itemsError: _quickViewError,
-                onRetryItems: () => _fetchQuickViewItems(
-                  selectedPo,
-                  apiService,
-                  authProvider.token,
-                ),
-                onClose: _closeQuickView,
-                onViewFullDetail: () => _openDetailDialog(
-                  context,
-                  apiService,
-                  authProvider,
-                  selectedPo.purchaseOrderId,
-                ),
-                onEdit: (selectedPo.isDraft && canUpdate)
-                    ? () => _openCreateOrEditDialog(
-                          context,
-                          apiService,
-                          authProvider.token,
-                          suppliers: suppliers,
-                          existingPoId: selectedPo.purchaseOrderId,
-                        )
-                    : null,
-              );
-            } else {
-              rightPanel = const PurchaseOrderQuickViewPlaceholder(
-                key: ValueKey('po_quick_view_placeholder'),
-              );
-            }
+            final rightPanel = _buildRightPanel(
+              context: context,
+              apiService: apiService,
+              authProvider: authProvider,
+              suppliers: suppliers,
+              canUpdate: canUpdate,
+            );
 
             return MasterDetailQuickViewLayout(
               padding: const EdgeInsets.all(AppTokens.space16),
@@ -694,33 +719,15 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                   ),
                   PurchaseOrderFilterBar(
                     searchController: _searchCtrl,
-                    searchItems: paginatedOrders,
                     suppliers: suppliers,
                     selectedSupplierId: _selectedSupplierId,
                     selectedStatus: _selectedStatus,
-                    onSearchSelected: (po) {
-                      _searchCtrl.value = TextEditingValue(
-                        text: po.poCode,
-                        selection: TextSelection.collapsed(
-                          offset: po.poCode.length,
-                        ),
-                      );
-                      setState(() {
-                        _searchQuery = po.poCode;
-                        _currentPage = 1;
-                        _loadData(reloadSuppliers: false);
-                      });
-                    },
-                    onSearchSubmitted: (val) => setState(() {
-                      _searchQuery = val.trim();
-                      _currentPage = 1;
-                      _loadData(reloadSuppliers: false);
-                    }),
-                    onSearchCleared: () => setState(() {
-                      _searchQuery = '';
-                      _currentPage = 1;
-                      _loadData(reloadSuppliers: false);
-                    }),
+                    selectedDatePreset: _selectedDatePreset,
+                    selectedDateRange: _selectedDateRange,
+                    hasActiveFilters: _hasActiveFilters,
+                    onSearchChanged: _onSearchChanged,
+                    onSearchSubmitted: _triggerImmediateSearch,
+                    onSearchCleared: () => _triggerImmediateSearch(''),
                     onSupplierChanged: (val) => setState(() {
                       _selectedSupplierId = val ?? 0;
                       _currentPage = 1;
@@ -731,6 +738,9 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                       _currentPage = 1;
                       _loadData(reloadSuppliers: false);
                     }),
+                    onDatePresetChanged: _applyDatePreset,
+                    onPickDateRange: _pickDateRange,
+                    onResetFilters: _resetFilters,
                   ),
                 ],
               ),
@@ -747,6 +757,128 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
           },
         );
       },
+    );
+  }
+
+  Widget _buildLeftContent({
+    required BuildContext context,
+    required ApiService apiService,
+    required AuthProvider authProvider,
+    required List<Supplier> suppliers,
+    required List<PurchaseOrder> paginatedOrders,
+    required int totalItems,
+    required int safePage,
+    required int totalPages,
+    required bool canUpdate,
+    required bool hasData,
+    required bool hasError,
+    required Object? activeError,
+  }) {
+    if (hasError && (!hasData || paginatedOrders.isEmpty)) {
+      return DataTableContainer(
+        child: EmptyState(
+          title: 'Không thể tải danh sách phiếu nhập hàng',
+          message: _extractFriendlyError(activeError),
+          icon: Icons.error_outline_rounded,
+          action: AppButton(
+            label: 'Thử lại',
+            icon: Icons.refresh_rounded,
+            onPressed: () => setState(() => _loadData()),
+          ),
+        ),
+      );
+    }
+
+    if (paginatedOrders.isEmpty) {
+      return const DataTableContainer(
+        child: EmptyState(
+          title: 'Chưa có phiếu nhập hàng nào',
+          message: 'Không tìm thấy phiếu nhập khớp với bộ lọc.',
+          icon: Icons.inventory_2_outlined,
+        ),
+      );
+    }
+
+    return PurchaseOrderDataTable(
+      paginatedOrders: paginatedOrders,
+      selectedPoId: _selectedPo?.purchaseOrderId,
+      totalItems: totalItems,
+      safePage: safePage,
+      totalPages: totalPages,
+      itemsPerPage: _itemsPerPage,
+      canUpdate: canUpdate,
+      errorMessage: hasError ? _extractFriendlyError(activeError) : null,
+      onRetry: () => setState(() => _loadData(reloadSuppliers: false)),
+      onRowTap: (po) => _toggleQuickView(po, apiService, authProvider.token),
+      onEdit: (po) => _openCreateOrEditDialog(
+        context,
+        apiService,
+        authProvider.token,
+        suppliers: suppliers,
+        existingPoId: po.purchaseOrderId,
+      ),
+      onComplete: (po) =>
+          _confirmCompleteDraft(context, apiService, authProvider.token, po),
+      onCancel: (po) =>
+          _confirmDeleteDraft(context, apiService, authProvider.token, po),
+      onViewDetail: (po) => _openDetailDialog(
+        context,
+        apiService,
+        authProvider,
+        po.purchaseOrderId,
+      ),
+      onPageChanged: (page) => setState(() {
+        _currentPage = page;
+        _loadData(reloadSuppliers: false);
+      }),
+      onItemsPerPageChanged: (size) => setState(() {
+        _itemsPerPage = size;
+        _currentPage = 1;
+        _loadData(reloadSuppliers: false);
+      }),
+    );
+  }
+
+  Widget _buildRightPanel({
+    required BuildContext context,
+    required ApiService apiService,
+    required AuthProvider authProvider,
+    required List<Supplier> suppliers,
+    required bool canUpdate,
+  }) {
+    if (_selectedPo == null) {
+      return const PurchaseOrderQuickViewPlaceholder(
+        key: ValueKey('po_quick_view_placeholder'),
+      );
+    }
+
+    final selectedPo = _selectedPo!;
+    final currentItems =
+        _poItemsCache[selectedPo.purchaseOrderId] ?? selectedPo.items;
+    return PurchaseOrderQuickViewPanel(
+      key: ValueKey('po_panel_${selectedPo.purchaseOrderId}'),
+      purchaseOrder: selectedPo,
+      items: currentItems,
+      isLoadingItems: _isLoadingPoItems,
+      itemsError: _quickViewError,
+      onRetryItems: () =>
+          _fetchQuickViewItems(selectedPo, apiService, authProvider.token),
+      onClose: _closeQuickView,
+      onViewFullDetail: () => _openDetailDialog(
+        context,
+        apiService,
+        authProvider,
+        selectedPo.purchaseOrderId,
+      ),
+      onEdit: (selectedPo.isDraft && canUpdate)
+          ? () => _openCreateOrEditDialog(
+                context,
+                apiService,
+                authProvider.token,
+                suppliers: suppliers,
+                existingPoId: selectedPo.purchaseOrderId,
+              )
+          : null,
     );
   }
 }

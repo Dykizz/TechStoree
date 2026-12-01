@@ -8,6 +8,7 @@ class AppDropdown<T> extends StatelessWidget {
   final String? labelText;
   final List<DropdownMenuItem<T>> items;
   final ValueChanged<T?>? onChanged;
+  final double? height;
 
   const AppDropdown({
     super.key,
@@ -15,6 +16,7 @@ class AppDropdown<T> extends StatelessWidget {
     this.labelText,
     required this.items,
     required this.onChanged,
+    this.height,
   });
 
   @override
@@ -26,8 +28,40 @@ class AppDropdown<T> extends StatelessWidget {
     final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
     final effectiveValue = items.any((item) => item.value == value) ? value : null;
+    if (height != null && labelText == null) {
+      return Container(
+        height: height,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF0F172A) : const Color(0xFFFFFFFF),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: borderColor),
+        ),
+        child: DropdownButtonFormField<T>(
+          key: ValueKey(value),
+          isExpanded: true,
+          initialValue: effectiveValue,
+          dropdownColor: backgroundColor,
+          icon: Icon(Icons.arrow_drop_down, size: 20, color: textSecondary),
+          style: TextStyle(color: textPrimary, fontSize: 13),
+          decoration: const InputDecoration(
+            isDense: true,
+            isCollapsed: true,
+            contentPadding: EdgeInsets.zero,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+          ),
+          items: items,
+          onChanged: onChanged,
+        ),
+      );
+    }
+
+    final boxHeight = height ?? 44.0;
     return SizedBox(
-      height: 44,
+      height: boxHeight,
       child: DropdownButtonFormField<T>(
         key: ValueKey(value),
         isExpanded: true,

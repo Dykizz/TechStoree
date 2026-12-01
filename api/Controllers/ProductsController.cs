@@ -74,7 +74,7 @@ public class ProductsController(IProductService productService) : BaseApiControl
     }
 
     /// <summary>
-    /// Thêm mới sản phẩm và các biến thể phiên bản (Yêu cầu quyền ADMIN)
+    /// Thêm mới sản phẩm và các biến thể phiên bản (Yêu cầu quyền Products.Create)
     /// </summary>
     /// <param name="dto">Dữ liệu tạo sản phẩm cha và các biến thể ban đầu</param>
     [HttpPost]
@@ -90,7 +90,7 @@ public class ProductsController(IProductService productService) : BaseApiControl
     }
 
     /// <summary>
-    /// Cập nhật thông tin sản phẩm và các biến thể (Yêu cầu quyền ADMIN)
+    /// Cập nhật thông tin sản phẩm và các biến thể (Yêu cầu quyền Products.Update)
     /// </summary>
     /// <param name="id">Mã ID sản phẩm</param>
     /// <param name="dto">Dữ liệu cập nhật sản phẩm</param>
@@ -108,7 +108,7 @@ public class ProductsController(IProductService productService) : BaseApiControl
     }
 
     /// <summary>
-    /// Chuyển đổi trạng thái mở bán / ngừng kinh doanh sản phẩm (Yêu cầu quyền ADMIN)
+    /// Chuyển đổi trạng thái mở bán / ngừng kinh doanh sản phẩm (Yêu cầu quyền Products.Update)
     /// </summary>
     /// <param name="id">Mã ID sản phẩm</param>
     [HttpPatch("{id:int}/status")]
@@ -125,7 +125,7 @@ public class ProductsController(IProductService productService) : BaseApiControl
     }
 
     /// <summary>
-    /// Xóa một sản phẩm và tất cả các biến thể phụ thuộc (Yêu cầu quyền ADMIN)
+    /// Xóa một sản phẩm và tất cả các biến thể phụ thuộc (Yêu cầu quyền Products.Delete)
     /// </summary>
     /// <param name="id">Mã ID sản phẩm</param>
     [HttpDelete("{id:int}")]

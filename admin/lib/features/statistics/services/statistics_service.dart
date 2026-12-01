@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:intl/intl.dart';
 import '../../../core/models/app_user.dart';
 import '../../../core/models/order.dart';
 import '../../../core/models/product.dart';
 import '../../../core/models/purchase_order.dart';
 import '../../../core/services/api_service.dart';
+import '../models/statistics_export_report.dart';
 import '../models/statistics_models.dart';
 
 class StatisticsDataset {
@@ -315,7 +317,58 @@ class StatisticsService {
     return result;
   }
 
-  /// Tính toán Bảng c: Doanh số theo Sản phẩm qua chuỗi năm từ số liệu thực
+  static _ProductLookups _buildProductLookups(List<Product> products) {
+    final byProductId = <int, Product>{};
+    final byVariantId = <int, Product>{};
+    final byExactName = <String, Product>{};
+
+    for (final product in products) {
+      final pid = int.tryParse(product.id);
+      if (pid != null && pid > 0) {
+        byProductId[pid] = product;
+      }
+      for (final variant in product.variants) {
+        final vid = variant.variantId;
+        if (vid != null && vid > 0) {
+          byVariantId[vid] = product;
+        }
+      }
+      final nameKey = product.name.trim().toLowerCase();
+      if (nameKey.isNotEmpty) {
+        byExactName.putIfAbsent(nameKey, () => product);
+      }
+    }
+
+    return _ProductLookups(
+      byProductId: byProductId,
+      byVariantId: byVariantId,
+      byExactName: byExactName,
+    );
+  }
+
+  static Product? _resolveItemProduct(OrderItem item, _ProductLookups lookups) {
+    if (item.productId != null && item.productId! > 0) {
+      final byId = lookups.byProductId[item.productId!];
+      if (byId != null) return byId;
+    }
+    if (item.variantId > 0) {
+      final byVariant = lookups.byVariantId[item.variantId];
+      if (byVariant != null) return byVariant;
+    }
+    final nameKey = item.productName.trim().toLowerCase();
+    return nameKey.isNotEmpty ? lookups.byExactName[nameKey] : null;
+  }
+
+  static double _allocatedItemNetRevenue(
+    Order order,
+    OrderItem item,
+    double itemsSubtotal,
+  ) {
+    if (itemsSubtotal <= 0 || order.totalAmount <= 0) return 0.0;
+    return order.totalAmount * (item.totalPrice / itemsSubtotal);
+  }
+
+  /// Tính toán Bảng c: Doanh số theo Sản phẩm qua chuỗi năm từ số liệu thực (phân bổ doanh thu thuần 1-1)
   static List<ProductSalesMatrixRow> calculateProductSalesMatrix({
     required StatisticsDataset dataset,
     required List<int> years, // Ví dụ: [2024, 2025, 2026]
@@ -328,47 +381,37 @@ class StatisticsService {
     final y2 = years.length > 1 ? years[1] : 2025;
     final y3 = years.length > 2 ? years[2] : 2026;
 
-    List<ProductSalesMatrixRow> result = [];
+    final lookups = _buildProductLookups(dataset.products);
+    final revenueByProductAndYear = <String, Map<int, double>>{};
 
-    for (int i = 0; i < dataset.products.length; i++) {
-      final product = dataset.products[i];
-      final pNameLower = product.name.toLowerCase();
-      final pIdStr = product.id.toString();
+    for (final order in validOrders) {
+      final orderYear = order.createdAt!.year;
+      if (orderYear != y1 && orderYear != y2 && orderYear != y3) continue;
+      final itemsSubtotal = order.items.fold<double>(0.0, (s, i) => s + i.totalPrice);
+      if (itemsSubtotal <= 0) continue;
 
-      double sumYear(int targetYear) {
-        double yearTotal = 0.0;
-        final ordersInYear = validOrders.where((o) => o.createdAt!.year == targetYear);
-
-        for (final o in ordersInYear) {
-          for (final item in o.items) {
-            final matchId = item.productId == pIdStr;
-            final matchName = item.productName.toLowerCase().contains(pNameLower) ||
-                pNameLower.contains(item.productName.toLowerCase());
-            if (matchId || matchName) {
-              yearTotal += item.totalPrice;
-            }
-          }
-        }
-        return yearTotal;
+      for (final item in order.items) {
+        final resolved = _resolveItemProduct(item, lookups);
+        if (resolved == null) continue;
+        final netRev = _allocatedItemNetRevenue(order, item, itemsSubtotal);
+        final yearMap = revenueByProductAndYear.putIfAbsent(resolved.id, () => {});
+        yearMap[orderYear] = (yearMap[orderYear] ?? 0.0) + netRev;
       }
+    }
 
-      final valY1 = sumYear(y1);
-      final valY2 = sumYear(y2);
-      final valY3 = sumYear(y3);
-
-      result.add(ProductSalesMatrixRow(
+    return dataset.products.map((product) {
+      final yearMap = revenueByProductAndYear[product.id] ?? const {};
+      return ProductSalesMatrixRow(
         productCode: product.sku.isNotEmpty ? product.sku : 'SP${product.id.padLeft(2, '0')}',
         sku: product.sku.isNotEmpty ? product.sku : 'TS-PROD-${product.id}',
         productName: product.name,
         categoryName: product.category.isNotEmpty ? product.category : 'Sản phẩm công nghệ',
         imageUrl: product.imageUrl,
-        y2024: valY1,
-        y2025: valY2,
-        y2026: valY3,
-      ));
-    }
-
-    return result;
+        y2024: yearMap[y1] ?? 0.0,
+        y2025: yearMap[y2] ?? 0.0,
+        y2026: yearMap[y3] ?? 0.0,
+      );
+    }).toList();
   }
 
   /// Tính toán Tóm lược chỉ số tài chính (KPI điều hành Tab 1)
@@ -424,7 +467,7 @@ class StatisticsService {
     );
   }
 
-  /// Tính toán Bảng c (Mới): Doanh số theo Sản phẩm theo 4 Quý trong năm
+  /// Tính toán Bảng c (Mới): Doanh số theo Sản phẩm theo 4 Quý trong năm (phân bổ doanh thu thuần 1-1)
   static List<ProductQuarterlySalesMatrixRow> calculateProductQuarterlySalesMatrix({
     required StatisticsDataset dataset,
     required int year,
@@ -434,58 +477,37 @@ class StatisticsService {
         o.createdAt != null &&
         o.createdAt!.year == year).toList();
 
-    final q1Start = DateTime(year, 1, 1);
-    final q1End = DateTime(year, 3, 31, 23, 59, 59);
-    final q2Start = DateTime(year, 4, 1);
-    final q2End = DateTime(year, 6, 30, 23, 59, 59);
-    final q3Start = DateTime(year, 7, 1);
-    final q3End = DateTime(year, 9, 30, 23, 59, 59);
-    final q4Start = DateTime(year, 10, 1);
-    final q4End = DateTime(year, 12, 31, 23, 59, 59);
+    final lookups = _buildProductLookups(dataset.products);
+    final quarterMap = <String, List<double>>{};
 
-    List<ProductQuarterlySalesMatrixRow> result = [];
+    for (final order in validOrders) {
+      final itemsSubtotal = order.items.fold<double>(0.0, (s, i) => s + i.totalPrice);
+      if (itemsSubtotal <= 0) continue;
+      final qIdx = ((order.createdAt!.month - 1) ~/ 3).clamp(0, 3);
 
-    for (final product in dataset.products) {
-      final pNameLower = product.name.toLowerCase();
-      final pIdStr = product.id.toString();
-
-      double sumQuarter(DateTime start, DateTime end) {
-        double total = 0.0;
-        final ordersInQ = validOrders.where((o) =>
-            !o.createdAt!.isBefore(start) && !o.createdAt!.isAfter(end));
-
-        for (final o in ordersInQ) {
-          for (final item in o.items) {
-            final matchId = item.productId == pIdStr;
-            final matchName = item.productName.toLowerCase().contains(pNameLower) ||
-                pNameLower.contains(item.productName.toLowerCase());
-            if (matchId || matchName) {
-              total += item.totalPrice;
-            }
-          }
-        }
-        return total;
+      for (final item in order.items) {
+        final resolved = _resolveItemProduct(item, lookups);
+        if (resolved == null) continue;
+        final netRev = _allocatedItemNetRevenue(order, item, itemsSubtotal);
+        final buckets = quarterMap.putIfAbsent(resolved.id, () => [0.0, 0.0, 0.0, 0.0]);
+        buckets[qIdx] += netRev;
       }
+    }
 
-      final q1 = sumQuarter(q1Start, q1End);
-      final q2 = sumQuarter(q2Start, q2End);
-      final q3 = sumQuarter(q3Start, q3End);
-      final q4 = sumQuarter(q4Start, q4End);
-
-      result.add(ProductQuarterlySalesMatrixRow(
+    return dataset.products.map((product) {
+      final buckets = quarterMap[product.id] ?? const [0.0, 0.0, 0.0, 0.0];
+      return ProductQuarterlySalesMatrixRow(
         productCode: product.sku.isNotEmpty ? product.sku : 'SP${product.id.padLeft(2, '0')}',
         sku: product.sku.isNotEmpty ? product.sku : 'TS-PROD-${product.id}',
         productName: product.name,
         categoryName: product.category.isNotEmpty ? product.category : 'Sản phẩm công nghệ',
         imageUrl: product.imageUrl,
-        q1: q1,
-        q2: q2,
-        q3: q3,
-        q4: q4,
-      ));
-    }
-
-    return result;
+        q1: buckets[0],
+        q2: buckets[1],
+        q3: buckets[2],
+        q4: buckets[3],
+      );
+    }).toList();
   }
 
   /// Tính toán Bảng d: Doanh số theo Loại sản phẩm (Danh mục) qua 4 Quý và 3 năm
@@ -494,131 +516,418 @@ class StatisticsService {
     required int year,
     required List<int> years,
   }) {
-    // 1. Gom nhóm sản phẩm theo Loại sản phẩm (Danh mục)
-    final Map<String, List<Product>> categoryProductsMap = {};
+    // 1. Khởi tạo bucket theo tất cả danh mục sản phẩm hiện có
+    final categoryMeta = <String, ({int categoryId, int productCount})>{};
+    int fallbackCatIdx = 1;
     for (final p in dataset.products) {
-      final cat = p.category.trim().isNotEmpty ? p.category.trim() : 'Sản phẩm công nghệ';
-      categoryProductsMap.putIfAbsent(cat, () => []).add(p);
+      final catName = p.category.trim().isNotEmpty ? p.category.trim() : 'Sản phẩm công nghệ';
+      final existing = categoryMeta[catName];
+      final resolvedCatId = p.categoryId > 0
+          ? p.categoryId
+          : (existing?.categoryId ?? fallbackCatIdx);
+      categoryMeta[catName] = (
+        categoryId: resolvedCatId,
+        productCount: (existing?.productCount ?? 0) + 1,
+      );
+      if (existing == null) fallbackCatIdx++;
     }
 
     final validOrders = dataset.orders.where((o) =>
         _isCountableOrder(o) &&
         o.createdAt != null).toList();
 
-    final q1Start = DateTime(year, 1, 1);
-    final q1End = DateTime(year, 3, 31, 23, 59, 59);
-    final q2Start = DateTime(year, 4, 1);
-    final q2End = DateTime(year, 6, 30, 23, 59, 59);
-    final q3Start = DateTime(year, 7, 1);
-    final q3End = DateTime(year, 9, 30, 23, 59, 59);
-    final q4Start = DateTime(year, 10, 1);
-    final q4End = DateTime(year, 12, 31, 23, 59, 59);
-
     final y1 = years.isNotEmpty ? years[0] : 2024;
     final y2 = years.length > 1 ? years[1] : 2025;
     final y3 = years.length > 2 ? years[2] : 2026;
 
-    // Tổng doanh thu toàn hệ thống trong năm được chọn để tính % thị phần
-    double totalSystemYearRevenue = 0.0;
-    for (final o in validOrders.where((o) => o.createdAt!.year == year)) {
-      totalSystemYearRevenue += o.totalAmount;
+    final lookups = _buildProductLookups(dataset.products);
+    final qBuckets = <String, List<double>>{};
+    final yBuckets = <String, Map<int, double>>{};
+
+    for (final order in validOrders) {
+      final itemsSubtotal = order.items.fold<double>(0.0, (s, i) => s + i.totalPrice);
+      if (itemsSubtotal <= 0) continue;
+
+      final orderDate = order.createdAt!;
+      final orderYear = orderDate.year;
+      final qIdx = ((orderDate.month - 1) ~/ 3).clamp(0, 3);
+
+      for (final item in order.items) {
+        final resolved = _resolveItemProduct(item, lookups);
+        final catName = (resolved != null && resolved.category.trim().isNotEmpty)
+            ? resolved.category.trim()
+            : ((item.categoryName != null && item.categoryName!.trim().isNotEmpty)
+                ? item.categoryName!.trim()
+                : 'Sản phẩm công nghệ');
+
+        categoryMeta.putIfAbsent(catName, () {
+          final cid = item.categoryId != null && item.categoryId! > 0
+              ? item.categoryId!
+              : fallbackCatIdx++;
+          return (categoryId: cid, productCount: 0);
+        });
+
+        final netRev = _allocatedItemNetRevenue(order, item, itemsSubtotal);
+
+        if (orderYear == year) {
+          final qList = qBuckets.putIfAbsent(catName, () => [0.0, 0.0, 0.0, 0.0]);
+          qList[qIdx] += netRev;
+        }
+        if (orderYear == y1 || orderYear == y2 || orderYear == y3) {
+          final yMap = yBuckets.putIfAbsent(catName, () => {});
+          yMap[orderYear] = (yMap[orderYear] ?? 0.0) + netRev;
+        }
+      }
     }
 
-    List<CategorySalesMatrixRow> result = [];
-    int catIndex = 1;
+    // Tổng doanh thu toàn bộ các danh mục trong năm được chọn làm mẫu số chung (đảm bảo tổng tỷ trọng = 100%)
+    double grandTotalYearRevenue = 0.0;
+    for (final qList in qBuckets.values) {
+      grandTotalYearRevenue += qList[0] + qList[1] + qList[2] + qList[3];
+    }
 
-    categoryProductsMap.forEach((categoryName, productsInCat) {
-      final productIds = productsInCat.map((p) => p.id.toString()).toSet();
-      final productNames = productsInCat.map((p) => p.name.toLowerCase()).toList();
-
-      bool isItemInCategory(dynamic item) {
-        if (productIds.contains(item.productId)) return true;
-        final name = item.productName.toLowerCase();
-        return productNames.any((pn) => name.contains(pn) || pn.contains(name));
-      }
-
-      double sumOrdersForCat(Iterable<Order> orderList) {
-        double sum = 0.0;
-        for (final o in orderList) {
-          for (final item in o.items) {
-            if (isItemInCategory(item)) {
-              sum += item.totalPrice;
-            }
-          }
-        }
-        return sum;
-      }
-
-      // 4 Quý của năm được chọn
-      final q1Orders = validOrders.where((o) => o.createdAt!.year == year && !o.createdAt!.isBefore(q1Start) && !o.createdAt!.isAfter(q1End));
-      final q2Orders = validOrders.where((o) => o.createdAt!.year == year && !o.createdAt!.isBefore(q2Start) && !o.createdAt!.isAfter(q2End));
-      final q3Orders = validOrders.where((o) => o.createdAt!.year == year && !o.createdAt!.isBefore(q3Start) && !o.createdAt!.isAfter(q3End));
-      final q4Orders = validOrders.where((o) => o.createdAt!.year == year && !o.createdAt!.isBefore(q4Start) && !o.createdAt!.isAfter(q4End));
-
-      final q1Val = sumOrdersForCat(q1Orders);
-      final q2Val = sumOrdersForCat(q2Orders);
-      final q3Val = sumOrdersForCat(q3Orders);
-      final q4Val = sumOrdersForCat(q4Orders);
-      final totalQ = q1Val + q2Val + q3Val + q4Val;
-
-      // 3 năm so sánh
-      final y1Orders = validOrders.where((o) => o.createdAt!.year == y1);
-      final y2Orders = validOrders.where((o) => o.createdAt!.year == y2);
-      final y3Orders = validOrders.where((o) => o.createdAt!.year == y3);
-
-      final y1Val = sumOrdersForCat(y1Orders);
-      final y2Val = sumOrdersForCat(y2Orders);
-      final y3Val = sumOrdersForCat(y3Orders);
+    final result = categoryMeta.entries.map((entry) {
+      final catName = entry.key;
+      final meta = entry.value;
+      final qList = qBuckets[catName] ?? const [0.0, 0.0, 0.0, 0.0];
+      final yMap = yBuckets[catName] ?? const {};
+      final totalQ = qList[0] + qList[1] + qList[2] + qList[3];
+      final y1Val = yMap[y1] ?? 0.0;
+      final y2Val = yMap[y2] ?? 0.0;
+      final y3Val = yMap[y3] ?? 0.0;
       final total3Y = y1Val + y2Val + y3Val;
+      final share = grandTotalYearRevenue > 0
+          ? (totalQ / grandTotalYearRevenue) * 100.0
+          : 0.0;
 
-      final share = totalSystemYearRevenue > 0 ? (totalQ / totalSystemYearRevenue) * 100 : 0.0;
-
-      final firstProd = productsInCat.first;
-      final categoryId = firstProd.categoryId > 0 ? firstProd.categoryId : catIndex;
-
-      result.add(CategorySalesMatrixRow(
-        categoryId: categoryId,
-        categoryCode: 'DM${categoryId.toString().padLeft(2, '0')}',
-        categoryName: categoryName,
-        productCount: productsInCat.length,
-        q1: q1Val,
-        q2: q2Val,
-        q3: q3Val,
-        q4: q4Val,
+      return CategorySalesMatrixRow(
+        categoryId: meta.categoryId,
+        categoryCode: 'DM${meta.categoryId.toString().padLeft(2, '0')}',
+        categoryName: catName,
+        productCount: meta.productCount,
+        q1: qList[0],
+        q2: qList[1],
+        q3: qList[2],
+        q4: qList[3],
         y2024: y1Val,
         y2025: y2Val,
         y2026: y3Val,
         totalQuarterly: totalQ,
         total3Years: total3Y,
         sharePercentage: share,
-      ));
-      catIndex++;
-    });
+      );
+    }).toList();
 
     // Sắp xếp mặc định theo Doanh thu giảm dần
     result.sort((a, b) => b.totalQuarterly.compareTo(a.totalQuarterly));
     return result;
   }
 
-  /// Trích xuất bảng số liệu ra file CSV / Excel thuần UTF-8 BOM
-  static Future<String?> exportCsvFile({
-    required String fileName,
-    required List<String> headers,
-    required List<List<dynamic>> rows,
-  }) async {
-    final buffer = StringBuffer();
-    // Ghi UTF-8 BOM để Excel hiển thị đúng dấu tiếng Việt không bị lỗi font
-    buffer.write('\uFEFF');
+  /// Xây dựng nguồn dữ liệu báo cáo thống nhất (Single Source of Truth) cho cả Excel (CSV) và PDF.
+  static StatisticsExportReport buildExportReport({
+    required StatisticsDataset dataset,
+    required int tabIndex,
+    required int year,
+    required List<int> productYears,
+    String? exportedBy,
+    DateTime? exportedAt,
+  }) {
+    final kpi = calculateFinancialSummaryKpi(dataset: dataset, year: year);
+    final timestamp = exportedAt ?? DateTime.now();
+    final exporter = exportedBy ?? '';
 
-    // Dòng tiêu đề
-    buffer.writeln(headers.map((h) => '"$h"').join(','));
+    if (tabIndex == 0) {
+      final rows = calculateFinancialMatrix(dataset: dataset, year: year);
+      final highlightIndices = <int>{};
+      final exportRows = <List<StatisticsExportCell>>[];
+      for (var i = 0; i < rows.length; i++) {
+        final r = rows[i];
+        if (r.isProfit) highlightIndices.add(i);
+        exportRows.add([
+          StatisticsExportCell.text(r.metricName),
+          StatisticsExportCell.currency(r.q1),
+          StatisticsExportCell.currency(r.q2),
+          StatisticsExportCell.currency(r.q3),
+          StatisticsExportCell.currency(r.q4),
+          StatisticsExportCell.currency(r.total),
+        ]);
+      }
 
-    // Các dòng dữ liệu
-    for (final row in rows) {
-      buffer.writeln(row.map((cell) => '"${cell.toString().replaceAll('"', '""')}"').join(','));
+      return StatisticsExportReport(
+        fileBaseName: 'BaoCao_TaiChinh_$year',
+        reportTitle: 'Báo cáo hoạt động kinh doanh năm $year',
+        reportSubtitle:
+            'Phân tích doanh thu, giá vốn hàng bán, lợi nhuận gộp và chi phí nhập kho theo 4 quý',
+        year: year,
+        kpi: kpi,
+        exportedAt: timestamp,
+        exportedBy: exporter,
+        headers: [
+          'Chỉ tiêu ($year)',
+          'Quý 1',
+          'Quý 2',
+          'Quý 3',
+          'Quý 4',
+          'Tổng cộng',
+        ],
+        rows: exportRows,
+        rightAlignedColumns: const {1, 2, 3, 4, 5},
+        highlightRowIndices: highlightIndices,
+        columnWidthWeights: const [2.6, 1.3, 1.3, 1.3, 1.3, 1.5],
+      );
     }
 
-    final bytes = utf8.encode(buffer.toString());
+    if (tabIndex == 1) {
+      final rows = calculateStaffSalesMatrix(dataset: dataset, year: year);
+      double sumQ1 = 0, sumQ2 = 0, sumQ3 = 0, sumQ4 = 0, sumTotal = 0;
+      final exportRows = rows.map((r) {
+        sumQ1 += r.q1;
+        sumQ2 += r.q2;
+        sumQ3 += r.q3;
+        sumQ4 += r.q4;
+        sumTotal += r.total;
+        return [
+          StatisticsExportCell.text(r.staffCode),
+          StatisticsExportCell.text(r.staffName),
+          StatisticsExportCell.text(r.roleTitle),
+          StatisticsExportCell.currency(r.q1),
+          StatisticsExportCell.currency(r.q2),
+          StatisticsExportCell.currency(r.q3),
+          StatisticsExportCell.currency(r.q4),
+          StatisticsExportCell.currency(r.total),
+        ];
+      }).toList();
+
+      final summaryRow = rows.isEmpty
+          ? null
+          : [
+              StatisticsExportCell.text(''),
+              StatisticsExportCell.text('Tổng cộng (${rows.length} nhân viên)'),
+              StatisticsExportCell.text(''),
+              StatisticsExportCell.currency(sumQ1),
+              StatisticsExportCell.currency(sumQ2),
+              StatisticsExportCell.currency(sumQ3),
+              StatisticsExportCell.currency(sumQ4),
+              StatisticsExportCell.currency(sumTotal),
+            ];
+
+      return StatisticsExportReport(
+        fileBaseName: 'BaoCao_DoanhSo_NhanVien_$year',
+        reportTitle: 'Báo cáo doanh số nhân viên năm $year',
+        reportSubtitle: 'Tổng hợp doanh số bán hàng của đội ngũ nhân viên theo 4 quý',
+        year: year,
+        kpi: kpi,
+        exportedAt: timestamp,
+        exportedBy: exporter,
+        headers: const [
+          'Mã NV',
+          'Họ và tên nhân viên',
+          'Chức vụ',
+          'Quý 1',
+          'Quý 2',
+          'Quý 3',
+          'Quý 4',
+          'Tổng cộng',
+        ],
+        rows: exportRows,
+        summaryRow: summaryRow,
+        rightAlignedColumns: const {3, 4, 5, 6, 7},
+        columnWidthWeights: const [0.9, 2.0, 1.3, 1.2, 1.2, 1.2, 1.2, 1.4],
+      );
+    }
+
+    if (tabIndex == 2) {
+      final rows = calculateProductQuarterlySalesMatrix(dataset: dataset, year: year);
+      double sumQ1 = 0, sumQ2 = 0, sumQ3 = 0, sumQ4 = 0, sumTotal = 0;
+      final exportRows = rows.map((r) {
+        sumQ1 += r.q1;
+        sumQ2 += r.q2;
+        sumQ3 += r.q3;
+        sumQ4 += r.q4;
+        sumTotal += r.total;
+        return [
+          StatisticsExportCell.text(r.productCode),
+          StatisticsExportCell.text(r.productName),
+          StatisticsExportCell.text(r.categoryName),
+          StatisticsExportCell.currency(r.q1),
+          StatisticsExportCell.currency(r.q2),
+          StatisticsExportCell.currency(r.q3),
+          StatisticsExportCell.currency(r.q4),
+          StatisticsExportCell.currency(r.total),
+        ];
+      }).toList();
+
+      final summaryRow = rows.isEmpty
+          ? null
+          : [
+              StatisticsExportCell.text(''),
+              StatisticsExportCell.text('Tổng cộng (${rows.length} sản phẩm)'),
+              StatisticsExportCell.text(''),
+              StatisticsExportCell.currency(sumQ1),
+              StatisticsExportCell.currency(sumQ2),
+              StatisticsExportCell.currency(sumQ3),
+              StatisticsExportCell.currency(sumQ4),
+              StatisticsExportCell.currency(sumTotal),
+            ];
+
+      return StatisticsExportReport(
+        fileBaseName: 'BaoCao_DoanhSo_SanPham_$year',
+        reportTitle: 'Báo cáo doanh số sản phẩm năm $year',
+        reportSubtitle: 'Chi tiết doanh thu từng dòng sản phẩm theo 4 quý',
+        year: year,
+        kpi: kpi,
+        exportedAt: timestamp,
+        exportedBy: exporter,
+        headers: const [
+          'Mã SP',
+          'Tên sản phẩm',
+          'Ngành hàng',
+          'Quý 1',
+          'Quý 2',
+          'Quý 3',
+          'Quý 4',
+          'Tổng cộng',
+        ],
+        rows: exportRows,
+        summaryRow: summaryRow,
+        rightAlignedColumns: const {3, 4, 5, 6, 7},
+        columnWidthWeights: const [0.9, 2.4, 1.3, 1.15, 1.15, 1.15, 1.15, 1.35],
+      );
+    }
+
+    final rows = calculateCategorySalesMatrix(
+      dataset: dataset,
+      year: year,
+      years: productYears,
+    );
+    double sumQ1 = 0, sumQ2 = 0, sumQ3 = 0, sumQ4 = 0, sumTotal = 0;
+    final exportRows = rows.map((r) {
+      sumQ1 += r.q1;
+      sumQ2 += r.q2;
+      sumQ3 += r.q3;
+      sumQ4 += r.q4;
+      sumTotal += r.totalQuarterly;
+      return [
+        StatisticsExportCell.text(r.categoryCode),
+        StatisticsExportCell.text(r.categoryName),
+        StatisticsExportCell.currency(r.q1),
+        StatisticsExportCell.currency(r.q2),
+        StatisticsExportCell.currency(r.q3),
+        StatisticsExportCell.currency(r.q4),
+        StatisticsExportCell.currency(r.totalQuarterly),
+        StatisticsExportCell.percentage(r.sharePercentage),
+      ];
+    }).toList();
+
+    final summaryRow = rows.isEmpty
+        ? null
+        : [
+            StatisticsExportCell.text(''),
+            StatisticsExportCell.text('Tổng cộng (${rows.length} ngành hàng)'),
+            StatisticsExportCell.currency(sumQ1),
+            StatisticsExportCell.currency(sumQ2),
+            StatisticsExportCell.currency(sumQ3),
+            StatisticsExportCell.currency(sumQ4),
+            StatisticsExportCell.currency(sumTotal),
+            StatisticsExportCell.percentage(sumTotal > 0 ? 100.0 : 0.0),
+          ];
+
+    return StatisticsExportReport(
+      fileBaseName: 'BaoCao_DoanhSo_LoaiSanPham_$year',
+      reportTitle: 'Báo cáo doanh số ngành hàng năm $year',
+      reportSubtitle: 'Phân bổ doanh thu và tỷ trọng đóng góp theo từng loại sản phẩm',
+      year: year,
+      kpi: kpi,
+      exportedAt: timestamp,
+      exportedBy: exporter,
+      headers: const [
+        'Mã loại',
+        'Tên loại sản phẩm',
+        'Quý 1',
+        'Quý 2',
+        'Quý 3',
+        'Quý 4',
+        'Tổng cộng',
+        'Tỷ trọng (%)',
+      ],
+      rows: exportRows,
+      summaryRow: summaryRow,
+      rightAlignedColumns: const {2, 3, 4, 5, 6, 7},
+      columnWidthWeights: const [0.95, 2.1, 1.2, 1.2, 1.2, 1.2, 1.35, 0.9],
+    );
+  }
+
+  static String _csvLine(List<Object?> cells) {
+    return cells
+        .map((cell) => '"${(cell ?? '').toString().replaceAll('"', '""')}"')
+        .join(',');
+  }
+
+  /// Tạo nội dung CSV UTF-8 BOM đồng bộ hoàn toàn (tiêu đề, KPI, cột, số liệu làm tròn, dòng tổng cộng) với PDF.
+  static String buildCsvContent(StatisticsExportReport report) {
+    final buffer = StringBuffer();
+    final exportedAtStr = DateFormat('dd/MM/yyyy HH:mm').format(report.exportedAt);
+    final kpi = report.kpi;
+    final peakQuarterDisplay = kpi.peakQuarterRevenue > 0
+        ? '${kpi.peakQuarter} (${NumberDisplayFormatter.format(kpi.peakQuarterRevenue)})'
+        : 'Chưa có dữ liệu';
+
+    // UTF-8 BOM để Excel hiển thị đúng dấu tiếng Việt không bị lỗi font
+    buffer.write('\uFEFF');
+
+    // 1. Thông tin chung báo cáo (khớp 100% header PDF)
+    buffer.writeln(_csvLine([report.reportTitle.toUpperCase()]));
+    buffer.writeln(_csvLine([report.reportSubtitle]));
+    buffer.writeln(_csvLine(['Kỳ thống kê', 'Năm ${report.year}', 'Đơn vị tiền tệ', 'VNĐ']));
+    buffer.writeln(_csvLine(['Ngày xuất', exportedAtStr, 'Người xuất', report.normalizedExporter]));
+    buffer.writeln();
+
+    // 2. Dải chỉ số KPI tổng quan (khớp 100% dải KPI PDF)
+    buffer.writeln(_csvLine(['TÓM TẮT CHỈ SỐ KPI NĂM ${report.year}']));
+    buffer.writeln(_csvLine(['Chỉ số', 'Giá trị', 'Ghi chú']));
+    buffer.writeln(_csvLine([
+      'Tổng doanh thu (${report.year})',
+      kpi.totalRevenue.round(),
+      kpi.revenueGrowthRate != null
+          ? 'So với năm ${report.year - 1}: ${kpi.revenueGrowthRate! >= 0 ? '+' : ''}${kpi.revenueGrowthRate!.toStringAsFixed(1)}%'
+          : 'Đơn hàng hoàn thành',
+    ]));
+    buffer.writeln(_csvLine([
+      'Giá vốn hàng bán (COGS)',
+      kpi.totalExpense.round(),
+      'Nhập kho PO: ${NumberDisplayFormatter.format(kpi.totalImportCost)}',
+    ]));
+    buffer.writeln(_csvLine([
+      'Lợi nhuận gộp',
+      kpi.netProfit.round(),
+      'Biên lợi nhuận: ${kpi.profitMargin.toStringAsFixed(1)}%',
+    ]));
+    buffer.writeln(_csvLine([
+      'Quý đỉnh doanh thu',
+      peakQuarterDisplay,
+      'Phân bổ 4 quý năm ${report.year}',
+    ]));
+    buffer.writeln();
+
+    // 3. Bảng số liệu chi tiết + dòng Tổng cộng (khớp 100% bảng PDF)
+    buffer.writeln(_csvLine(report.headers));
+    for (final row in report.csvRows) {
+      buffer.writeln(_csvLine(row));
+    }
+    final summaryRow = report.csvSummaryRow;
+    if (summaryRow != null) {
+      buffer.writeln(_csvLine(summaryRow));
+    }
+
+    return buffer.toString();
+  }
+
+  /// Trích xuất báo cáo thống kê ra file CSV / Excel chuẩn UTF-8 BOM.
+  /// Trả về đường dẫn tệp đã lưu, hoặc `null` nếu người dùng bấm Hủy.
+  static Future<String?> exportCsvReport(StatisticsExportReport report) async {
+    final csvContent = buildCsvContent(report);
+    final bytes = utf8.encode(csvContent);
+    final fileName = report.csvFileName;
 
     try {
       final savedUri = await FilePicker.saveFile(
@@ -628,26 +937,41 @@ class StatisticsService {
         type: FileType.custom,
         allowedExtensions: ['csv'],
       );
-      if (savedUri != null) {
-        final f = File.fromUri(savedUri);
-        if (!await f.exists() || await f.length() == 0) {
-          await f.writeAsBytes(bytes);
-        }
-        return f.path;
+      if (savedUri == null) {
+        return null;
       }
-    } catch (_) {}
+      final f = File.fromUri(savedUri);
+      if (!await f.exists() || await f.length() == 0) {
+        await f.writeAsBytes(bytes, flush: true);
+      }
+      return f.path;
+    } catch (e) {
+      debugPrint('[StatisticsService] FilePicker CSV thất bại, chuyển sang Downloads: $e');
+    }
 
-    // Lưu dự phòng vào Downloads
+    // Lưu dự phòng vào Downloads khi FilePicker gặp lỗi hệ thống
     try {
       final userProfile = Platform.environment['USERPROFILE'] ?? 'C:\\Users\\Public';
       final downloadsDir = Directory('$userProfile\\Downloads');
       final targetDir = await downloadsDir.exists() ? downloadsDir.path : userProfile;
       final file = File('$targetDir\\$fileName');
-      await file.writeAsBytes(bytes);
+      await file.writeAsBytes(bytes, flush: true);
       return file.path;
     } catch (e) {
-      debugPrint('[StatisticsService] Lỗi lưu file: $e');
+      debugPrint('[StatisticsService] Lỗi lưu file CSV: $e');
       return null;
     }
   }
+}
+
+class _ProductLookups {
+  final Map<int, Product> byProductId;
+  final Map<int, Product> byVariantId;
+  final Map<String, Product> byExactName;
+
+  const _ProductLookups({
+    required this.byProductId,
+    required this.byVariantId,
+    required this.byExactName,
+  });
 }

@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../models/product.dart';
 
 class PromotionBadge extends StatelessWidget {
+  static final _discountNumberFormat = NumberFormat('#,###', 'vi_VN');
+
   final ProductPromotionSummary? productPromotion;
   final VariantPromotionSummary? variantPromotion;
   final bool isVariant;
+  final bool compact;
 
   const PromotionBadge({
     super.key,
     this.productPromotion,
     this.variantPromotion,
     this.isVariant = false,
+    this.compact = false,
   });
 
   @override
@@ -23,12 +28,12 @@ class PromotionBadge extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
-          color: Colors.grey.withOpacity(0.1),
+          color: Colors.grey.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(4),
         ),
-        child: const Text(
-          'Không có KM',
-          style: TextStyle(color: Colors.grey, fontSize: 10.5, fontWeight: FontWeight.w500),
+        child: Text(
+          compact ? 'Không KM' : 'Không có KM',
+          style: const TextStyle(color: Colors.grey, fontSize: 10.5, fontWeight: FontWeight.w500),
         ),
       );
     }
@@ -40,12 +45,26 @@ class PromotionBadge extends StatelessWidget {
     final String? type = isVariant ? variantPromotion?.discountType : productPromotion?.discountType;
     final double? val = isVariant ? variantPromotion?.discountValue : productPromotion?.discountValue;
 
-    String valStr = '';
+    String discountLabel = '';
     if (val != null && val > 0) {
-      valStr = (type == 'PERCENTAGE') ? ' -${val.toInt()}%' : ' -${val.toInt()}đ';
+      discountLabel = (type == 'PERCENTAGE')
+          ? '-${val.toInt()}%'
+          : '-${_discountNumberFormat.format(val.toInt())}₫';
     }
 
-    return Container(
+    final String fullLabel;
+    if (discountLabel.isEmpty || _nameContainsDiscount(name, val)) {
+      fullLabel = name;
+    } else {
+      fullLabel = '$name ($discountLabel)';
+    }
+
+    final String displayLabel = compact && discountLabel.isNotEmpty
+        ? discountLabel
+        : fullLabel;
+
+    final badge = Container(
+      constraints: compact ? const BoxConstraints(maxWidth: 130) : null,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: const Color(0xFFFEF2F2),
@@ -59,7 +78,7 @@ class PromotionBadge extends StatelessWidget {
           const SizedBox(width: 4),
           Flexible(
             child: Text(
-              '$name$valStr',
+              displayLabel,
               style: const TextStyle(
                 color: Color(0xFFDC2626),
                 fontSize: 10.5,
@@ -72,5 +91,20 @@ class PromotionBadge extends StatelessWidget {
         ],
       ),
     );
+
+    if (compact) {
+      return Tooltip(
+        message: fullLabel,
+        child: badge,
+      );
+    }
+    return badge;
+  }
+
+  static bool _nameContainsDiscount(String name, double? val) {
+    if (val == null || val <= 0) return false;
+    final intVal = val.toInt().toString();
+    final formattedVal = _discountNumberFormat.format(val.toInt());
+    return name.contains(intVal) || name.contains(formattedVal);
   }
 }

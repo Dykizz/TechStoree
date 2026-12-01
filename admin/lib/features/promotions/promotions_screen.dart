@@ -1,26 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_tokens.dart';
 import '../../core/models/product.dart';
 import '../../core/models/promotion.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/providers/theme_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/search_debounce.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_date_range_picker.dart';
 import '../../core/widgets/app_dropdown.dart';
-import '../../core/widgets/app_pagination.dart';
-import '../../core/widgets/app_search_field.dart';
+import '../../core/widgets/app_filter_search_field.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/data_table_container.dart';
-import '../../core/widgets/scrollable_table_wrapper.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/filter_bar.dart';
+import '../../core/widgets/master_detail_quick_view_layout.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/smooth_loading_wrapper.dart';
-import '../../core/widgets/status_badge.dart';
+import 'widgets/promotion_data_table.dart';
+import 'widgets/promotion_quick_view_panel.dart';
+import 'widgets/promotion_status_badge.dart';
 
 class PromotionsScreen extends StatefulWidget {
   const PromotionsScreen({super.key});
@@ -34,6 +38,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   final dateFormat = DateFormat('dd/MM/yyyy HH:mm');
   final dateFormatDate = DateFormat('dd/MM/yyyy');
   final TextEditingController _searchCtrl = TextEditingController();
+  final SearchDebounce _searchDebounce = SearchDebounce();
 
   String _searchQuery = '';
   String _selectedDiscountType = 'Tất cả';
@@ -43,11 +48,20 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   int _itemsPerPage = 10;
   final Set<int> _togglingPromoIds = {};
 
+  // Trạng thái Master-Detail Quick View (Subform)
+  Promotion? _selectedPromo;
+  bool _isLoadingDetail = false;
+  String? _quickViewError;
+  int _quickViewRequestId = 0;
+  int? _deletingPromoId;
+  final Map<int, Promotion> _promoDetailCache = {};
+
   late Future<List<Promotion>> _promotionsFuture;
 
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         Provider.of<ApiService>(context, listen: false).addListener(_onApiServiceChanged);
@@ -56,22 +70,174 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
     _loadData();
   }
 
+  bool _handleKeyEvent(KeyEvent event) {
+    if (!mounted) return false;
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape &&
+        (_selectedPromo != null || _isLoadingDetail || _quickViewError != null) &&
+        (ModalRoute.of(context)?.isCurrent ?? false)) {
+      _closeQuickView();
+      return true;
+    }
+    return false;
+  }
+
+  void _clearQuickViewState() {
+    _quickViewRequestId++;
+    _selectedPromo = null;
+    _isLoadingDetail = false;
+    _quickViewError = null;
+  }
+
+  void _closeQuickView() {
+    setState(_clearQuickViewState);
+  }
+
   void _onApiServiceChanged() {
-    if (mounted) {
-      setState(() {
-        _loadData();
-      });
+    if (!mounted) return;
+    final selectedId = _selectedPromo?.promotionId;
+    setState(() {
+      _promoDetailCache.clear();
+      _loadData();
+    });
+    if (selectedId != null &&
+        selectedId != _deletingPromoId &&
+        _selectedPromo != null) {
+      final apiService = Provider.of<ApiService>(context, listen: false);
+      final token = Provider.of<AuthProvider>(context, listen: false).token;
+      _fetchQuickViewDetail(_selectedPromo!, apiService, token);
     }
   }
 
   void _loadData() {
     final apiService = Provider.of<ApiService>(context, listen: false);
     final token = Provider.of<AuthProvider>(context, listen: false).token;
-    _promotionsFuture = apiService.getAdminPromotions(token: token);
+    _promotionsFuture = apiService.getAdminPromotions(
+      token: token,
+      search: _searchQuery,
+    );
+  }
+
+  Future<void> _fetchQuickViewDetail(
+    Promotion promo,
+    ApiService apiService,
+    String? token,
+  ) async {
+    final reqId = ++_quickViewRequestId;
+    setState(() {
+      _isLoadingDetail = true;
+      _quickViewError = null;
+    });
+
+    try {
+      final fullPromo = await apiService.getPromotionById(
+        promo.promotionId,
+        token: token,
+      );
+      if (!mounted || reqId != _quickViewRequestId) return;
+
+      if (fullPromo == null) {
+        setState(() {
+          _isLoadingDetail = false;
+          _quickViewError = 'Không thể tải chi tiết biến thể áp dụng. Vui lòng thử lại.';
+        });
+        return;
+      }
+
+      setState(() {
+        _promoDetailCache[promo.promotionId] = fullPromo;
+        _selectedPromo = fullPromo;
+        _isLoadingDetail = false;
+        _quickViewError = null;
+      });
+    } catch (_) {
+      if (!mounted || reqId != _quickViewRequestId) return;
+      setState(() {
+        _isLoadingDetail = false;
+        _quickViewError = 'Lỗi kết nối khi tải chi tiết khuyến mãi.';
+      });
+    }
+  }
+
+  Future<void> _toggleQuickView(
+    Promotion promo,
+    ApiService apiService,
+    String? token,
+  ) async {
+    if (_selectedPromo?.promotionId == promo.promotionId) {
+      _closeQuickView();
+      return;
+    }
+
+    final cached = _promoDetailCache[promo.promotionId];
+    if (cached != null) {
+      _quickViewRequestId++;
+      setState(() {
+        _selectedPromo = cached;
+        _isLoadingDetail = false;
+        _quickViewError = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _selectedPromo = promo;
+      _quickViewError = null;
+    });
+    await _fetchQuickViewDetail(promo, apiService, token);
+  }
+
+  Future<void> _togglePromotionActive(
+    BuildContext context,
+    ApiService apiService,
+    String? token,
+    Promotion promo,
+  ) async {
+    if (_togglingPromoIds.contains(promo.promotionId)) return;
+    setState(() {
+      _togglingPromoIds.add(promo.promotionId);
+    });
+    try {
+      final res = await apiService.togglePromotionActive(
+        promo.promotionId,
+        token: token,
+      );
+      if (context.mounted) {
+        if (res.success) {
+          AppToast.success(
+            context,
+            res.message.isNotEmpty ? res.message : 'Thao tác thành công!',
+          );
+        } else {
+          AppToast.error(
+            context,
+            res.message.isNotEmpty ? res.message : 'Thao tác thất bại!',
+          );
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _togglingPromoIds.remove(promo.promotionId);
+        });
+      }
+    }
+  }
+
+  void _applySearchQuery(String query) {
+    if (!mounted) return;
+    setState(() {
+      _searchQuery = query;
+      _currentPage = 1;
+      _clearQuickViewState();
+      _loadData();
+    });
   }
 
   @override
   void dispose() {
+    _searchDebounce.dispose();
+    HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     try {
       Provider.of<ApiService>(context, listen: false).removeListener(_onApiServiceChanged);
     } catch (_) {}
@@ -99,6 +265,21 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       _selectedStatus != 'Tất cả' ||
       _selectedDateRange != null;
 
+  void _resetFilters() {
+    _searchDebounce.cancel();
+    final hadSearch = _searchQuery.isNotEmpty;
+    setState(() {
+      _searchCtrl.clear();
+      _searchQuery = '';
+      _selectedDiscountType = 'Tất cả';
+      _selectedStatus = 'Tất cả';
+      _selectedDateRange = null;
+      _currentPage = 1;
+      _clearQuickViewState();
+      if (hadSearch) _loadData();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final apiService = Provider.of<ApiService>(context, listen: false);
@@ -107,6 +288,9 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
 
     final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
     final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final canCreate = authProvider.can('Promotions.Create');
+    final canUpdate = authProvider.can('Promotions.Update');
+    final canDelete = authProvider.can('Promotions.Delete');
 
     return CachedFutureBuilder<List<Promotion>>(
       future: _promotionsFuture,
@@ -114,16 +298,10 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         final isLoading = snapshot.connectionState == ConnectionState.waiting;
         final hasData = snapshot.hasData;
 
-        var promotions = snapshot.data ?? [];
+        final allPromotions = snapshot.data ?? [];
+        var promotions = allPromotions;
 
-        // Apply Local Search & Filters
-        if (_searchQuery.isNotEmpty) {
-          promotions = promotions.where((p) =>
-            p.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-            p.description.toLowerCase().contains(_searchQuery.toLowerCase())
-          ).toList();
-        }
-
+        // Apply Local Filters
         if (_selectedDiscountType != 'Tất cả') {
           promotions = promotions.where((p) => p.discountType == _selectedDiscountType).toList();
         }
@@ -158,16 +336,40 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         final endIndex = (startIndex + _itemsPerPage).clamp(0, totalItems);
         final paginatedPromotions = promotions.sublist(startIndex, endIndex);
 
-        return Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
+        final leftContent = _buildLeftContent(
+          context: context,
+          apiService: apiService,
+          authProvider: authProvider,
+          paginatedPromotions: paginatedPromotions,
+          totalItems: totalItems,
+          safePage: safePage,
+          totalPages: totalPages,
+          canUpdate: canUpdate,
+          canDelete: canDelete,
+        );
+
+        final rightPanel = _buildRightPanel(
+          context: context,
+          apiService: apiService,
+          authProvider: authProvider,
+          allPromotions: allPromotions,
+          canUpdate: canUpdate,
+          canDelete: canDelete,
+        );
+
+        return MasterDetailQuickViewLayout(
+          padding: const EdgeInsets.all(AppTokens.space16),
+          initialHeaderHeight: 150.0,
+          hasSelection: _selectedPromo != null,
+          headerSection: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
               // Page Header
               PageHeader(
                 title: 'Khuyến mãi & giảm giá',
                 subtitle: 'Quản lý các chương trình Flash Sale và giảm giá biến thể sản phẩm',
-                action: authProvider.can('Promotions.Create')
+                action: canCreate
                     ? AppButton(
                         label: 'Tạo khuyến mãi mới',
                         icon: Icons.add_rounded,
@@ -178,42 +380,61 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
 
               // Filter Bar
               FilterBar(
-                searchField: AppSearchField<Promotion>(
+                showResetButton: _hasActiveFilters,
+                onResetFilters: _resetFilters,
+                searchField: AppFilterSearchField(
                   controller: _searchCtrl,
                   hintText: 'Tìm kiếm tên khuyến mãi, mô tả...',
-                  items: promotions,
-                  searchFilter: (p, q) => p.name.toLowerCase().contains(q.toLowerCase()) ||
-                      p.description.toLowerCase().contains(q.toLowerCase()),
-                  itemLabel: (p) => p.name,
-                  itemSubtitle: (p) => '${p.formattedDiscountValue(currencyFormat)} • ${p.status}',
-                  onSelected: (p) => setState(() => _searchQuery = p.name),
-                  onSubmitted: (val) => setState(() => _searchQuery = val),
-                  onCleared: () => setState(() => _searchQuery = ''),
+                  onChanged: (val) => _searchDebounce.onChanged(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
+                  onSubmitted: (val) => _searchDebounce.submit(
+                    val,
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
+                  onCleared: () => _searchDebounce.submit(
+                    '',
+                    currentQuery: _searchQuery,
+                    onSearch: _applySearchQuery,
+                  ),
                 ),
                 filters: [
                   AppDropdown<String>(
+                    height: 40,
                     value: _selectedDiscountType,
-                    labelText: 'Loại giảm giá',
                     items: const [
-                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả loại')),
-                      DropdownMenuItem(value: 'PERCENTAGE', child: Text('Phần trăm (%)')),
-                      DropdownMenuItem(value: 'FIXED_AMOUNT', child: Text('Tiền cố định (VNĐ)')),
+                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả loại', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'PERCENTAGE', child: Text('Phần trăm', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'FIXED_AMOUNT', child: Text('Tiền cố định', overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (val) {
-                      if (val != null) setState(() => _selectedDiscountType = val);
+                      if (val != null) {
+                        setState(() {
+                          _selectedDiscountType = val;
+                          _currentPage = 1;
+                        });
+                      }
                     },
                   ),
                   AppDropdown<String>(
+                    height: 40,
                     value: _selectedStatus,
-                    labelText: 'Trạng thái',
                     items: const [
-                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả trạng thái')),
-                      DropdownMenuItem(value: 'ACTIVE', child: Text('Đang diễn ra (ACTIVE)')),
-                      DropdownMenuItem(value: 'UPCOMING', child: Text('Sắp diễn ra (UPCOMING)')),
-                      DropdownMenuItem(value: 'EXPIRED', child: Text('Đã hết hạn (EXPIRED)')),
+                      DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả trạng thái', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'ACTIVE', child: Text('Đang diễn ra', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'UPCOMING', child: Text('Sắp diễn ra', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'EXPIRED', child: Text('Đã hết hạn', overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (val) {
-                      if (val != null) setState(() => _selectedStatus = val);
+                      if (val != null) {
+                        setState(() {
+                          _selectedStatus = val;
+                          _currentPage = 1;
+                        });
+                      }
                     },
                   ),
                   _buildDateRangeFilter(
@@ -223,252 +444,159 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                     textSecondary: textSecondary,
                   ),
                 ],
-                secondaryRow: _hasActiveFilters
-                    ? Row(
-                        children: [
-                          Text('Đang áp dụng lọc:', style: TextStyle(fontSize: 11.5, color: textSecondary, fontWeight: FontWeight.w500)),
-                          const SizedBox(width: 8),
-                          if (_selectedDateRange != null)
-                            Chip(
-                              label: Text(
-                                'Thời gian: ${dateFormatDate.format(_selectedDateRange!.start)} - ${dateFormatDate.format(_selectedDateRange!.end)}',
-                                style: const TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w600),
-                              ),
-                              backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-                              side: BorderSide.none,
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              deleteIcon: const Icon(Icons.close, size: 14, color: AppColors.primary),
-                              onDeleted: () {
-                                setState(() {
-                                  _selectedDateRange = null;
-                                  _currentPage = 1;
-                                });
-                              },
-                            ),
-                          const Spacer(),
-                          TextButton.icon(
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            icon: const Icon(Icons.refresh_rounded, size: 14, color: AppColors.danger),
-                            label: const Text('Đặt lại bộ lọc', style: TextStyle(fontSize: 11.5, color: AppColors.danger)),
-                            onPressed: () {
-                              setState(() {
-                                _searchCtrl.clear();
-                                _searchQuery = '';
-                                _selectedDiscountType = 'Tất cả';
-                                _selectedStatus = 'Tất cả';
-                                _selectedDateRange = null;
-                                _currentPage = 1;
-                              });
-                            },
-                          ),
-                        ],
-                      )
-                    : null,
-              ),
-
-              // Data Table Container
-              Flexible(
-                child: SmoothLoadingWrapper(
-                  isLoading: isLoading,
-                  hasData: hasData,
-                  initialMinHeight: 380,
-                  child: DataTableContainer(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Flexible(
-                        child: paginatedPromotions.isEmpty
-                            ? const EmptyState(
-                                icon: Icons.local_offer_outlined,
-                                title: 'Không tìm thấy chương trình khuyến mãi nào',
-                                message: 'Thử thay đổi bộ lọc hoặc tạo chương trình mới.',
-                              )
-                            : SingleChildScrollView(
-                                scrollDirection: Axis.vertical,
-                                child: ScrollableTableWrapper(
-                                  child: DataTable(
-                                      showCheckboxColumn: false,
-                                      headingRowColor: WidgetStateProperty.all(
-                                        isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                                      ),
-                                      headingRowHeight: 38,
-                                      dataRowMinHeight: 44,
-                                      dataRowMaxHeight: 48,
-                                      columns: [
-                                        DataColumn(label: Text('Tên chương trình', style: TextStyle(fontWeight: FontWeight.w800, color: textPrimary, fontSize: 12))),
-                                        DataColumn(label: Text('Mức giảm', style: TextStyle(fontWeight: FontWeight.w800, color: textPrimary, fontSize: 12))),
-                                        DataColumn(label: Text('Trạng thái', style: TextStyle(fontWeight: FontWeight.w800, color: textPrimary, fontSize: 12))),
-                                        DataColumn(label: Text('Thao tác', style: TextStyle(fontWeight: FontWeight.w800, color: textPrimary, fontSize: 12))),
-                                      ],
-                                      rows: paginatedPromotions.map((promo) {
-                                        return DataRow(
-                                          onSelectChanged: (_) => _showPromotionDetailsDialog(context, apiService, authProvider.token, promo.promotionId),
-                                          color: WidgetStateProperty.resolveWith<Color?>((states) {
-                                            if (states.contains(WidgetState.pressed)) {
-                                              return isDark ? AppColors.primary.withValues(alpha: 0.22) : const Color(0xFFDBEAFE);
-                                            }
-                                            if (states.contains(WidgetState.hovered)) {
-                                              return isDark ? const Color(0xFF1E293B).withValues(alpha: 0.6) : const Color(0xFFF8FAFC);
-                                            }
-                                            return null;
-                                          }),
-                                          cells: [
-                                            // 1. Tên chương trình & Mô tả (rút gọn ... nếu quá dài)
-                                            DataCell(
-                                              ConstrainedBox(
-                                                constraints: const BoxConstraints(maxWidth: 340),
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                  mainAxisAlignment: MainAxisAlignment.center,
-                                                  children: [
-                                                    Text(
-                                                      promo.name,
-                                                      style: TextStyle(fontWeight: FontWeight.w600, color: textPrimary, fontSize: 13),
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
-                                                    ),
-                                                    if (promo.description.isNotEmpty)
-                                                      Text(
-                                                        promo.description,
-                                                        style: TextStyle(color: textSecondary, fontSize: 11),
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow.ellipsis,
-                                                      ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                            // 2. Mức giảm (chỉ hiển thị số tiền/phần trăm, bỏ nhãn badge % và VNĐ)
-                                            DataCell(
-                                              Text(
-                                                '-${promo.formattedDiscountValue(currencyFormat)}',
-                                                style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.success, fontSize: 13),
-                                              ),
-                                            ),
-                                            // 3. Trạng thái (chỉ hiển thị Badge sạch sẽ, đồng nhất)
-                                            DataCell(_buildStatusChip(promo)),
-                                            // 4. Thao tác (Đồng nhất với bảng Sản phẩm: [Sửa] [Switch Toggle] [Xóa])
-                                            DataCell(
-                                              Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  if (authProvider.can('Promotions.Update')) ...[
-                                                    Tooltip(
-                                                      message: 'Chỉnh sửa chương trình',
-                                                      child: IconButton(
-                                                        icon: Icon(Icons.edit_outlined, size: 16, color: textSecondary),
-                                                        padding: EdgeInsets.zero,
-                                                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                                                        onPressed: () => _showCreateOrEditDialog(context, apiService, authProvider.token, existingPromoId: promo.promotionId),
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 2),
-                                                    Tooltip(
-                                                      message: promo.isActive ? 'Tạm dừng khuyến mãi (Gạt để tắt)' : 'Kích hoạt khuyến mãi (Gạt để bật)',
-                                                      child: Transform.scale(
-                                                        scale: 0.7,
-                                                        child: Switch(
-                                                          value: promo.isActive,
-                                                          activeThumbColor: AppColors.primary,
-                                                          onChanged: _togglingPromoIds.contains(promo.promotionId)
-                                                              ? null
-                                                              : (val) async {
-                                                                  setState(() {
-                                                                    _togglingPromoIds.add(promo.promotionId);
-                                                                  });
-                                                                  try {
-                                                                    final res = await apiService.togglePromotionActive(promo.promotionId, token: authProvider.token);
-                                                                    if (context.mounted) {
-                                                                      if (res.success) {
-                                                                        AppToast.success(context, res.message.isNotEmpty ? res.message : 'Thao tác thành công!');
-                                                                      } else {
-                                                                        AppToast.error(context, res.message.isNotEmpty ? res.message : 'Thao tác thất bại!');
-                                                                      }
-                                                                    }
-                                                                  } finally {
-                                                                    if (mounted) {
-                                                                      setState(() {
-                                                                        _togglingPromoIds.remove(promo.promotionId);
-                                                                      });
-                                                                    }
-                                                                  }
-                                                                },
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 2),
-                                                  ],
-                                                  if (authProvider.can('Promotions.Delete'))
-                                                    Tooltip(
-                                                      message: 'Xóa khuyến mãi',
-                                                      child: IconButton(
-                                                        icon: const Icon(Icons.delete_outline_rounded, size: 16, color: AppColors.danger),
-                                                        padding: EdgeInsets.zero,
-                                                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                                                        onPressed: () => _confirmDeletePromotion(context, apiService, authProvider.token, promo),
-                                                      ),
-                                                    ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        );
-                                      }).toList(),
-                                    ),
-                                  ),
-                                ),
-                      ),
-                      if (totalItems > 0)
-                        AppPagination(
-                          currentPage: safePage,
-                          totalPages: totalPages,
-                          totalItems: totalItems,
-                          itemsPerPage: _itemsPerPage,
-                          onPageChanged: (page) => setState(() => _currentPage = page),
-                          onItemsPerPageChanged: (items) => setState(() {
-                            _itemsPerPage = items;
-                            _currentPage = 1;
-                          }),
-                        ),
-                    ],
-                  ),
-                ),
-                ),
               ),
             ],
           ),
+          bodyWrapper: (child) => SmoothLoadingWrapper(
+            isLoading: isLoading,
+            hasData: hasData,
+            initialMinHeight: 420,
+            child: child,
+          ),
+          leftTable: leftContent,
+          rightPanel: rightPanel,
         );
       },
     );
   }
 
-  Widget _buildDiscountTypeChip(String type) {
-    if (type == 'PERCENTAGE') {
-      return const StatusBadge(label: 'Phần trăm (%)', isInfo: true);
+  Widget _buildLeftContent({
+    required BuildContext context,
+    required ApiService apiService,
+    required AuthProvider authProvider,
+    required List<Promotion> paginatedPromotions,
+    required int totalItems,
+    required int safePage,
+    required int totalPages,
+    required bool canUpdate,
+    required bool canDelete,
+  }) {
+    if (paginatedPromotions.isEmpty) {
+      return const DataTableContainer(
+        child: EmptyState(
+          icon: Icons.local_offer_outlined,
+          title: 'Không tìm thấy chương trình khuyến mãi nào',
+          message: 'Thử thay đổi bộ lọc hoặc tạo chương trình mới.',
+        ),
+      );
     }
-    return const StatusBadge(label: 'Tiền cố định (VNĐ)', isWarning: true);
+
+    return PromotionDataTable(
+      paginatedPromotions: paginatedPromotions,
+      selectedPromoId: _selectedPromo?.promotionId,
+      totalItems: totalItems,
+      safePage: safePage,
+      totalPages: totalPages,
+      itemsPerPage: _itemsPerPage,
+      canUpdate: canUpdate,
+      canDelete: canDelete,
+      togglingPromoIds: _togglingPromoIds,
+      onRowTap: (promo) => _toggleQuickView(promo, apiService, authProvider.token),
+      onEdit: (promo) => _showCreateOrEditDialog(
+        context,
+        apiService,
+        authProvider.token,
+        existingPromoId: promo.promotionId,
+      ),
+      onToggleActive: (promo) => _togglePromotionActive(
+        context,
+        apiService,
+        authProvider.token,
+        promo,
+      ),
+      onDelete: (promo) => _confirmDeletePromotion(
+        context,
+        apiService,
+        authProvider.token,
+        promo,
+      ),
+      onPageChanged: (page) => setState(() => _currentPage = page),
+      onItemsPerPageChanged: (items) => setState(() {
+        _itemsPerPage = items;
+        _currentPage = 1;
+      }),
+    );
   }
 
-  Widget _buildStatusChip(Promotion promo) {
-    if (!promo.isActive) {
-      return const StatusBadge(label: 'Tạm dừng', isWarning: true);
+  Widget _buildRightPanel({
+    required BuildContext context,
+    required ApiService apiService,
+    required AuthProvider authProvider,
+    required List<Promotion> allPromotions,
+    required bool canUpdate,
+    required bool canDelete,
+  }) {
+    if (_selectedPromo == null) {
+      return const PromotionQuickViewPlaceholder(
+        key: ValueKey('promotion_quick_view_placeholder'),
+      );
     }
-    switch (promo.status.toUpperCase()) {
-      case 'ACTIVE':
-        return const StatusBadge(label: 'Đang diễn ra', isSuccess: true);
-      case 'UPCOMING':
-        return const StatusBadge(label: 'Sắp diễn ra', isInfo: true);
-      case 'EXPIRED':
-        return const StatusBadge(label: 'Đã hết hạn', isDanger: true);
-      default:
-        return StatusBadge(label: promo.status);
-    }
+
+    final selected = _selectedPromo!;
+    final cachedDetail = _promoDetailCache[selected.promotionId];
+    final latestSummary = allPromotions.cast<Promotion?>().firstWhere(
+          (p) => p?.promotionId == selected.promotionId,
+          orElse: () => null,
+        );
+
+    final basePromo = cachedDetail ?? selected;
+    final displayPromo = latestSummary != null
+        ? basePromo.copyWith(
+            name: latestSummary.name,
+            description: latestSummary.description,
+            discountType: latestSummary.discountType,
+            discountValue: latestSummary.discountValue,
+            startDate: latestSummary.startDate,
+            endDate: latestSummary.endDate,
+            isActive: latestSummary.isActive,
+            status: latestSummary.status,
+            variantCount: basePromo.variants.isNotEmpty
+                ? basePromo.variants.length
+                : latestSummary.variantCount,
+          )
+        : basePromo;
+
+    return PromotionQuickViewPanel(
+      key: ValueKey('promotion_panel_${displayPromo.promotionId}'),
+      promotion: displayPromo,
+      variants: cachedDetail?.variants ?? displayPromo.variants,
+      isLoadingDetail: _isLoadingDetail,
+      detailError: _quickViewError,
+      isTogglingActive: _togglingPromoIds.contains(displayPromo.promotionId),
+      onRetryDetail: () =>
+          _fetchQuickViewDetail(displayPromo, apiService, authProvider.token),
+      onClose: _closeQuickView,
+      onViewFullDetail: () => _showPromotionDetailsDialog(
+        context,
+        apiService,
+        authProvider.token,
+        displayPromo.promotionId,
+      ),
+      onEdit: canUpdate
+          ? () => _showCreateOrEditDialog(
+                context,
+                apiService,
+                authProvider.token,
+                existingPromoId: displayPromo.promotionId,
+              )
+          : null,
+      onToggleActive: canUpdate
+          ? () => _togglePromotionActive(
+                context,
+                apiService,
+                authProvider.token,
+                displayPromo,
+              )
+          : null,
+      onDelete: canDelete
+          ? () => _confirmDeletePromotion(
+                context,
+                apiService,
+                authProvider.token,
+                displayPromo,
+              )
+          : null,
+    );
   }
 
   Widget _buildDateRangeFilter({
@@ -486,7 +614,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
       onTap: _pickDateRange,
       borderRadius: BorderRadius.circular(6),
       child: Container(
-        height: 44,
+        height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: fillColor,
@@ -539,12 +667,13 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
   }
 
   void _showPromotionDetailsDialog(BuildContext context, ApiService apiService, String? token, int promoId) async {
-    final promo = await apiService.getPromotionById(promoId, token: token);
+    final promo = _promoDetailCache[promoId] ?? await apiService.getPromotionById(promoId, token: token);
     if (!context.mounted) return;
     if (promo == null) {
       AppToast.error(context, 'Không thể tải chi tiết khuyến mãi.');
       return;
     }
+    _promoDetailCache[promoId] = promo;
 
     final isDark = Provider.of<ThemeProvider>(context, listen: false).isDarkMode;
     final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
@@ -567,7 +696,7 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            _buildStatusChip(promo),
+            PromotionStatusBadge(promotion: promo),
           ],
         ),
         content: SizedBox(
@@ -590,17 +719,29 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                       children: [
                         Text('Mức giảm giá: ', style: TextStyle(fontSize: 12, color: textSecondary)),
                         Text(
-                          promo.formattedDiscountValue(currencyFormat),
+                          '-${promo.formattedDiscountValue(currencyFormat)}',
                           style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.success, fontSize: 13),
                         ),
                         const SizedBox(width: 8),
-                        _buildDiscountTypeChip(promo.discountType),
+                        PromotionDiscountTypeBadge(discountType: promo.discountType),
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      'Thời gian áp dụng: ${dateFormat.format(promo.startDate)}  ➔  ${dateFormat.format(promo.endDate)}',
-                      style: TextStyle(fontSize: 12, color: textSecondary),
+                    Row(
+                      children: [
+                        Text(
+                          'Thời gian áp dụng: ${dateFormat.format(promo.startDate)}',
+                          style: TextStyle(fontSize: 12, color: textSecondary),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Icon(Icons.arrow_forward_rounded, size: 13, color: textSecondary),
+                        ),
+                        Text(
+                          dateFormat.format(promo.endDate),
+                          style: TextStyle(fontSize: 12, color: textSecondary),
+                        ),
+                      ],
                     ),
                     if (promo.description.isNotEmpty) ...[
                       const SizedBox(height: 6),
@@ -631,10 +772,23 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                             title: Text(item.fullName, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: textPrimary)),
                             subtitle: Row(
                               children: [
-                                Text('Giá gốc: ${currencyFormat.format(item.originalPrice)}', style: TextStyle(fontSize: 11, color: textSecondary)),
-                                const SizedBox(width: 6),
+                                Text('Giá gốc: ', style: TextStyle(fontSize: 11, color: textSecondary)),
                                 Text(
-                                  '➔ ${currencyFormat.format(item.promotionalPrice)}',
+                                  currencyFormat.format(item.originalPrice),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: textSecondary,
+                                    decoration: item.promotionalPrice < item.originalPrice
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                                  child: Icon(Icons.arrow_forward_rounded, size: 12, color: textSecondary),
+                                ),
+                                Text(
+                                  currencyFormat.format(item.promotionalPrice),
                                   style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.success),
                                 ),
                               ],
@@ -683,8 +837,12 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
         token: token,
         onSaved: () {
           setState(() {
+            _promoDetailCache.clear();
             _loadData();
           });
+          if (_selectedPromo != null) {
+            _fetchQuickViewDetail(_selectedPromo!, apiService, token);
+          }
         },
       ),
     );
@@ -703,13 +861,23 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
             variant: AppButtonVariant.danger,
             onPressed: () async {
               Navigator.pop(ctx);
-              final res = await apiService.deletePromotion(promo.promotionId, token: token);
-              if (context.mounted) {
+              _deletingPromoId = promo.promotionId;
+              try {
+                final res = await apiService.deletePromotion(promo.promotionId, token: token);
+                if (!context.mounted) return;
                 if (res.success) {
+                  setState(() {
+                    _promoDetailCache.remove(promo.promotionId);
+                    if (_selectedPromo?.promotionId == promo.promotionId) {
+                      _clearQuickViewState();
+                    }
+                  });
                   AppToast.success(context, res.message.isNotEmpty ? res.message : 'Xóa khuyến mãi thành công!');
                 } else {
                   AppToast.error(context, res.message.isNotEmpty ? res.message : 'Xóa khuyến mãi thất bại!');
                 }
+              } finally {
+                _deletingPromoId = null;
               }
             },
           ),
@@ -788,6 +956,9 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
     final isEditing = promo != null;
 
     String formatDiscountInit(double val) {
+      if (promo!.discountType == 'FIXED_AMOUNT') {
+        return NumberFormat('#,###', 'en_US').format(val.round());
+      }
       if (val == val.roundToDouble()) {
         return val.toInt().toString();
       }
@@ -905,16 +1076,18 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
     });
   }
 
-  double _parseDiscountValue() {
+  double? _parseDiscountValueStrict() {
     final text = _discountValCtrl.text.trim();
-    if (text.isEmpty) return 0;
+    if (text.isEmpty) return null;
     if (_discountType == 'PERCENTAGE') {
-      return double.tryParse(text.replaceAll(',', '.')) ?? 0;
+      return double.tryParse(text.replaceAll(',', '.'));
     } else {
       final cleaned = text.replaceAll(',', '').replaceAll('.', '');
-      return double.tryParse(cleaned) ?? 0;
+      return cleaned.isNotEmpty ? double.tryParse(cleaned) : null;
     }
   }
+
+  double _parseDiscountValue() => _parseDiscountValueStrict() ?? 0;
 
   double _calculatePromoPrice(double originalPrice) {
     final dVal = _parseDiscountValue();
@@ -937,7 +1110,17 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
       return;
     }
 
-    final dVal = _parseDiscountValue();
+    if (_discountValCtrl.text.trim().isEmpty) {
+      AppToast.warning(context, 'Vui lòng nhập mức giảm giá');
+      return;
+    }
+
+    final dVal = _parseDiscountValueStrict();
+    if (dVal == null || dVal.isNaN || dVal.isInfinite) {
+      AppToast.warning(context, 'Mức giảm giá phải là số hợp lệ');
+      return;
+    }
+
     if (dVal <= 0) {
       AppToast.warning(context, 'Mức giảm giá phải lớn hơn 0');
       return;
@@ -951,6 +1134,20 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
     if (_selectedVariantIds.isEmpty) {
       AppToast.warning(context, 'Vui lòng chọn ít nhất một sản phẩm để áp dụng khuyến mãi');
       return;
+    }
+
+    if (_discountType == 'FIXED_AMOUNT') {
+      for (final variant in _availableVariants) {
+        if (_selectedVariantIds.contains(variant.variantId) &&
+            variant.price > 0 &&
+            dVal >= variant.price) {
+          AppToast.warning(
+            context,
+            'Mức giảm (${currencyFormat.format(dVal)}) phải nhỏ hơn giá gốc của "${variant.productName}" (${currencyFormat.format(variant.price)})',
+          );
+          return;
+        }
+      }
     }
 
     setState(() => _isSaving = true);
@@ -1082,11 +1279,16 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
                             value: _discountType,
                             labelText: 'Loại giảm giá (*)',
                             items: const [
-                              DropdownMenuItem(value: 'PERCENTAGE', child: Text('Phần trăm (%)')),
-                              DropdownMenuItem(value: 'FIXED_AMOUNT', child: Text('Cố định (VNĐ)')),
+                              DropdownMenuItem(value: 'PERCENTAGE', child: Text('Phần trăm')),
+                              DropdownMenuItem(value: 'FIXED_AMOUNT', child: Text('Tiền cố định')),
                             ],
                             onChanged: (v) {
-                              if (v != null) setState(() => _discountType = v);
+                              if (v != null && v != _discountType) {
+                                setState(() {
+                                  _discountType = v;
+                                  _discountValCtrl.clear();
+                                });
+                              }
                             },
                           ),
                         ),
@@ -1095,8 +1297,11 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
                           child: AppTextField(
                             controller: _discountValCtrl,
                             keyboardType: TextInputType.number,
-                            labelText: _discountType == 'PERCENTAGE' ? 'Mức giảm (%)(*)' : 'Mức giảm (VNĐ)(*)',
-                            hintText: _discountType == 'PERCENTAGE' ? 'Ví dụ: 15' : 'Ví dụ: 500000',
+                            inputFormatters: _discountType == 'FIXED_AMOUNT'
+                                ? [CurrencyInputFormatter()]
+                                : [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                            labelText: _discountType == 'PERCENTAGE' ? 'Mức giảm (%)(*)' : 'Mức giảm (*)',
+                            hintText: _discountType == 'PERCENTAGE' ? 'Ví dụ: 15' : 'Ví dụ: 500,000',
                             onChanged: (_) => setState(() {}),
                           ),
                         ),
@@ -1434,7 +1639,9 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
                                               style: TextStyle(
                                                 fontSize: 10.5,
                                                 color: textSecondary,
-                                                decoration: isAdded && dVal > 0 ? TextDecoration.lineThrough : null,
+                                                decoration: dVal > 0 && promoPrice < item.price
+                                                    ? TextDecoration.lineThrough
+                                                    : null,
                                               ),
                                             ),
                                             if (dVal > 0) ...[
@@ -1592,7 +1799,17 @@ class _PromotionFormDialogState extends State<_PromotionFormDialog> {
                                   ),
                                   subtitle: Row(
                                     children: [
-                                      Text('Giá gốc: ${currencyFormat.format(item.price)}', style: TextStyle(fontSize: 11, color: textSecondary)),
+                                      Text('Giá gốc: ', style: TextStyle(fontSize: 11, color: textSecondary)),
+                                      Text(
+                                        currencyFormat.format(item.price),
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: textSecondary,
+                                          decoration: dVal > 0 && promoPrice < item.price
+                                              ? TextDecoration.lineThrough
+                                              : null,
+                                        ),
+                                      ),
                                       if (dVal > 0) ...[
                                         const SizedBox(width: 4),
                                         Text(
