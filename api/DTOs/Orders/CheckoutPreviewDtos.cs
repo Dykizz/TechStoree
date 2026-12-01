@@ -1,4 +1,18 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace WebBanHang.Api.DTOs.Orders;
+
+/// <summary>
+/// Thông tin sản phẩm mua ngay trực tiếp (không thông qua giỏ hàng)
+/// </summary>
+public class DirectCheckoutItemDto
+{
+    [Range(1, int.MaxValue, ErrorMessage = "Mã biến thể không hợp lệ.")]
+    public int VariantId { get; set; }
+
+    [Range(1, 1000, ErrorMessage = "Số lượng phải từ 1 đến 1000.")]
+    public int Quantity { get; set; } = 1;
+}
 
 /// <summary>
 /// Yêu cầu tính thử chi phí đơn hàng trước khi bấm Đặt hàng
@@ -10,6 +24,11 @@ public class CheckoutPreviewRequestDto
     /// </summary>
     /// <example>[1, 2]</example>
     public List<int>? CartItemIds { get; set; }
+
+    /// <summary>
+    /// Sản phẩm mua ngay trực tiếp (nếu có sẽ bỏ qua giỏ hàng)
+    /// </summary>
+    public DirectCheckoutItemDto? DirectItem { get; set; }
 
     /// <summary>
     /// Mã giảm giá áp dụng (nếu có)

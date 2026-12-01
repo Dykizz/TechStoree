@@ -7,45 +7,36 @@ using WebBanHang.Api.Enums;
 using WebBanHang.Api.Exceptions;
 using WebBanHang.Api.Extensions;
 using WebBanHang.Api.Models;
+using WebBanHang.Api.Services.Caching;
 using WebBanHang.Api.Services.Interfaces;
 
 namespace WebBanHang.Api.Services;
 
-public class OrderService(AppDbContext dbContext, IVoucherService voucherService, IInvoiceService invoiceService) : IOrderService
+public class OrderService(
+    AppDbContext dbContext,
+    IVoucherService voucherService,
+    IInvoiceService invoiceService,
+    ICacheService cache) : IOrderService
 {
     public async Task<CheckoutPreviewDto> PreviewCheckoutAsync(int userId, CheckoutPreviewRequestDto request)
     {
         var now = DateTime.UtcNow;
 
-        var cart = await dbContext.Carts
-            .AsNoTracking()
-            .Include(c => c.Items)
-                .ThenInclude(i => i.Variant)
-                    .ThenInclude(v => v!.Product)
-            .Include(c => c.Items)
-                .ThenInclude(i => i.Variant)
-                    .ThenInclude(v => v!.Promotions)
-            .FirstOrDefaultAsync(c => c.UserId == userId)
-            ?? throw new NotFoundException("Không tìm thấy giỏ hàng của người dùng.");
+        var (lines, _, _) = await ResolveCheckoutLinesAsync(
+            userId,
+            request.CartItemIds,
+            request.DirectItem,
+            trackCartForRemoval: false);
 
-        var selectedItems = FilterSelectedCartItems(cart.Items, request.CartItemIds);
-        if (selectedItems.Count == 0)
+        var previewItems = new List<CheckoutItemPreviewDto>(lines.Count);
+
+        foreach (var (variant, quantity, cartItemId) in lines)
         {
-            throw new BadRequestException("Giỏ hàng của bạn đang trống hoặc không có sản phẩm nào được chọn.");
-        }
-
-        var previewItems = new List<CheckoutItemPreviewDto>(selectedItems.Count);
-
-        foreach (var item in selectedItems)
-        {
-            var variant = item.Variant
-                ?? throw new BadRequestException($"Không tìm thấy thông tin biến thể sản phẩm (Mã {item.VariantId}).");
-
             var (unitPrice, promoDiscount, promoId, promoName) = CalculateItemPricing(variant, now);
 
             previewItems.Add(new CheckoutItemPreviewDto
             {
-                CartItemId = item.CartItemId,
+                CartItemId = cartItemId ?? 0,
                 VariantId = variant.VariantId,
                 ProductId = variant.ProductId,
                 ProductName = variant.Product?.ProductName ?? variant.VariantName,
@@ -56,7 +47,7 @@ public class OrderService(AppDbContext dbContext, IVoucherService voucherService
                 PromotionId = promoId,
                 PromotionName = promoName,
                 PromotionDiscount = promoDiscount,
-                Quantity = item.Quantity,
+                Quantity = quantity,
                 StockQuantity = variant.StockQuantity
             });
         }
@@ -103,32 +94,19 @@ public class OrderService(AppDbContext dbContext, IVoucherService voucherService
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync();
 
-        // 1. Tải giỏ hàng cùng đầy đủ liên kết để trừ tồn kho và xóa mặt hàng
-        var cart = await dbContext.Carts
-            .Include(c => c.Items)
-                .ThenInclude(i => i.Variant)
-                    .ThenInclude(v => v!.Product)
-            .Include(c => c.Items)
-                .ThenInclude(i => i.Variant)
-                    .ThenInclude(v => v!.Promotions)
-            .FirstOrDefaultAsync(c => c.UserId == userId)
-            ?? throw new NotFoundException("Không tìm thấy giỏ hàng của bạn.");
-
-        var selectedItems = FilterSelectedCartItems(cart.Items, request.CartItemIds);
-        if (selectedItems.Count == 0)
-        {
-            throw new BadRequestException("Giỏ hàng của bạn đang trống hoặc không có sản phẩm nào được chọn để thanh toán.");
-        }
+        // 1. Nạp danh sách sản phẩm cần đặt (DirectItem hoặc từ Giỏ hàng)
+        var (lines, cart, selectedItems) = await ResolveCheckoutLinesAsync(
+            userId,
+            request.CartItemIds,
+            request.DirectItem,
+            trackCartForRemoval: true);
 
         // 2. Sắp xếp theo VariantId (ngăn chặn Deadlock khi nhiều người cùng mua) & Trừ kho nguyên tử
-        var orderedItems = selectedItems.OrderBy(i => i.VariantId).ToList();
-        var orderItems = new List<OrderItem>(orderedItems.Count);
+        var orderedLines = lines.OrderBy(l => l.Variant.VariantId).ToList();
+        var orderItems = new List<OrderItem>(orderedLines.Count);
 
-        foreach (var item in orderedItems)
+        foreach (var (variant, quantity, _) in orderedLines)
         {
-            var variant = item.Variant
-                ?? throw new BadRequestException($"Không tìm thấy dữ liệu biến thể sản phẩm (Mã {item.VariantId}).");
-
             if (!variant.IsActive || (variant.Product != null && !variant.Product.IsActive))
             {
                 throw new BadRequestException($"Sản phẩm '{variant.Product?.ProductName ?? variant.VariantName}' hiện đang tạm ngừng kinh doanh.");
@@ -137,8 +115,8 @@ public class OrderService(AppDbContext dbContext, IVoucherService voucherService
             // Trừ tồn kho nguyên tử (Atomic Update) - Khóa dòng trực tiếp ở Postgres:
             // Nếu 2 người mua cùng lúc, ai đến trước sẽ trừ trước, người sau thấy StockQuantity không đủ sẽ fail ngay lập tức
             var affectedRows = await dbContext.ProductVariants
-                .Where(v => v.VariantId == variant.VariantId && v.StockQuantity >= item.Quantity)
-                .ExecuteUpdateAsync(s => s.SetProperty(v => v.StockQuantity, v => v.StockQuantity - item.Quantity));
+                .Where(v => v.VariantId == variant.VariantId && v.StockQuantity >= quantity)
+                .ExecuteUpdateAsync(s => s.SetProperty(v => v.StockQuantity, v => v.StockQuantity - quantity));
 
             if (affectedRows == 0)
             {
@@ -160,8 +138,8 @@ public class OrderService(AppDbContext dbContext, IVoucherService voucherService
                 PromotionId = promoId,
                 PromotionName = promoName,
                 PromotionDiscount = promoDiscount,
-                Quantity = item.Quantity,
-                TotalPrice = unitPrice * item.Quantity
+                Quantity = quantity,
+                TotalPrice = unitPrice * quantity
             });
         }
 
@@ -263,17 +241,27 @@ public class OrderService(AppDbContext dbContext, IVoucherService voucherService
             userVoucher.OrderId = order.OrderId;
         }
 
-        // 6. Xóa các món đã mua khỏi giỏ hàng
-        foreach (var item in selectedItems)
+        // 6. Xóa các món đã mua khỏi giỏ hàng (bỏ qua nếu mua ngay trực tiếp)
+        if (cart != null && selectedItems.Count > 0)
         {
-            cart.Items.Remove(item);
-            dbContext.CartItems.Remove(item);
+            foreach (var item in selectedItems)
+            {
+                cart.Items.Remove(item);
+                dbContext.CartItems.Remove(item);
+            }
+
+            cart.UpdatedAt = now;
+            await dbContext.SaveChangesAsync();
         }
 
-        cart.UpdatedAt = now;
-        await dbContext.SaveChangesAsync();
-
         await transaction.CommitAsync();
+
+        // Xóa cache sản phẩm (và voucher nếu có dùng) để tồn kho cập nhật ngay lập tức
+        cache.RemoveByPrefix(CacheKeys.Products.Prefix);
+        if (order.VoucherId.HasValue)
+        {
+            cache.RemoveByPrefix(CacheKeys.Vouchers.Prefix);
+        }
 
         return (await GetOrderByIdAsync(order.OrderId))!;
     }
@@ -441,6 +429,12 @@ public class OrderService(AppDbContext dbContext, IVoucherService voucherService
         await dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
 
+        cache.RemoveByPrefix(CacheKeys.Products.Prefix);
+        if (order.VoucherId.HasValue)
+        {
+            cache.RemoveByPrefix(CacheKeys.Vouchers.Prefix);
+        }
+
         return (await GetOrderByIdAsync(order.OrderId, includeCostInfo: isAdmin))!;
     }
 
@@ -512,6 +506,12 @@ public class OrderService(AppDbContext dbContext, IVoucherService voucherService
 
         await dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
+
+        cache.RemoveByPrefix(CacheKeys.Products.Prefix);
+        if (order.VoucherId.HasValue)
+        {
+            cache.RemoveByPrefix(CacheKeys.Vouchers.Prefix);
+        }
 
         return (await GetOrderByIdAsync(order.OrderId, includeCostInfo: true))!;
     }
@@ -761,6 +761,78 @@ public class OrderService(AppDbContext dbContext, IVoucherService voucherService
             "orderstatus" => filter.IsAscending ? query.OrderBy(o => o.OrderStatus) : query.OrderByDescending(o => o.OrderStatus),
             _ => filter.IsAscending ? query.OrderBy(o => o.CreatedAt) : query.OrderByDescending(o => o.CreatedAt)
         };
+    }
+
+    private async Task<(
+        List<(ProductVariant Variant, int Quantity, int? CartItemId)> Lines,
+        Cart? Cart,
+        List<CartItem> SelectedCartItems)> ResolveCheckoutLinesAsync(
+        int userId,
+        List<int>? cartItemIds,
+        DirectCheckoutItemDto? directItem,
+        bool trackCartForRemoval)
+    {
+        if (directItem != null)
+        {
+            if (directItem.Quantity <= 0)
+            {
+                throw new BadRequestException("Số lượng sản phẩm mua ngay phải lớn hơn 0.");
+            }
+
+            var variant = await dbContext.ProductVariants
+                .AsNoTracking()
+                .Include(v => v.Product)
+                .Include(v => v.Promotions)
+                .FirstOrDefaultAsync(v => v.VariantId == directItem.VariantId)
+                ?? throw new BadRequestException($"Không tìm thấy thông tin biến thể sản phẩm (Mã {directItem.VariantId}).");
+
+            if (!variant.IsActive || (variant.Product != null && !variant.Product.IsActive))
+            {
+                throw new BadRequestException($"Sản phẩm '{variant.Product?.ProductName ?? variant.VariantName}' hiện đang tạm ngừng kinh doanh.");
+            }
+
+            if (variant.StockQuantity < directItem.Quantity)
+            {
+                throw new BadRequestException($"Sản phẩm '{variant.Product?.ProductName ?? variant.VariantName}' chỉ còn {variant.StockQuantity} sản phẩm khả dụng.");
+            }
+
+            return (
+                new List<(ProductVariant, int, int?)> { (variant, directItem.Quantity, null) },
+                null,
+                new List<CartItem>());
+        }
+
+        IQueryable<Cart> cartQuery = dbContext.Carts
+            .Include(c => c.Items)
+                .ThenInclude(i => i.Variant)
+                    .ThenInclude(v => v!.Product)
+            .Include(c => c.Items)
+                .ThenInclude(i => i.Variant)
+                    .ThenInclude(v => v!.Promotions);
+
+        if (!trackCartForRemoval)
+        {
+            cartQuery = cartQuery.AsNoTracking();
+        }
+
+        var cart = await cartQuery.FirstOrDefaultAsync(c => c.UserId == userId)
+            ?? throw new NotFoundException("Không tìm thấy giỏ hàng của người dùng.");
+
+        var selectedItems = FilterSelectedCartItems(cart.Items, cartItemIds);
+        if (selectedItems.Count == 0)
+        {
+            throw new BadRequestException("Giỏ hàng của bạn đang trống hoặc không có sản phẩm nào được chọn.");
+        }
+
+        var lines = new List<(ProductVariant, int, int?)>(selectedItems.Count);
+        foreach (var item in selectedItems)
+        {
+            var variant = item.Variant
+                ?? throw new BadRequestException($"Không tìm thấy thông tin biến thể sản phẩm (Mã {item.VariantId}).");
+            lines.Add((variant, item.Quantity, item.CartItemId));
+        }
+
+        return (lines, cart, selectedItems);
     }
 
     /// Truy vấn cơ bản chi tiết đơn hàng (kèm User, UpdatedByUser và Items)
