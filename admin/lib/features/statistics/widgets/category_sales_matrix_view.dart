@@ -145,7 +145,7 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
     final paginatedList = filtered.skip((safePage - 1) * _itemsPerPage).take(_itemsPerPage).toList();
 
     // Summary totals
-    double totalQ1 = 0, totalQ2 = 0, totalQ3 = 0, totalQ4 = 0, grandTotalQ = 0;
+    double totalQ1 = 0, totalQ2 = 0, totalQ3 = 0, totalQ4 = 0, grandTotalQ = 0, totalShareQ = 0;
     double totalY1 = 0, totalY2 = 0, totalY3 = 0, grandTotal3Y = 0;
     for (final c in filtered) {
       totalQ1 += c.q1;
@@ -153,6 +153,7 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
       totalQ3 += c.q3;
       totalQ4 += c.q4;
       grandTotalQ += c.totalQuarterly;
+      totalShareQ += c.sharePercentage;
       totalY1 += c.y2024;
       totalY2 += c.y2025;
       totalY3 += c.y2026;
@@ -416,7 +417,7 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
                                 DataCell(Text(NumberDisplayFormatter.format(totalQ3), style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary))),
                                 DataCell(Text(NumberDisplayFormatter.format(totalQ4), style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary))),
                                 DataCell(Text(NumberDisplayFormatter.format(grandTotalQ), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.primary))),
-                                const DataCell(Text('100.0%', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary))),
+                                DataCell(Text('${grandTotalQ > 0 ? totalShareQ.toStringAsFixed(1) : '0.0'}%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary))),
                               ]
                             : [
                                 const DataCell(SizedBox.shrink()),
