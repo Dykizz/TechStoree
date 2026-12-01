@@ -459,7 +459,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
             children: [
               CircleAvatar(
                 radius: 14,
-                backgroundColor: AppColors.primary.withOpacity(0.15),
+                backgroundColor: AppColors.primary.withValues(alpha: 0.15),
                 child: Text(
                   user.fullName.isNotEmpty ? user.fullName[0].toUpperCase() : 'K',
                   style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 12),

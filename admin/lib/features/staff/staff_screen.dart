@@ -315,7 +315,9 @@ class _StaffScreenState extends State<StaffScreen> {
                                           children: [
                                             CircleAvatar(
                                               radius: 12,
-                                              backgroundColor: u.isLocked ? AppColors.danger.withOpacity(0.15) : _getPrimaryRoleColor(u).withOpacity(0.15),
+                                              backgroundColor: u.isLocked
+                                                  ? AppColors.danger.withValues(alpha: 0.15)
+                                                  : _getPrimaryRoleColor(u).withValues(alpha: 0.15),
                                               child: Text(
                                                 u.fullName.isNotEmpty ? u.fullName[0].toUpperCase() : 'S',
                                                 style: TextStyle(
@@ -509,7 +511,7 @@ class _StaffScreenState extends State<StaffScreen> {
             children: [
               CircleAvatar(
                 radius: 14,
-                backgroundColor: _getPrimaryRoleColor(user).withOpacity(0.15),
+                backgroundColor: _getPrimaryRoleColor(user).withValues(alpha: 0.15),
                 child: Text(
                   user.fullName.isNotEmpty ? user.fullName[0].toUpperCase() : 'S',
                   style: TextStyle(color: _getPrimaryRoleColor(user), fontWeight: FontWeight.bold, fontSize: 12),
@@ -794,7 +796,7 @@ class _StaffScreenState extends State<StaffScreen> {
                           title: const Text('Khóa tài khoản này', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
                           subtitle: const Text('Nhân viên bị khóa sẽ không thể đăng nhập trang quản trị', style: TextStyle(fontSize: 11)),
                           value: isLocked,
-                          activeColor: AppColors.danger,
+                          activeThumbColor: AppColors.danger,
                           onChanged: (val) => setDialogState(() => isLocked = val),
                         ),
                       ],

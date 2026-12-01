@@ -32,7 +32,7 @@ class ProductPriceRange extends StatelessWidget {
     );
 
     final defaultSecondary = secondaryStyle ?? TextStyle(
-      color: baseTextSecondary.withOpacity(0.7),
+      color: baseTextSecondary.withValues(alpha: 0.7),
       fontSize: compact ? 10.5 : 12,
       decoration: TextDecoration.lineThrough,
     );
