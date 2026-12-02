@@ -1,8 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_tokens.dart';
-import '../../../core/providers/theme_provider.dart';
 import '../../../core/utils/date_preset_helper.dart';
 import '../../../core/widgets/advanced_filter_widgets.dart';
 import '../../../core/widgets/app_dropdown.dart';
@@ -46,19 +42,8 @@ class OrderToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Provider.of<ThemeProvider>(context).isDarkMode;
-    final cardBg = isDark ? AppColors.darkCard : AppColors.lightCard;
-    final borderColor = isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-        border: Border.all(color: borderColor),
-      ),
-      child: Row(
-        children: [
+    return Row(
+      children: [
           // 1. Search Field
           Expanded(
             child: AppFilterSearchField(
@@ -123,14 +108,7 @@ class OrderToolbar extends StatelessWidget {
             activeCount: advancedFilterCount,
             onPressed: onToggleAdvancedFilter,
           ),
-
-          // 5. Nút Đặt lại bộ lọc (chỉ hiện khi có active filter)
-          if (hasActiveFilters) ...[
-            const SizedBox(width: 8),
-            FilterResetIconButton(onPressed: onResetFilters),
-          ],
         ],
-      ),
     );
   }
 }

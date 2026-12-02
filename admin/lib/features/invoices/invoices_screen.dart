@@ -380,38 +380,38 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
             onResetFilters: _resetFilters,
           ),
 
-          // 4. Panel lọc nâng cao (Khoảng tiền Min-Max, PTTT, Tag ngày)
-          if (_isAdvancedFilterOpen) ...[
-            const SizedBox(height: 10),
-            InvoiceFilterPanel(
-              minAmountCtrl: _minAmountCtrl,
-              maxAmountCtrl: _maxAmountCtrl,
-              minAmount: _minAmount,
-              maxAmount: _maxAmount,
-              selectedPaymentMethod: _selectedPaymentMethod,
-              selectedDateRange: _selectedDateRange,
-              advancedFilterCount: _advancedFilterCount,
-              onClose: () => setState(() => _isAdvancedFilterOpen = false),
-              onAmountChanged: _onAmountChanged,
-              onAmountSubmitted: _applyCustomAmount,
-              onPricePresetSelected: _applyPricePreset,
-              onPaymentMethodSelected: (method) {
-                setState(() {
-                  _selectedPaymentMethod = method;
-                  _currentPage = 1;
-                });
-                _loadInvoices();
-              },
-              onClearDateRange: () {
-                setState(() {
-                  _selectedDateRange = null;
-                  _selectedDatePreset = 'ALL';
-                  _currentPage = 1;
-                });
-                _loadInvoices();
-              },
-            ),
-          ],
+          // 4. Panel lọc nâng cao (CollapsibleContent có animation đóng/mở mượt mà)
+          InvoiceFilterPanel(
+            isOpen: _isAdvancedFilterOpen,
+            minAmountCtrl: _minAmountCtrl,
+            maxAmountCtrl: _maxAmountCtrl,
+            minAmount: _minAmount,
+            maxAmount: _maxAmount,
+            selectedPaymentMethod: _selectedPaymentMethod,
+            selectedDateRange: _selectedDateRange,
+            advancedFilterCount: _advancedFilterCount,
+            hasActiveFilters: _hasActiveFilters,
+            onClose: () => setState(() => _isAdvancedFilterOpen = false),
+            onResetFilters: _resetFilters,
+            onAmountChanged: _onAmountChanged,
+            onAmountSubmitted: _applyCustomAmount,
+            onPricePresetSelected: _applyPricePreset,
+            onPaymentMethodSelected: (method) {
+              setState(() {
+                _selectedPaymentMethod = method;
+                _currentPage = 1;
+              });
+              _loadInvoices();
+            },
+            onClearDateRange: () {
+              setState(() {
+                _selectedDateRange = null;
+                _selectedDatePreset = 'ALL';
+                _currentPage = 1;
+              });
+              _loadInvoices();
+            },
+          ),
           const SizedBox(height: 12),
         ],
       ),

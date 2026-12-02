@@ -5,6 +5,7 @@ import '../constants/app_colors.dart';
 import '../constants/app_tokens.dart';
 import '../providers/theme_provider.dart';
 import 'app_text_field.dart';
+import 'app_toggle_group.dart';
 
 /// Mô tả một mức giá chọn nhanh trong bộ lọc nâng cao
 class AmountPresetOption {
@@ -15,60 +16,166 @@ class AmountPresetOption {
   const AmountPresetOption(this.label, this.min, this.max);
 }
 
-/// Nút bật/tắt bảng lọc nâng cao kèm badge đếm số điều kiện đang áp dụng
-class FilterToggleButton extends StatelessWidget {
+/// Nút bật/tắt bảng lọc nâng cao dạng Pill Outline kèm badge đếm số điều kiện và chevron xoay mượt.
+class FilterToggleButton extends StatefulWidget {
   final bool isOpen;
   final int activeCount;
   final VoidCallback onPressed;
+  final String label;
+  final double height;
+  final Key? badgeKey;
 
   const FilterToggleButton({
     super.key,
     required this.isOpen,
     required this.activeCount,
     required this.onPressed,
+    this.label = 'Bộ lọc',
+    this.height = 40,
+    this.badgeKey,
   });
+
+  @override
+  State<FilterToggleButton> createState() => _FilterToggleButtonState();
+}
+
+class _FilterToggleButtonState extends State<FilterToggleButton> {
+  bool _isHovered = false;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Provider.of<ThemeProvider>(context).isDarkMode;
-    final borderColor = isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder;
-    final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
-    final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
-    final isHighlighted = isOpen || activeCount > 0;
+    final bgColor = isDark ? AppColors.darkCard : AppColors.lightCard;
+    final hoverBg = isDark
+        ? AppColors.darkCardBorder.withValues(alpha: 0.45)
+        : AppColors.lightBackground;
+    final borderColor = widget.isOpen
+        ? AppColors.primary.withValues(alpha: isDark ? 0.7 : 0.55)
+        : (_isHovered
+            ? (isDark
+                ? AppColors.darkTextSecondary.withValues(alpha: 0.45)
+                : AppColors.lightTextSecondary.withValues(alpha: 0.45))
+            : (isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder));
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
+    final textSecondary =
+        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
-    return SizedBox(
-      height: 40,
-      child: OutlinedButton.icon(
-        onPressed: onPressed,
-        icon: Icon(
-          Icons.tune_rounded,
-          size: 16,
-          color: isHighlighted ? Colors.white : textPrimary,
-        ),
-        label: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              activeCount > 0 ? 'Lọc ($activeCount)' : 'Bộ lọc',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: isHighlighted ? Colors.white : textPrimary,
-              ),
+    return Semantics(
+      button: true,
+      expanded: widget.isOpen,
+      label: widget.activeCount > 0
+          ? '${widget.label}, ${widget.activeCount} điều kiện đang áp dụng'
+          : widget.label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _isHovered = true),
+        onExit: (_) => setState(() => _isHovered = false),
+        child: GestureDetector(
+          onTap: widget.onPressed,
+          behavior: HitTestBehavior.opaque,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            curve: Curves.easeOut,
+            height: widget.height,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: _isHovered ? hoverBg : bgColor,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: borderColor, width: 1.1),
             ),
-            const SizedBox(width: 4),
-            Icon(
-              isOpen ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
-              size: 16,
-              color: isHighlighted ? Colors.white : textSecondary,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.tune_rounded,
+                  size: 16,
+                  color: widget.isOpen || widget.activeCount > 0
+                      ? AppColors.primary
+                      : textSecondary,
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  widget.label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: textPrimary,
+                  ),
+                ),
+                if (widget.activeCount > 0) ...[
+                  const SizedBox(width: 7),
+                  Container(
+                    key: widget.badgeKey,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(
+                        alpha: isDark ? 0.24 : 0.12,
+                      ),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${widget.activeCount}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: isDark
+                            ? AppColors.darkTextPrimary
+                            : AppColors.primary,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 6),
+                AnimatedRotation(
+                  turns: widget.isOpen ? 0.5 : 0.0,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  child: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 18,
+                    color: textSecondary,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-        style: OutlinedButton.styleFrom(
-          backgroundColor: isHighlighted ? AppColors.primary : null,
-          side: BorderSide(color: isHighlighted ? AppColors.primary : borderColor),
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+      ),
+    );
+  }
+}
+
+/// Wrapper đóng/mở khung bộ lọc nâng cao với hiệu ứng chuyển động mượt mà (đồng bộ với trang Hóa đơn).
+class CollapsibleFilterSection extends StatelessWidget {
+  final bool isOpen;
+  final EdgeInsetsGeometry openPadding;
+  final Widget child;
+
+  const CollapsibleFilterSection({
+    super.key,
+    required this.isOpen,
+    this.openPadding = const EdgeInsets.only(top: 10),
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          opacity: isOpen ? 1.0 : 0.0,
+          child: isOpen
+              ? Padding(padding: openPadding, child: child)
+              : const SizedBox.shrink(),
         ),
       ),
     );
@@ -97,7 +204,7 @@ class FilterResetIconButton extends StatelessWidget {
         icon: const Icon(Icons.filter_alt_off_rounded, size: 18, color: AppColors.danger),
         style: IconButton.styleFrom(
           backgroundColor: AppColors.danger.withValues(alpha: 0.1),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
           padding: EdgeInsets.zero,
         ),
       ),
@@ -105,10 +212,14 @@ class FilterResetIconButton extends StatelessWidget {
   }
 }
 
-/// Khung chứa chuẩn cho Panel lọc nâng cao (gồm tiêu đề, badge đếm điều kiện và nút đóng)
+/// Khung chứa chuẩn thống nhất cho Panel lọc nâng cao trên toàn hệ thống
+/// (gồm tiêu đề, badge đếm nhóm điều kiện, nút "Đặt lại bộ lọc" và nút thu gọn).
 class AdvancedFilterContainer extends StatelessWidget {
   final int activeCount;
   final VoidCallback onClose;
+  final VoidCallback? onReset;
+  final bool canReset;
+  final Key? resetButtonKey;
   final Widget child;
   final String title;
 
@@ -116,8 +227,11 @@ class AdvancedFilterContainer extends StatelessWidget {
     super.key,
     required this.activeCount,
     required this.onClose,
+    this.onReset,
+    this.canReset = false,
+    this.resetButtonKey,
     required this.child,
-    this.title = 'Bộ lọc',
+    this.title = 'Bộ lọc nâng cao',
   });
 
   @override
@@ -126,17 +240,18 @@ class AdvancedFilterContainer extends StatelessWidget {
     final borderColor = isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder;
     final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
     final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final resetEnabled = onReset != null && (canReset || activeCount > 0);
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B).withValues(alpha: 0.7) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        color: isDark ? AppColors.darkCard : AppColors.lightCard,
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
         border: Border.all(color: borderColor),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-            blurRadius: 8,
+            color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.04),
+            blurRadius: 12,
             offset: const Offset(0, 4),
           ),
         ],
@@ -144,58 +259,98 @@ class AdvancedFilterContainer extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Icon(Icons.tune_rounded, size: 15, color: AppColors.primary),
-                  ),
+                  Icon(Icons.tune_rounded, size: 16, color: textSecondary),
                   const SizedBox(width: 8),
                   Text(
                     title,
                     style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
                       color: textPrimary,
                     ),
                   ),
                   if (activeCount > 0) ...[
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(10),
+                        color: AppColors.primary.withValues(alpha: isDark ? 0.22 : 0.10),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        '$activeCount điều kiện đang áp dụng',
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.primary),
+                        '$activeCount nhóm điều kiện',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? AppColors.darkTextPrimary : AppColors.primary,
+                        ),
                       ),
                     ),
                   ],
                 ],
               ),
-              InkWell(
-                onTap: onClose,
-                borderRadius: BorderRadius.circular(4),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(Icons.close_rounded, size: 18, color: textSecondary),
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (onReset != null) ...[
+                    OutlinedButton.icon(
+                      key: resetButtonKey,
+                      onPressed: resetEnabled ? onReset : null,
+                      icon: Icon(
+                        Icons.restart_alt_rounded,
+                        size: 15,
+                        color: resetEnabled
+                            ? textPrimary
+                            : textSecondary.withValues(alpha: 0.45),
+                      ),
+                      label: Text(
+                        'Đặt lại bộ lọc',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: resetEnabled
+                              ? textPrimary
+                              : textSecondary.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 34),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        side: BorderSide(color: borderColor),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  IconButton(
+                    tooltip: 'Thu gọn bộ lọc',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onClose,
+                    icon: Icon(
+                      Icons.keyboard_arrow_up_rounded,
+                      size: 20,
+                      color: textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Divider(color: borderColor, height: 1),
-          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Divider(color: borderColor, height: 1),
+          ),
           child,
         ],
       ),
@@ -224,24 +379,35 @@ class AppFilterChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Provider.of<ThemeProvider>(context).isDarkMode;
     final borderColor = isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder;
-    final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
+    final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(4),
-      child: Container(
+      borderRadius: BorderRadius.circular(999),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOutCubic,
         padding: padding,
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primary : (isDark ? AppColors.darkBackground : const Color(0xFFF1F5F9)),
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: isSelected ? AppColors.primary : borderColor),
+          color: isSelected
+              ? AppColors.primary.withValues(alpha: isDark ? 0.22 : 0.12)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: isSelected
+                ? AppColors.primary.withValues(alpha: isDark ? 0.60 : 0.50)
+                : borderColor,
+            width: isSelected ? 1.2 : 1.0,
+          ),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: fontSize,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            color: isSelected ? Colors.white : textPrimary,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+            color: isSelected
+                ? (isDark ? const Color(0xFF93C5FD) : AppColors.primary)
+                : textSecondary,
           ),
         ),
       ),
@@ -289,12 +455,17 @@ class AmountRangeFilterSection extends StatelessWidget {
     final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
     final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
+    final inputBg = isDark ? AppColors.darkBackground : AppColors.lightCard;
+    final activePresetIndex = presets.indexWhere(
+      (preset) => minAmount == preset.min && maxAmount == preset.max,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           title,
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textPrimary),
+          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: textPrimary),
         ),
         const SizedBox(height: 8),
         Row(
@@ -302,20 +473,22 @@ class AmountRangeFilterSection extends StatelessWidget {
             Expanded(
               child: _buildAmountInput(
                 controller: minAmountCtrl,
-                hintText: 'Từ giá ₫',
+                hintText: 'Từ giá (VNĐ)',
+                inputBg: inputBg,
                 textPrimary: textPrimary,
                 textSecondary: textSecondary,
                 borderColor: borderColor,
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text('—', style: TextStyle(color: textSecondary, fontWeight: FontWeight.bold)),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text('–', style: TextStyle(color: textSecondary, fontWeight: FontWeight.w600)),
             ),
             Expanded(
               child: _buildAmountInput(
                 controller: maxAmountCtrl,
-                hintText: 'Đến giá ₫',
+                hintText: 'Đến giá (VNĐ)',
+                inputBg: inputBg,
                 textPrimary: textPrimary,
                 textSecondary: textSecondary,
                 borderColor: borderColor,
@@ -323,20 +496,22 @@ class AmountRangeFilterSection extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: presets.map((preset) {
-            final isSelected = minAmount == preset.min && maxAmount == preset.max;
-            return AppFilterChip(
-              label: preset.label,
-              isSelected: isSelected,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              fontSize: 11,
-              onTap: () => onPricePresetSelected(preset.min, preset.max),
-            );
-          }).toList(),
+        const SizedBox(height: 10),
+        AppToggleGroup<int>(
+          value: activePresetIndex,
+          isDark: isDark,
+          compact: true,
+          items: [
+            for (int i = 0; i < presets.length; i++)
+              AppToggleGroupItem<int>(
+                value: i,
+                label: presets[i].label,
+              ),
+          ],
+          onChanged: (idx) {
+            final preset = presets[idx];
+            onPricePresetSelected(preset.min, preset.max);
+          },
         ),
       ],
     );
@@ -345,25 +520,39 @@ class AmountRangeFilterSection extends StatelessWidget {
   Widget _buildAmountInput({
     required TextEditingController controller,
     required String hintText,
+    required Color inputBg,
     required Color textPrimary,
     required Color textSecondary,
     required Color borderColor,
   }) {
     return SizedBox(
-      height: 38,
+      height: 40,
       child: TextField(
         controller: controller,
         keyboardType: TextInputType.number,
         inputFormatters: [CurrencyInputFormatter()],
-        style: TextStyle(fontSize: 12.5, color: textPrimary),
+        style: TextStyle(fontSize: 13, color: textPrimary),
         onChanged: (_) => onAmountChanged(),
         onSubmitted: (_) => onAmountSubmitted(),
         decoration: InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: inputBg,
           hintText: hintText,
-          hintStyle: TextStyle(fontSize: 12, color: textSecondary),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: borderColor)),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: borderColor)),
+          hintStyle: TextStyle(fontSize: 12.5, color: textSecondary),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+            borderSide: BorderSide(color: borderColor),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+            borderSide: BorderSide(color: borderColor),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+            borderSide: const BorderSide(color: AppColors.primary, width: 1.4),
+          ),
         ),
       ),
     );

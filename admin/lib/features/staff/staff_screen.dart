@@ -607,10 +607,10 @@ class _StaffScreenState extends State<StaffScreen> {
     bool isLocked = isEditing ? existing.isLocked : false;
 
     final Map<String, String> availableStaffRoles = {
-      'SALES_STAFF': 'Nhân viên bán hàng (SALES_STAFF)',
-      'WAREHOUSE_STAFF': 'Thủ kho (WAREHOUSE_STAFF)',
-      'SURVEY_STAFF': 'Nhân viên khảo sát & CRM (SURVEY_STAFF)',
-      'ADMIN': 'Quản trị viên toàn hệ thống (ADMIN)',
+      'SALES_STAFF': 'Nhân viên bán hàng',
+      'WAREHOUSE_STAFF': 'Thủ kho',
+      'SURVEY_STAFF': 'Nhân viên khảo sát & CRM',
+      'ADMIN': 'Quản trị viên toàn hệ thống',
     };
 
     for (final r in _availableRoles) {

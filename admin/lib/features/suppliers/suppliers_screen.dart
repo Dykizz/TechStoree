@@ -18,6 +18,7 @@ import '../../core/widgets/page_header.dart';
 import '../../core/widgets/scrollable_table_wrapper.dart';
 import '../../core/widgets/smooth_loading_wrapper.dart';
 import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/app_toggle_group.dart';
 
 class SuppliersScreen extends StatefulWidget {
   const SuppliersScreen({super.key});
@@ -223,11 +224,6 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                                       if (states.contains(WidgetState.pressed)) {
                                         return isDark ? AppColors.primary.withValues(alpha: 0.22) : const Color(0xFFDBEAFE);
                                       }
-                                      if (!isActive) {
-                                        return isDark
-                                            ? const Color(0xFF1E293B).withValues(alpha: 0.3)
-                                            : const Color(0xFFFFFBEB).withValues(alpha: 0.6);
-                                      }
                                       if (states.contains(WidgetState.hovered)) {
                                         return isDark ? const Color(0xFF1E293B).withValues(alpha: 0.6) : const Color(0xFFF8FAFC);
                                       }
@@ -348,93 +344,37 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
 
   /// Dialog xem chi tiết đầy đủ thông tin nhà cung cấp
   Widget _buildStatusTabBar(int allCount, int activeCount, int inactiveCount, bool isDark, Color textPrimary, Color textSecondary) {
-    final tabs = [
-      {'key': 'all', 'label': 'Tất cả', 'count': allCount, 'color': AppColors.primary},
-      {'key': 'active', 'label': 'Đang hợp tác', 'count': activeCount, 'color': AppColors.success},
-      {'key': 'inactive', 'label': 'Ngừng hợp tác', 'count': inactiveCount, 'color': AppColors.warning},
-    ];
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppTokens.space12),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkCard : AppColors.lightCard,
-        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-        border: Border.all(
-          color: isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder,
-        ),
-      ),
-      padding: const EdgeInsets.all(4),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: tabs.map((tab) {
-            final key = tab['key'] as String;
-            final label = tab['label'] as String;
-            final count = tab['count'] as int;
-            final color = tab['color'] as Color;
-            final isSelected = _selectedStatus == key;
-
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: InkWell(
-                onTap: () {
-                  if (_selectedStatus != key) {
-                    setState(() {
-                      _selectedStatus = key;
-                      _currentPage = 1;
-                    });
-                  }
-                },
-                borderRadius: BorderRadius.circular(6),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? (isDark ? color.withAlpha(50) : color.withAlpha(25))
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: isSelected ? color : Colors.transparent,
-                      width: 1.2,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                          color: isSelected ? (isDark ? Colors.white : color) : textSecondary,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? color
-                              : (isDark ? Colors.white12 : Colors.black12),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          '$count',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: isSelected ? Colors.white : textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppTokens.space12),
+      child: AppToggleGroup<String>(
+        value: _selectedStatus,
+        isDark: isDark,
+        items: [
+          AppToggleGroupItem<String>(
+            value: 'all',
+            label: 'Tất cả',
+            count: allCount,
+            accentColor: AppColors.primary,
+          ),
+          AppToggleGroupItem<String>(
+            value: 'active',
+            label: 'Đang hợp tác',
+            count: activeCount,
+            accentColor: AppColors.success,
+          ),
+          AppToggleGroupItem<String>(
+            value: 'inactive',
+            label: 'Ngừng hợp tác',
+            count: inactiveCount,
+            accentColor: AppColors.warning,
+          ),
+        ],
+        onChanged: (next) {
+          setState(() {
+            _selectedStatus = next;
+            _currentPage = 1;
+          });
+        },
       ),
     );
   }

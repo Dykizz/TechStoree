@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/widgets/app_select.dart';
 import '../models/dashboard_data.dart';
 
 class DashboardHeader extends StatelessWidget {
@@ -85,49 +86,41 @@ class DashboardHeader extends StatelessWidget {
           ),
           const SizedBox(width: 12),
 
-          // Date Range Dropdown
-          Container(
-            height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: borderColor),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<DashboardTimeRangeType>(
-                value: selectedRangeType,
-                icon: const Icon(Icons.calendar_today_rounded, size: 13, color: AppColors.primary),
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textPrimary),
-                isDense: true,
-                onChanged: (type) async {
-                  if (type == null) return;
-                  if (type == DashboardTimeRangeType.custom) {
-                    final picked = await showDateRangePicker(
-                      context: context,
-                      firstDate: DateTime(2023),
-                      lastDate: DateTime.now(),
-                      initialDateRange: customDateRange ??
-                          DateTimeRange(
-                            start: DateTime.now().subtract(const Duration(days: 7)),
-                            end: DateTime.now(),
-                          ),
-                    );
-                    if (picked != null) {
-                      onCustomDateRangeSelected(picked);
-                    }
-                  } else {
-                    onRangeTypeChanged(type);
-                  }
-                },
-                items: DashboardTimeRangeType.values.map((type) {
-                  return DropdownMenuItem<DashboardTimeRangeType>(
+          // Date Range Select
+          AppSelect<DashboardTimeRangeType>(
+            value: selectedRangeType,
+            groupLabel: 'Khoảng thời gian',
+            height: 36,
+            isPill: true,
+            allowReselect: true,
+            leadingIcon: Icons.calendar_today_rounded,
+            options: DashboardTimeRangeType.values
+                .map(
+                  (type) => AppSelectOption<DashboardTimeRangeType>(
                     value: type,
-                    child: Text(type.displayName),
-                  );
-                }).toList(),
-              ),
-            ),
+                    label: type.displayName,
+                  ),
+                )
+                .toList(),
+            onChanged: (type) async {
+              if (type == DashboardTimeRangeType.custom) {
+                final picked = await showDateRangePicker(
+                  context: context,
+                  firstDate: DateTime(2023),
+                  lastDate: DateTime.now(),
+                  initialDateRange: customDateRange ??
+                      DateTimeRange(
+                        start: DateTime.now().subtract(const Duration(days: 7)),
+                        end: DateTime.now(),
+                      ),
+                );
+                if (picked != null) {
+                  onCustomDateRangeSelected(picked);
+                }
+              } else {
+                onRangeTypeChanged(type);
+              }
+            },
           ),
 
           if (selectedRangeType == DashboardTimeRangeType.custom && customDateRange != null) ...[
