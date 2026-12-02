@@ -683,3 +683,141 @@
     flex: 1;
   }
 }
+
+
+/* 2 NÚT RỜI CHUYỂN TAB (Ví của tôi / Kho voucher cửa hàng) */
+.tabBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.tabBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 12px;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+  color: #3f3f46;
+  font-size: 13.5px;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(22, 23, 30, 0.04);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.tabBtn:hover {
+  border-color: #fda4af;
+  color: var(--brand, #bd202d);
+  background: #fffafa;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(22, 23, 30, 0.06);
+}
+
+.tabBtn:focus-visible {
+  outline: 2px solid var(--brand, #bd202d);
+  outline-offset: 2px;
+}
+
+.tabBtnActive {
+  background: var(--brand, #bd202d);
+  border-color: var(--brand, #bd202d);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(189, 32, 45, 0.22);
+}
+
+.tabBtnActive:hover {
+  background: #a51b27;
+  border-color: #a51b27;
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(189, 32, 45, 0.28);
+}
+
+.tabCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: #f4f4f5;
+  color: #52525b;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.tabBtn:hover .tabCount {
+  background: #ffe4e6;
+  color: var(--brand, #bd202d);
+}
+
+.tabBtnActive .tabCount,
+.tabBtnActive:hover .tabCount {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.sourceBadgePublic {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.claimBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 0;
+  background: var(--brand, #bd202d);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 150ms ease, opacity 150ms ease;
+}
+
+.claimBtn:hover:not(:disabled) {
+  background: #9f1a25;
+}
+
+.claimBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.claimFeedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.claimFeedbackSuccess {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.claimFeedbackError {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
