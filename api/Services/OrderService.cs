@@ -178,6 +178,12 @@ public class OrderService(
 
             if (userVoucher == null)
             {
+                // Voucher riêng tư (IsPublic = false: thưởng khảo sát / quà tặng) bắt buộc phải có sẵn trong ví của khách
+                if (!voucher.IsPublic)
+                {
+                    throw new BadRequestException("Mã giảm giá này chỉ dành riêng cho khách hàng được tặng thưởng.");
+                }
+
                 userVoucher = new UserVoucher
                 {
                     UserId = userId,
@@ -272,6 +278,7 @@ public class OrderService(
             .AsNoTracking()
             .Include(o => o.Items)
             .Include(o => o.UpdatedByUser)
+            .Include(o => o.AssignedStaff)
             .Where(o => o.UserId == userId);
 
         query = ApplyOrderFilter(query, filter);
@@ -287,6 +294,7 @@ public class OrderService(
                     .ThenInclude(v => v!.Product)
                         .ThenInclude(p => p!.Category)
             .Include(o => o.UpdatedByUser)
+            .Include(o => o.AssignedStaff)
             .AsQueryable();
 
         query = ApplyOrderFilter(query, filter);
@@ -556,6 +564,22 @@ public class OrderService(
         if (updatedByUserId.HasValue)
         {
             order.UpdatedByUserId = updatedByUserId.Value;
+
+            // Write-Once Sales Ownership: gắn cố định cho nhân viên đầu tiên duyệt/xử lý đơn
+            // (chỉ áp dụng cho nhân viên thuộc bảng employees, loại trừ Admin; không bao giờ ghi đè khi đã có người phụ trách)
+            if (!order.AssignedStaffId.HasValue)
+            {
+                var isSalesEmployee = await dbContext.Users
+                    .AsNoTracking()
+                    .AnyAsync(u => u.UserId == updatedByUserId.Value
+                                && u.Employee != null
+                                && u.Admin == null);
+
+                if (isSalesEmployee)
+                {
+                    order.AssignedStaffId = updatedByUserId.Value;
+                }
+            }
         }
 
         // Tách trạng thái đối soát thanh toán COD độc lập với giao hàng:
@@ -841,6 +865,7 @@ public class OrderService(
             .AsNoTracking()
             .Include(o => o.User)
             .Include(o => o.UpdatedByUser)
+            .Include(o => o.AssignedStaff)
             .Include(o => o.Items)
                 .ThenInclude(i => i.Variant)
                     .ThenInclude(v => v!.Product)

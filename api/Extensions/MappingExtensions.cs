@@ -619,6 +619,12 @@ public static class MappingExtensions
         dto.UpdatedAt = order.UpdatedAt;
         dto.UpdatedByUserId = order.UpdatedByUserId;
         dto.UpdatedByUsername = order.UpdatedByUser?.Username;
+        dto.AssignedStaffId = order.AssignedStaffId;
+        dto.AssignedStaffName = order.AssignedStaff != null
+            ? (!string.IsNullOrWhiteSpace(order.AssignedStaff.FullName)
+                ? order.AssignedStaff.FullName
+                : order.AssignedStaff.Username)
+            : null;
         dto.PaidAt = order.PaidAt;
         dto.CancelledAt = order.CancelledAt;
         dto.CancellationReason = order.CancellationReason;

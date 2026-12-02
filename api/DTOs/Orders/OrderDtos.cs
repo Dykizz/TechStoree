@@ -154,6 +154,18 @@ public class OrderBaseDto
     public string? UpdatedByUsername { get; set; }
 
     /// <summary>
+    /// Mã ID nhân viên phụ trách / duyệt đơn đầu tiên (chủ sở hữu doanh số)
+    /// </summary>
+    /// <example>3</example>
+    public int? AssignedStaffId { get; set; }
+
+    /// <summary>
+    /// Họ tên nhân viên phụ trách / duyệt đơn đầu tiên
+    /// </summary>
+    /// <example>Lê Phan Minh Hằng</example>
+    public string? AssignedStaffName { get; set; }
+
+    /// <summary>
     /// Thời điểm thanh toán thành công (nếu đã thanh toán)
     /// </summary>
     /// <example>null</example>
