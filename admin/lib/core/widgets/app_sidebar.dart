@@ -28,8 +28,7 @@ class AppSidebar extends StatelessWidget {
       _NavItem(icon: Icons.receipt_outlined, activeIcon: Icons.receipt_rounded, label: 'Hóa đơn', index: 3),
       _NavItem(icon: Icons.domain_outlined, activeIcon: Icons.domain_rounded, label: 'Nhà cung cấp', index: 5),
       _NavItem(icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long_rounded, label: 'Phiếu nhập hàng', index: 6),
-      _NavItem(icon: Icons.local_offer_outlined, activeIcon: Icons.local_offer_rounded, label: 'Khuyến mãi & giảm giá', index: 7),
-      _NavItem(icon: Icons.confirmation_number_outlined, activeIcon: Icons.confirmation_number_rounded, label: 'Mã giảm giá voucher', index: 8),
+      _NavItem(icon: Icons.local_offer_outlined, activeIcon: Icons.local_offer_rounded, label: 'Khuyến mãi', index: 7),
       _NavItem(icon: Icons.people_outline_rounded, activeIcon: Icons.people_rounded, label: 'Khách hàng', index: 10),
       _NavItem(icon: Icons.poll_outlined, activeIcon: Icons.poll_rounded, label: 'Khảo sát thị trường', index: 9),
       _NavItem(icon: Icons.rate_review_outlined, activeIcon: Icons.rate_review_rounded, label: 'Đánh giá sản phẩm', index: 14),
@@ -47,8 +46,7 @@ class AppSidebar extends StatelessWidget {
         case 4: return authProvider.can('Categories.View');
         case 5: return authProvider.can('Suppliers.View');
         case 6: return authProvider.can('PurchaseOrders.View');
-        case 7: return authProvider.can('Promotions.View'
-        );
+        case 7: return authProvider.can('Promotions.View') || authProvider.can('Vouchers.View');
         case 8: return authProvider.can('Vouchers.View');
         case 9: return authProvider.can('Surveys.View');
         case 14: return authProvider.can('Reviews.View');
