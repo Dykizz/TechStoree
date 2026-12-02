@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../../core/constants/app_colors.dart';
 import '../../../core/models/supplier.dart';
-import '../../../core/providers/theme_provider.dart';
 import '../../../core/utils/date_preset_helper.dart';
 import '../../../core/widgets/advanced_filter_widgets.dart';
 import '../../../core/widgets/app_dropdown.dart';
@@ -118,20 +115,10 @@ class PurchaseOrderFilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Provider.of<ThemeProvider>(context).isDarkMode;
-    final backgroundColor = isDark ? AppColors.darkCard : AppColors.lightCard;
-    final borderColor = isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder;
-
     final searchField = _buildSearchField();
 
-    return Container(
-      padding: const EdgeInsets.all(8),
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: borderColor, width: 1),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth >= 900) {

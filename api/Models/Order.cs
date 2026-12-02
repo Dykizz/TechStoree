@@ -118,6 +118,15 @@ public class Order
     [ForeignKey("UpdatedByUserId")]
     public User? UpdatedByUser { get; set; }
 
+    /// <summary>
+    /// Nhân viên bán hàng duyệt/nhận xử lý đơn đầu tiên (Chủ sở hữu doanh số - Write-Once)
+    /// </summary>
+    [Column("assigned_staff_id")]
+    public int? AssignedStaffId { get; set; }
+
+    [ForeignKey("AssignedStaffId")]
+    public User? AssignedStaff { get; set; }
+
     [Column("paid_at")]
     public DateTime? PaidAt { get; set; }
 

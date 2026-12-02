@@ -288,7 +288,11 @@ class StatisticsService {
           final isTime = !o.createdAt!.isBefore(start) && !o.createdAt!.isAfter(end);
           if (!isTime) return false;
 
-          // Khớp theo ID người phụ trách / xác nhận đơn hàng (updatedByUserId hoặc updatedByName)
+          // Ưu tiên khớp theo nhân viên phụ trách (assignedStaffId - Write-Once),
+          // fallback sang updatedByUserId/updatedByName nếu dữ liệu cũ chưa có assignedStaffId
+          if (o.assignedStaffId != null) {
+            return o.assignedStaffId == staffIdNum;
+          }
           final matchUpdatedId = o.updatedByUserId != null && o.updatedByUserId == staffIdNum;
           final matchUpdatedName = o.updatedByName != null &&
               (o.updatedByName!.toLowerCase() == staff.userName.toLowerCase() ||
@@ -623,12 +627,356 @@ class StatisticsService {
     return result;
   }
 
+  /// Lấy Top N (mặc định Top 5) sản phẩm bán chạy nhất trong một quý cụ thể (1..4),
+  /// sau đó sắp xếp tập Top N này theo chiều giảm dần hoặc tăng dần.
+  static List<TopQuarterlyProductItem> calculateTopProductsByQuarter({
+    required List<ProductQuarterlySalesMatrixRow> quarterlyProducts,
+    required int quarter,
+    int limit = 5,
+    bool ascending = false,
+  }) {
+    final safeQuarter = quarter.clamp(1, 4);
+
+    double revenueOf(ProductQuarterlySalesMatrixRow row) {
+      switch (safeQuarter) {
+        case 1:
+          return row.q1;
+        case 2:
+          return row.q2;
+        case 3:
+          return row.q3;
+        case 4:
+        default:
+          return row.q4;
+      }
+    }
+
+    final positiveRows = quarterlyProducts
+        .where((row) => revenueOf(row) > 0)
+        .toList();
+
+    // Luôn lấy Top N bán chạy nhất (doanh số giảm dần, tie-breaker theo tên sản phẩm)
+    positiveRows.sort((a, b) {
+      final cmp = revenueOf(b).compareTo(revenueOf(a));
+      if (cmp != 0) return cmp;
+      return a.productName.toLowerCase().compareTo(b.productName.toLowerCase());
+    });
+
+    final topRows = positiveRows.take(limit).toList();
+    final ranked = List<TopQuarterlyProductItem>.generate(topRows.length, (i) {
+      final row = topRows[i];
+      return TopQuarterlyProductItem(
+        rank: i + 1,
+        productCode: row.productCode,
+        sku: row.sku,
+        productName: row.productName,
+        categoryName: row.categoryName,
+        imageUrl: row.imageUrl,
+        revenue: revenueOf(row),
+      );
+    });
+
+    if (ascending) {
+      ranked.sort((a, b) {
+        final cmp = a.revenue.compareTo(b.revenue);
+        if (cmp != 0) return cmp;
+        return b.rank.compareTo(a.rank);
+      });
+    }
+
+    return ranked;
+  }
+
+  /// Xây dựng nguồn dữ liệu báo cáo thống nhất trực tiếp từ `StatisticsOverviewData` của Backend API.
+  static StatisticsExportReport buildExportReportFromOverview({
+    required StatisticsOverviewData overview,
+    required int tabIndex,
+    int selectedQuarter = 1,
+    bool topProductsAscending = false,
+    String? exportedBy,
+    DateTime? exportedAt,
+  }) {
+    final year = overview.year;
+    final kpi = overview.financialKpi;
+    final timestamp = exportedAt ?? DateTime.now();
+    final exporter = exportedBy ?? '';
+
+    if (tabIndex == 0) {
+      final rows = overview.financialRows;
+      final highlightIndices = <int>{};
+      final exportRows = <List<StatisticsExportCell>>[];
+      for (var i = 0; i < rows.length; i++) {
+        final r = rows[i];
+        if (r.isProfit) highlightIndices.add(i);
+        exportRows.add([
+          StatisticsExportCell.text(r.metricName),
+          StatisticsExportCell.currency(r.q1),
+          StatisticsExportCell.currency(r.q2),
+          StatisticsExportCell.currency(r.q3),
+          StatisticsExportCell.currency(r.q4),
+          StatisticsExportCell.currency(r.total),
+        ]);
+      }
+
+      return StatisticsExportReport(
+        fileBaseName: 'BaoCao_TaiChinh_$year',
+        reportTitle: 'Báo cáo hoạt động kinh doanh năm $year',
+        reportSubtitle:
+            'Phân tích doanh thu, giá vốn hàng bán, lợi nhuận gộp và chi phí nhập kho theo 4 quý',
+        year: year,
+        kpi: kpi,
+        exportedAt: timestamp,
+        exportedBy: exporter,
+        headers: [
+          'Chỉ tiêu ($year)',
+          'Quý 1',
+          'Quý 2',
+          'Quý 3',
+          'Quý 4',
+          'Tổng cộng',
+        ],
+        rows: exportRows,
+        rightAlignedColumns: const {1, 2, 3, 4, 5},
+        highlightRowIndices: highlightIndices,
+        columnWidthWeights: const [2.6, 1.3, 1.3, 1.3, 1.3, 1.5],
+      );
+    }
+
+    if (tabIndex == 1) {
+      final rows = overview.staffSales;
+      double sumQ1 = 0, sumQ2 = 0, sumQ3 = 0, sumQ4 = 0, sumTotal = 0;
+      final exportRows = rows.map((r) {
+        sumQ1 += r.q1;
+        sumQ2 += r.q2;
+        sumQ3 += r.q3;
+        sumQ4 += r.q4;
+        sumTotal += r.total;
+        return [
+          StatisticsExportCell.text(r.staffCode),
+          StatisticsExportCell.text(r.staffName),
+          StatisticsExportCell.text(r.roleTitle),
+          StatisticsExportCell.currency(r.q1),
+          StatisticsExportCell.currency(r.q2),
+          StatisticsExportCell.currency(r.q3),
+          StatisticsExportCell.currency(r.q4),
+          StatisticsExportCell.currency(r.total),
+        ];
+      }).toList();
+
+      final summaryRow = rows.isEmpty
+          ? null
+          : [
+              StatisticsExportCell.text(''),
+              StatisticsExportCell.text('Tổng cộng (${rows.length} nhân viên)'),
+              StatisticsExportCell.text(''),
+              StatisticsExportCell.currency(sumQ1),
+              StatisticsExportCell.currency(sumQ2),
+              StatisticsExportCell.currency(sumQ3),
+              StatisticsExportCell.currency(sumQ4),
+              StatisticsExportCell.currency(sumTotal),
+            ];
+
+      return StatisticsExportReport(
+        fileBaseName: 'BaoCao_DoanhSo_NhanVien_$year',
+        reportTitle: 'Báo cáo doanh số nhân viên năm $year',
+        reportSubtitle: 'Tổng hợp doanh số bán hàng của đội ngũ nhân viên theo 4 quý',
+        year: year,
+        kpi: kpi,
+        exportedAt: timestamp,
+        exportedBy: exporter,
+        headers: const [
+          'Mã NV',
+          'Họ và tên nhân viên',
+          'Chức vụ',
+          'Quý 1',
+          'Quý 2',
+          'Quý 3',
+          'Quý 4',
+          'Tổng cộng',
+        ],
+        rows: exportRows,
+        summaryRow: summaryRow,
+        rightAlignedColumns: const {3, 4, 5, 6, 7},
+        columnWidthWeights: const [0.9, 2.0, 1.3, 1.2, 1.2, 1.2, 1.2, 1.4],
+      );
+    }
+
+    if (tabIndex == 2) {
+      final rows = overview.productQuarterlySales;
+      double sumQ1 = 0, sumQ2 = 0, sumQ3 = 0, sumQ4 = 0, sumTotal = 0;
+      final exportRows = rows.map((r) {
+        sumQ1 += r.q1;
+        sumQ2 += r.q2;
+        sumQ3 += r.q3;
+        sumQ4 += r.q4;
+        sumTotal += r.total;
+        return [
+          StatisticsExportCell.text(r.productCode),
+          StatisticsExportCell.text(r.productName),
+          StatisticsExportCell.text(r.categoryName),
+          StatisticsExportCell.currency(r.q1),
+          StatisticsExportCell.currency(r.q2),
+          StatisticsExportCell.currency(r.q3),
+          StatisticsExportCell.currency(r.q4),
+          StatisticsExportCell.currency(r.total),
+        ];
+      }).toList();
+
+      final summaryRow = rows.isEmpty
+          ? null
+          : [
+              StatisticsExportCell.text(''),
+              StatisticsExportCell.text('Tổng cộng (${rows.length} sản phẩm)'),
+              StatisticsExportCell.text(''),
+              StatisticsExportCell.currency(sumQ1),
+              StatisticsExportCell.currency(sumQ2),
+              StatisticsExportCell.currency(sumQ3),
+              StatisticsExportCell.currency(sumQ4),
+              StatisticsExportCell.currency(sumTotal),
+            ];
+
+      return StatisticsExportReport(
+        fileBaseName: 'BaoCao_DoanhSo_SanPham_$year',
+        reportTitle: 'Báo cáo doanh số sản phẩm năm $year',
+        reportSubtitle: 'Chi tiết doanh thu từng dòng sản phẩm theo 4 quý',
+        year: year,
+        kpi: kpi,
+        exportedAt: timestamp,
+        exportedBy: exporter,
+        headers: const [
+          'Mã SP',
+          'Tên sản phẩm',
+          'Ngành hàng',
+          'Quý 1',
+          'Quý 2',
+          'Quý 3',
+          'Quý 4',
+          'Tổng cộng',
+        ],
+        rows: exportRows,
+        summaryRow: summaryRow,
+        rightAlignedColumns: const {3, 4, 5, 6, 7},
+        columnWidthWeights: const [0.9, 2.4, 1.3, 1.15, 1.15, 1.15, 1.15, 1.35],
+      );
+    }
+
+    if (tabIndex == 4) {
+      final safeQuarter = selectedQuarter.clamp(1, 4);
+      final topItems = calculateTopProductsByQuarter(
+        quarterlyProducts: overview.productQuarterlySales,
+        quarter: safeQuarter,
+        limit: 5,
+        ascending: topProductsAscending,
+      );
+
+      double sumRevenue = 0;
+      final exportRows = topItems.map((item) {
+        sumRevenue += item.revenue;
+        return [
+          StatisticsExportCell.text('#${item.rank}'),
+          StatisticsExportCell.text(item.productCode),
+          StatisticsExportCell.text(item.productName),
+          StatisticsExportCell.currency(item.revenue),
+        ];
+      }).toList();
+
+      final summaryRow = topItems.isEmpty
+          ? null
+          : [
+              StatisticsExportCell.text(''),
+              StatisticsExportCell.text(''),
+              StatisticsExportCell.text('Tổng doanh số Top ${topItems.length} (Quý $safeQuarter)'),
+              StatisticsExportCell.currency(sumRevenue),
+            ];
+
+      final sortLabel = topProductsAscending ? 'tăng dần' : 'giảm dần';
+      return StatisticsExportReport(
+        fileBaseName: 'BaoCao_Top5_SanPham_Q${safeQuarter}_$year',
+        reportTitle: 'Báo cáo Top 5 sản phẩm bán chạy — Quý $safeQuarter/$year',
+        reportSubtitle: 'Xếp hạng Top 5 sản phẩm có doanh số cao nhất Quý $safeQuarter (sắp xếp $sortLabel)',
+        year: year,
+        kpi: kpi,
+        exportedAt: timestamp,
+        exportedBy: exporter,
+        headers: [
+          'Hạng',
+          'Mã SP',
+          'Tên sản phẩm',
+          'Doanh số Quý $safeQuarter',
+        ],
+        rows: exportRows,
+        summaryRow: summaryRow,
+        rightAlignedColumns: const {3},
+        columnWidthWeights: const [0.7, 1.1, 3.2, 1.8],
+      );
+    }
+
+    final rows = overview.categorySales;
+    double sumQ1 = 0, sumQ2 = 0, sumQ3 = 0, sumQ4 = 0, sumTotal = 0;
+    final exportRows = rows.map((r) {
+      sumQ1 += r.q1;
+      sumQ2 += r.q2;
+      sumQ3 += r.q3;
+      sumQ4 += r.q4;
+      sumTotal += r.totalQuarterly;
+      return [
+        StatisticsExportCell.text(r.categoryCode),
+        StatisticsExportCell.text(r.categoryName),
+        StatisticsExportCell.currency(r.q1),
+        StatisticsExportCell.currency(r.q2),
+        StatisticsExportCell.currency(r.q3),
+        StatisticsExportCell.currency(r.q4),
+        StatisticsExportCell.currency(r.totalQuarterly),
+        StatisticsExportCell.percentage(r.sharePercentage),
+      ];
+    }).toList();
+
+    final summaryRow = rows.isEmpty
+        ? null
+        : [
+            StatisticsExportCell.text(''),
+            StatisticsExportCell.text('Tổng cộng (${rows.length} ngành hàng)'),
+            StatisticsExportCell.currency(sumQ1),
+            StatisticsExportCell.currency(sumQ2),
+            StatisticsExportCell.currency(sumQ3),
+            StatisticsExportCell.currency(sumQ4),
+            StatisticsExportCell.currency(sumTotal),
+            StatisticsExportCell.percentage(sumTotal > 0 ? 100.0 : 0.0),
+          ];
+
+    return StatisticsExportReport(
+      fileBaseName: 'BaoCao_DoanhSo_LoaiSanPham_$year',
+      reportTitle: 'Báo cáo doanh số ngành hàng năm $year',
+      reportSubtitle: 'Phân bổ doanh thu và tỷ trọng đóng góp theo từng loại sản phẩm',
+      year: year,
+      kpi: kpi,
+      exportedAt: timestamp,
+      exportedBy: exporter,
+      headers: const [
+        'Mã loại',
+        'Tên loại sản phẩm',
+        'Quý 1',
+        'Quý 2',
+        'Quý 3',
+        'Quý 4',
+        'Tổng cộng',
+        'Tỷ trọng (%)',
+      ],
+      rows: exportRows,
+      summaryRow: summaryRow,
+      rightAlignedColumns: const {2, 3, 4, 5, 6, 7},
+      columnWidthWeights: const [0.95, 2.1, 1.2, 1.2, 1.2, 1.2, 1.35, 0.9],
+    );
+  }
+
   /// Xây dựng nguồn dữ liệu báo cáo thống nhất (Single Source of Truth) cho cả Excel (CSV) và PDF.
   static StatisticsExportReport buildExportReport({
     required StatisticsDataset dataset,
     required int tabIndex,
     required int year,
     required List<int> productYears,
+    int selectedQuarter = 1,
+    bool topProductsAscending = false,
     String? exportedBy,
     DateTime? exportedAt,
   }) {
@@ -792,6 +1140,58 @@ class StatisticsService {
         summaryRow: summaryRow,
         rightAlignedColumns: const {3, 4, 5, 6, 7},
         columnWidthWeights: const [0.9, 2.4, 1.3, 1.15, 1.15, 1.15, 1.15, 1.35],
+      );
+    }
+
+    if (tabIndex == 4) {
+      final safeQuarter = selectedQuarter.clamp(1, 4);
+      final quarterlyRows = calculateProductQuarterlySalesMatrix(dataset: dataset, year: year);
+      final topItems = calculateTopProductsByQuarter(
+        quarterlyProducts: quarterlyRows,
+        quarter: safeQuarter,
+        limit: 5,
+        ascending: topProductsAscending,
+      );
+
+      double sumRevenue = 0;
+      final exportRows = topItems.map((item) {
+        sumRevenue += item.revenue;
+        return [
+          StatisticsExportCell.text('#${item.rank}'),
+          StatisticsExportCell.text(item.productCode),
+          StatisticsExportCell.text(item.productName),
+          StatisticsExportCell.currency(item.revenue),
+        ];
+      }).toList();
+
+      final summaryRow = topItems.isEmpty
+          ? null
+          : [
+              StatisticsExportCell.text(''),
+              StatisticsExportCell.text(''),
+              StatisticsExportCell.text('Tổng doanh số Top ${topItems.length} (Quý $safeQuarter)'),
+              StatisticsExportCell.currency(sumRevenue),
+            ];
+
+      final sortLabel = topProductsAscending ? 'tăng dần' : 'giảm dần';
+      return StatisticsExportReport(
+        fileBaseName: 'BaoCao_Top5_SanPham_Q${safeQuarter}_$year',
+        reportTitle: 'Báo cáo Top 5 sản phẩm bán chạy — Quý $safeQuarter/$year',
+        reportSubtitle: 'Xếp hạng Top 5 sản phẩm có doanh số cao nhất Quý $safeQuarter (sắp xếp $sortLabel)',
+        year: year,
+        kpi: kpi,
+        exportedAt: timestamp,
+        exportedBy: exporter,
+        headers: [
+          'Hạng',
+          'Mã SP',
+          'Tên sản phẩm',
+          'Doanh số Quý $safeQuarter',
+        ],
+        rows: exportRows,
+        summaryRow: summaryRow,
+        rightAlignedColumns: const {3},
+        columnWidthWeights: const [0.7, 1.1, 3.2, 1.8],
       );
     }
 

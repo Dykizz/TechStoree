@@ -9,6 +9,7 @@ import '../../core/models/product.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/providers/theme_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/widgets/advanced_filter_widgets.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/app_pagination.dart';
@@ -432,9 +433,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
             onViewModeChanged: (grid) => setState(() => _isGridView = grid),
           ),
 
-          if (_isAdvancedFilterOpen) ...[
-            const SizedBox(height: 10),
-            ProductAdvancedFilterPanel(
+          CollapsibleFilterSection(
+            isOpen: _isAdvancedFilterOpen,
+            child: ProductAdvancedFilterPanel(
               isDark: isDark,
               cardBg: surfaceColor,
               borderColor: borderColor,
@@ -460,7 +461,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 _selectedPromotionFilter = 'ALL';
                 _currentPage = 1;
               }),
-              onApply: () {
+              onPriceInputChanged: () {
                 final cleanMin = _minPriceCtrl.text
                     .replaceAll('.', '')
                     .replaceAll(',', '')
@@ -476,20 +477,18 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 if (parsedMin != null &&
                     parsedMax != null &&
                     parsedMin > parsedMax) {
-                  AppToast.warning(
-                    context,
-                    'Giá từ không được lớn hơn giá đến!',
-                  );
                   return;
                 }
-                setState(() {
-                  _minPrice = parsedMin;
-                  _maxPrice = parsedMax;
-                  _currentPage = 1;
-                });
+                if (parsedMin != _minPrice || parsedMax != _maxPrice) {
+                  setState(() {
+                    _minPrice = parsedMin;
+                    _maxPrice = parsedMax;
+                    _currentPage = 1;
+                  });
+                }
               },
             ),
-          ],
+          ),
 
           const SizedBox(height: AppTokens.space12),
 

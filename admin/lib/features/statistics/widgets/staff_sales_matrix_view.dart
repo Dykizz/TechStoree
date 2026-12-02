@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_tokens.dart';
 import '../../../core/providers/theme_provider.dart';
+import '../../../core/widgets/advanced_filter_widgets.dart';
 import '../../../core/widgets/app_dropdown.dart';
 import '../../../core/widgets/app_pagination.dart';
 import '../../../core/widgets/app_text_field.dart';
@@ -34,7 +35,6 @@ class _StaffSalesMatrixViewState extends State<StaffSalesMatrixView> {
 
   String _searchQuery = '';
   bool _isAdvancedFilterOpen = false;
-  String _amountOperator = 'ALL'; // ALL, GT (>), GTE (>=), LT (<), BETWEEN
   String _targetPeriod = 'TOTAL'; // TOTAL, Q1, Q2, Q3, Q4
 
   // Đề xuất 4: Sắp xếp theo cột (Mặc định: Top doanh số cao nhất lên đầu)
@@ -66,7 +66,6 @@ class _StaffSalesMatrixViewState extends State<StaffSalesMatrixView> {
       _minAmountController.clear();
       _maxAmountController.clear();
       _searchQuery = '';
-      _amountOperator = 'ALL';
       _targetPeriod = 'TOTAL';
       _currentPage = 1;
     });
@@ -77,18 +76,16 @@ class _StaffSalesMatrixViewState extends State<StaffSalesMatrixView> {
     return double.tryParse(clean);
   }
 
-  bool get _hasActiveFilters =>
-      _searchQuery.isNotEmpty ||
-      (_amountOperator != 'ALL' &&
-          (_minAmountController.text.isNotEmpty || _maxAmountController.text.isNotEmpty));
+  bool get _hasAmountFilter =>
+      _minAmountController.text.trim().isNotEmpty ||
+      _maxAmountController.text.trim().isNotEmpty;
+
+  bool get _hasActiveFilters => _searchQuery.isNotEmpty || _hasAmountFilter;
 
   int get _activeFilterCount {
     int count = 0;
     if (_searchQuery.isNotEmpty) count++;
-    if (_amountOperator != 'ALL' &&
-        (_minAmountController.text.isNotEmpty || _maxAmountController.text.isNotEmpty)) {
-      count++;
-    }
+    if (_hasAmountFilter) count++;
     return count;
   }
 
@@ -98,12 +95,12 @@ class _StaffSalesMatrixViewState extends State<StaffSalesMatrixView> {
     final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
     final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
     final cardBorder = isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder;
-    final filterPanelBg = isDark ? const Color(0xFF1E293B).withValues(alpha: 0.8) : const Color(0xFFF8FAFC);
 
     final minAmt = _parseAmount(_minAmountController.text);
     final maxAmt = _parseAmount(_maxAmountController.text);
+    final isRangeInvalid = minAmt != null && maxAmt != null && minAmt > maxAmt;
 
-    // 1. Lọc theo từ khóa tìm kiếm và toán tử so sánh số tiền (Đề xuất 3)
+    // 1. Lọc theo từ khóa tìm kiếm và khoảng tiền (Min - Max)
     final filtered = widget.staffList.where((s) {
       // Lọc từ khóa
       if (_searchQuery.trim().isNotEmpty) {
@@ -112,29 +109,16 @@ class _StaffSalesMatrixViewState extends State<StaffSalesMatrixView> {
         if (!matchSearch) return false;
       }
 
-      // Lọc theo điều kiện số tiền
-      if (_amountOperator != 'ALL') {
+      // Lọc theo khoảng tiền Min - Max
+      if (!isRangeInvalid && (minAmt != null || maxAmt != null)) {
         double val = s.total;
         if (_targetPeriod == 'Q1') val = s.q1;
         if (_targetPeriod == 'Q2') val = s.q2;
         if (_targetPeriod == 'Q3') val = s.q3;
         if (_targetPeriod == 'Q4') val = s.q4;
 
-        switch (_amountOperator) {
-          case 'GT':
-            if (minAmt != null && val <= minAmt) return false;
-            break;
-          case 'GTE':
-            if (minAmt != null && val < minAmt) return false;
-            break;
-          case 'LT':
-            if (maxAmt != null && val >= maxAmt) return false;
-            break;
-          case 'BETWEEN':
-            if (minAmt != null && val < minAmt) return false;
-            if (maxAmt != null && val > maxAmt) return false;
-            break;
-        }
+        if (minAmt != null && val < minAmt) return false;
+        if (maxAmt != null && val > maxAmt) return false;
       }
 
       return true;
@@ -197,7 +181,7 @@ class _StaffSalesMatrixViewState extends State<StaffSalesMatrixView> {
           children: [
             SizedBox(
               width: 320,
-              height: 44,
+              height: 40,
               child: TextField(
                 controller: _searchController,
                 style: TextStyle(color: textPrimary, fontSize: 13),
@@ -218,20 +202,20 @@ class _StaffSalesMatrixViewState extends State<StaffSalesMatrixView> {
                           },
                         )
                       : null,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   filled: true,
                   fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFFFFFFF),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                    borderRadius: BorderRadius.circular(999),
                     borderSide: BorderSide(color: cardBorder),
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                    borderRadius: BorderRadius.circular(999),
                     borderSide: BorderSide(color: cardBorder),
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-                    borderSide: const BorderSide(color: AppColors.primary),
+                    borderRadius: BorderRadius.circular(999),
+                    borderSide: const BorderSide(color: AppColors.primary, width: 1.4),
                   ),
                 ),
                 onChanged: (val) => setState(() {
@@ -240,233 +224,149 @@ class _StaffSalesMatrixViewState extends State<StaffSalesMatrixView> {
                 }),
               ),
             ),
-            // Nút "Bộ lọc"
-            OutlinedButton.icon(
+            // Nút "Bộ lọc" (Pill Outline đồng bộ toàn hệ thống)
+            FilterToggleButton(
+              isOpen: _isAdvancedFilterOpen,
+              activeCount: _activeFilterCount,
               onPressed: () {
                 setState(() => _isAdvancedFilterOpen = !_isAdvancedFilterOpen);
               },
-              icon: Icon(
-                Icons.tune_rounded,
-                size: 16,
-                color: (_isAdvancedFilterOpen || _activeFilterCount > 0) ? Colors.white : textPrimary,
-              ),
-              label: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _activeFilterCount > 0 ? 'Lọc ($_activeFilterCount)' : 'Bộ lọc',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: (_isAdvancedFilterOpen || _activeFilterCount > 0) ? Colors.white : textPrimary,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    _isAdvancedFilterOpen ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
-                    size: 16,
-                    color: (_isAdvancedFilterOpen || _activeFilterCount > 0) ? Colors.white : textSecondary,
-                  ),
-                ],
-              ),
-              style: OutlinedButton.styleFrom(
-                backgroundColor: (_isAdvancedFilterOpen || _activeFilterCount > 0) ? AppColors.primary : null,
-                side: BorderSide(
-                  color: (_isAdvancedFilterOpen || _activeFilterCount > 0) ? AppColors.primary : cardBorder,
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
-              ),
             ),
-            if (_hasActiveFilters)
-              IconButton(
-                tooltip: 'Đặt lại toàn bộ lọc',
-                onPressed: _resetFilters,
-                icon: const Icon(Icons.filter_alt_off_rounded, size: 18, color: AppColors.danger),
-                style: IconButton.styleFrom(
-                  backgroundColor: AppColors.danger.withValues(alpha: 0.1),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
-                ),
-              ),
           ],
         ),
 
-        // Panel Lọc Nâng Cao (Đề xuất 3: Toán tử so sánh >, <, >=, Trong khoảng)
-        if (_isAdvancedFilterOpen) ...[
-          const SizedBox(height: AppTokens.space12),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: filterPanelBg,
-              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-              border: Border.all(color: cardBorder, width: 0.8),
-            ),
+        // Panel Lọc Nâng Cao (Collapsible mượt mà)
+        CollapsibleFilterSection(
+          isOpen: _isAdvancedFilterOpen,
+          openPadding: const EdgeInsets.only(top: AppTokens.space12),
+          child: AdvancedFilterContainer(
+            title: 'Bộ lọc nâng cao',
+            activeCount: _activeFilterCount,
+            canReset: _hasActiveFilters,
+            onReset: _resetFilters,
+            onClose: () => setState(() => _isAdvancedFilterOpen = false),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.tune_rounded, size: 16, color: AppColors.primary),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Bộ lọc',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: textPrimary,
-                            ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final periodDropdown = AppDropdown<String>(
+                      value: _targetPeriod,
+                      labelText: 'Chỉ tiêu so sánh',
+                      items: const [
+                        DropdownMenuItem(value: 'TOTAL', child: Text('Cả năm')),
+                        DropdownMenuItem(value: 'Q1', child: Text('Quý 1')),
+                        DropdownMenuItem(value: 'Q2', child: Text('Quý 2')),
+                        DropdownMenuItem(value: 'Q3', child: Text('Quý 3')),
+                        DropdownMenuItem(value: 'Q4', child: Text('Quý 4')),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _targetPeriod = val;
+                            _currentPage = 1;
+                          });
+                        }
+                      },
+                    );
+                    Widget buildAmountPill({
+                      required TextEditingController controller,
+                      required String hintText,
+                    }) {
+                      return Container(
+                        height: 40,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.darkBackground : AppColors.lightCard,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: isRangeInvalid ? AppColors.danger : cardBorder,
+                            width: 1.1,
                           ),
-                          if (_activeFilterCount > 0) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                '$_activeFilterCount điều kiện đang áp dụng',
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.primary),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'Hiển thị $totalItems / ${widget.staffList.length} nhân viên',
-                            style: TextStyle(fontSize: 12, color: textSecondary, fontWeight: FontWeight.w500),
-                          ),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            icon: const Icon(Icons.close_rounded, size: 16),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                            tooltip: 'Đóng',
-                            onPressed: () => setState(() => _isAdvancedFilterOpen = false),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppTokens.space12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 10,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    // Phạm vi áp dụng
-                    SizedBox(
-                      width: 170,
-                      child: AppDropdown<String>(
-                        value: _targetPeriod,
-                        labelText: 'Chỉ tiêu so sánh',
-                        items: const [
-                          DropdownMenuItem(value: 'TOTAL', child: Text('Cả năm')),
-                          DropdownMenuItem(value: 'Q1', child: Text('Quý 1')),
-                          DropdownMenuItem(value: 'Q2', child: Text('Quý 2')),
-                          DropdownMenuItem(value: 'Q3', child: Text('Quý 3')),
-                          DropdownMenuItem(value: 'Q4', child: Text('Quý 4')),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() {
-                              _targetPeriod = val;
-                              _currentPage = 1;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                    // Toán tử so sánh
-                    SizedBox(
-                      width: 190,
-                      child: AppDropdown<String>(
-                        value: _amountOperator,
-                        labelText: 'Toán tử so sánh',
-                        items: const [
-                          DropdownMenuItem(value: 'ALL', child: Text('Tất cả mức tiền')),
-                          DropdownMenuItem(value: 'GT', child: Text('Lớn hơn ( > )')),
-                          DropdownMenuItem(value: 'GTE', child: Text('Từ mức ( >= )')),
-                          DropdownMenuItem(value: 'LT', child: Text('Nhỏ hơn ( < )')),
-                          DropdownMenuItem(value: 'BETWEEN', child: Text('Trong khoảng [Min - Max]')),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() {
-                              _amountOperator = val;
-                              _currentPage = 1;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                    // Ô nhập số tiền Min / Giá trị lọc
-                    if (_amountOperator != 'ALL') ...[
-                      SizedBox(
-                        width: 180,
-                        height: 44,
+                        ),
                         child: TextField(
-                          controller: _minAmountController,
+                          controller: controller,
                           keyboardType: TextInputType.number,
                           inputFormatters: [CurrencyInputFormatter()],
+                          textAlignVertical: TextAlignVertical.center,
                           style: TextStyle(color: textPrimary, fontSize: 13),
                           decoration: InputDecoration(
-                            isDense: true,
-                            labelText: _amountOperator == 'LT' ? 'Mức trần (VNĐ)' : 'Mức sàn (VNĐ)',
-                            labelStyle: TextStyle(color: textSecondary, fontSize: 12),
-                            hintText: 'VD: 50,000,000',
-                            hintStyle: TextStyle(color: textSecondary.withValues(alpha: 0.5), fontSize: 12),
-                            filled: true,
-                            fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFFFFFFF),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd), borderSide: BorderSide(color: cardBorder)),
-                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd), borderSide: BorderSide(color: cardBorder)),
-                            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd), borderSide: const BorderSide(color: AppColors.primary)),
+                            isCollapsed: true,
+                            hintText: hintText,
+                            hintStyle: TextStyle(color: textSecondary, fontSize: 12.5),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
                           ),
                           onChanged: (_) => setState(() => _currentPage = 1),
                         ),
-                      ),
-                      if (_amountOperator == 'BETWEEN')
-                        SizedBox(
-                          width: 180,
-                          height: 44,
-                          child: TextField(
-                            controller: _maxAmountController,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [CurrencyInputFormatter()],
-                            style: TextStyle(color: textPrimary, fontSize: 13),
-                            decoration: InputDecoration(
-                              isDense: true,
-                              labelText: 'Đến mức (VNĐ)',
-                              labelStyle: TextStyle(color: textSecondary, fontSize: 12),
-                              hintText: 'VD: 200,000,000',
-                              hintStyle: TextStyle(color: textSecondary.withValues(alpha: 0.5), fontSize: 12),
-                              filled: true,
-                              fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFFFFFFF),
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd), borderSide: BorderSide(color: cardBorder)),
-                              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd), borderSide: BorderSide(color: cardBorder)),
-                              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd), borderSide: const BorderSide(color: AppColors.primary)),
-                            ),
-                            onChanged: (_) => setState(() => _currentPage = 1),
+                      );
+                    }
+
+                    final minField = buildAmountPill(
+                      controller: _minAmountController,
+                      hintText: 'Từ mức (VNĐ)',
+                    );
+                    final maxField = buildAmountPill(
+                      controller: _maxAmountController,
+                      hintText: 'Đến mức (VNĐ)',
+                    );
+
+                    if (constraints.maxWidth >= 680) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(child: periodDropdown),
+                          const SizedBox(width: 12),
+                          Expanded(child: minField),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Text('–', style: TextStyle(color: textSecondary, fontWeight: FontWeight.w600)),
                           ),
+                          Expanded(child: maxField),
+                        ],
+                      );
+                    }
+
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        SizedBox(width: constraints.maxWidth, child: periodDropdown),
+                        Row(
+                          children: [
+                            Expanded(child: minField),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Text('–', style: TextStyle(color: textSecondary, fontWeight: FontWeight.w600)),
+                            ),
+                            Expanded(child: maxField),
+                          ],
                         ),
-                    ],
-                  ],
+                      ],
+                    );
+                  },
                 ),
+                if (isRangeInvalid) ...[
+                  const SizedBox(height: 8),
+                  const Row(
+                    children: [
+                      Icon(Icons.error_outline_rounded, size: 14, color: AppColors.danger),
+                      SizedBox(width: 4),
+                      Text(
+                        'Từ mức không được lớn hơn đến mức',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.danger),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
-        ],
+        ),
         const SizedBox(height: AppTokens.space16),
 
         // Bảng Ma trận Doanh số Nhân viên (Bảng b - Có Quick Sort & Phân trang AppPagination)

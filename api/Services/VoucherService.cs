@@ -306,6 +306,32 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
             };
         }
 
+        // Kiểm tra quyền sở hữu đối với voucher ẩn / riêng tư (thưởng khảo sát, quà tặng hệ thống)
+        if (!voucher.IsPublic)
+        {
+            if (!userId.HasValue)
+            {
+                return new ApplyVoucherResponseDto
+                {
+                    IsValid = false,
+                    Message = "Vui lòng đăng nhập để sử dụng mã giảm giá độc quyền này."
+                };
+            }
+
+            var hasUnusedGift = await dbContext.UserVouchers
+                .AsNoTracking()
+                .AnyAsync(uv => uv.UserId == userId.Value && uv.VoucherId == voucher.VoucherId && !uv.IsUsed);
+
+            if (!hasUnusedGift)
+            {
+                return new ApplyVoucherResponseDto
+                {
+                    IsValid = false,
+                    Message = "Mã giảm giá này chỉ dành riêng cho khách hàng được tặng thưởng."
+                };
+            }
+        }
+
         // Kiểm tra giới hạn số lần dùng của từng tài khoản nếu khách đã đăng nhập
         if (userId.HasValue)
         {

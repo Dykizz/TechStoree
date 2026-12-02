@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_tokens.dart';
+import '../../../core/widgets/advanced_filter_widgets.dart';
 import '../../../core/widgets/app_dropdown.dart';
 import '../../../core/widgets/app_filter_search_field.dart';
 
@@ -73,68 +73,52 @@ class ProductFilterBar extends StatefulWidget {
 class _ProductFilterBarState extends State<ProductFilterBar> {
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: widget.surfaceColor,
-        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-        border: Border.all(color: widget.borderColor),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth >= 980) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 980) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(flex: 4, child: _buildSearchField()),
+              const SizedBox(width: 8),
+              Expanded(flex: 3, child: _buildCategoryDropdown()),
+              const SizedBox(width: 8),
+              Expanded(flex: 2, child: _buildStatusDropdown()),
+              const SizedBox(width: 8),
+              Expanded(flex: 2, child: _buildSortDropdown()),
+              const SizedBox(width: 8),
+              _buildAdvancedFilterButton(),
+              const SizedBox(width: 8),
+              _buildViewModeToggle(),
+            ],
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                Expanded(flex: 4, child: _buildSearchField()),
+                Expanded(child: _buildSearchField()),
                 const SizedBox(width: 8),
+                _buildAdvancedFilterButton(),
+                const SizedBox(width: 8),
+                _buildViewModeToggle(),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
                 Expanded(flex: 3, child: _buildCategoryDropdown()),
                 const SizedBox(width: 8),
                 Expanded(flex: 2, child: _buildStatusDropdown()),
                 const SizedBox(width: 8),
                 Expanded(flex: 2, child: _buildSortDropdown()),
-                const SizedBox(width: 8),
-                _buildAdvancedFilterButton(),
-                if (widget.hasActiveFilters) ...[
-                  const SizedBox(width: 8),
-                  _buildClearFiltersButton(),
-                ],
-                const SizedBox(width: 8),
-                _buildViewModeToggle(),
               ],
-            );
-          }
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: _buildSearchField()),
-                  const SizedBox(width: 8),
-                  _buildAdvancedFilterButton(),
-                  if (widget.hasActiveFilters) ...[
-                    const SizedBox(width: 8),
-                    _buildClearFiltersButton(),
-                  ],
-                  const SizedBox(width: 8),
-                  _buildViewModeToggle(),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(flex: 3, child: _buildCategoryDropdown()),
-                  const SizedBox(width: 8),
-                  Expanded(flex: 2, child: _buildStatusDropdown()),
-                  const SizedBox(width: 8),
-                  Expanded(flex: 2, child: _buildSortDropdown()),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -207,74 +191,11 @@ class _ProductFilterBarState extends State<ProductFilterBar> {
   }
 
   Widget _buildAdvancedFilterButton() {
-    final isHighlighted =
-        widget.isAdvancedFilterOpen || widget.advancedFilterCount > 0;
-    return SizedBox(
+    return FilterToggleButton(
+      isOpen: widget.isAdvancedFilterOpen,
+      activeCount: widget.advancedFilterCount,
       height: ProductFilterBar._controlHeight,
-      child: OutlinedButton(
-        onPressed: widget.onToggleAdvancedFilter,
-        style: OutlinedButton.styleFrom(
-          backgroundColor: isHighlighted ? AppColors.primary : widget.bgSubtle,
-          side: BorderSide(
-            color: isHighlighted ? AppColors.primary : widget.borderColor,
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.tune_rounded,
-              size: 16,
-              color: isHighlighted ? Colors.white : widget.textPrimary,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              widget.advancedFilterCount > 0
-                  ? 'Lọc (${widget.advancedFilterCount})'
-                  : 'Bộ lọc',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: isHighlighted ? Colors.white : widget.textPrimary,
-              ),
-            ),
-            const SizedBox(width: 4),
-            Icon(
-              widget.isAdvancedFilterOpen
-                  ? Icons.keyboard_arrow_up_rounded
-                  : Icons.keyboard_arrow_down_rounded,
-              size: 16,
-              color: isHighlighted ? Colors.white : widget.textSecondary,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildClearFiltersButton() {
-    return Tooltip(
-      message: 'Đặt lại toàn bộ bộ lọc',
-      child: SizedBox(
-        width: ProductFilterBar._controlHeight,
-        height: ProductFilterBar._controlHeight,
-        child: OutlinedButton(
-          onPressed: widget.onClearAllFilters,
-          style: OutlinedButton.styleFrom(
-            padding: EdgeInsets.zero,
-            backgroundColor: AppColors.danger.withValues(alpha: 0.08),
-            side: BorderSide(color: AppColors.danger.withValues(alpha: 0.35)),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          ),
-          child: const Icon(
-            Icons.filter_alt_off_rounded,
-            size: 18,
-            color: AppColors.danger,
-          ),
-        ),
-      ),
+      onPressed: widget.onToggleAdvancedFilter,
     );
   }
 

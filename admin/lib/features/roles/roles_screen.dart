@@ -7,6 +7,7 @@ import '../../core/providers/auth_provider.dart';
 import '../../core/services/api_service.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/app_toggle_group.dart';
 import '../../core/widgets/smooth_loading_wrapper.dart';
 import 'role_form_dialog.dart';
 
@@ -1335,46 +1336,42 @@ class _RolesScreenState extends State<RolesScreen> {
                 ),
                 const SizedBox(width: 14),
 
-                // Bộ lọc trạng thái quyền (Segmented Filter: Tất cả | Đã cấp | Chưa cấp)
-                Container(
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: borderColor),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildStatusFilterButton(
-                        label: 'Tất cả ($currentScopeTotal)',
-                        value: 'ALL',
-                        isSelected: _statusFilter == 'ALL',
-                      ),
-                      _buildStatusFilterButton(
-                        label: 'Đã cấp ($currentScopeGranted)',
-                        value: 'GRANTED',
-                        isSelected: _statusFilter == 'GRANTED',
-                        activeColor: AppColors.success,
-                      ),
-                      _buildStatusFilterButton(
-                        label: 'Chưa cấp ($currentScopeNotGranted)',
-                        value: 'NOT_GRANTED',
-                        isSelected: _statusFilter == 'NOT_GRANTED',
-                        activeColor: textSecondary,
-                      ),
-                    ],
-                  ),
+                // Bộ lọc trạng thái quyền (Toggle Group: Tất cả | Đã cấp | Chưa cấp)
+                AppToggleGroup<String>(
+                  value: _statusFilter,
+                  isDark: isDark,
+                  compact: true,
+                  items: [
+                    AppToggleGroupItem<String>(
+                      value: 'ALL',
+                      label: 'Tất cả',
+                      count: currentScopeTotal,
+                      accentColor: AppColors.primary,
+                    ),
+                    AppToggleGroupItem<String>(
+                      value: 'GRANTED',
+                      label: 'Đã cấp',
+                      count: currentScopeGranted,
+                      accentColor: AppColors.success,
+                    ),
+                    AppToggleGroupItem<String>(
+                      value: 'NOT_GRANTED',
+                      label: 'Chưa cấp',
+                      count: currentScopeNotGranted,
+                      accentColor: textSecondary,
+                    ),
+                  ],
+                  onChanged: (next) => setState(() => _statusFilter = next),
                 ),
                 const SizedBox(width: 14),
 
-                // Chuyển đổi giao diện: Bảng Ma Trận CRUD 2D vs Thẻ Chi Tiết
+                // Chuyển đổi giao diện: Bảng Ma Trận CRUD 2D vs Thẻ Chi Tiết (Pill Segmented Control)
               Container(
                 height: 32,
-                padding: const EdgeInsets.all(2),
+                padding: const EdgeInsets.all(2.5),
                 decoration: BoxDecoration(
                   color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(999),
                   border: Border.all(color: borderColor),
                 ),
                 child: Row(
@@ -2059,34 +2056,6 @@ class _RolesScreenState extends State<RolesScreen> {
     );
   }
 
-  /// Nút chọn trạng thái lọc quyền (Tất cả / Đã cấp / Chưa cấp)
-  Widget _buildStatusFilterButton({
-    required String label,
-    required String value,
-    required bool isSelected,
-    Color? activeColor,
-  }) {
-    return InkWell(
-      onTap: () => setState(() => _statusFilter = value),
-      borderRadius: BorderRadius.circular(5),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: isSelected ? (activeColor ?? AppColors.primary).withValues(alpha: 0.15) : Colors.transparent,
-          borderRadius: BorderRadius.circular(5),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            color: isSelected ? (activeColor ?? AppColors.primary) : AppColors.secondary,
-          ),
-        ),
-      ),
-    );
-  }
-
   /// Tạo chuỗi tóm tắt thay đổi phân quyền
   String _getDirtySummaryText() {
     final added = _selectedPermissions.where((id) => !_originalPermissions.contains(id)).length;
@@ -2112,14 +2081,14 @@ class _RolesScreenState extends State<RolesScreen> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(999),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: isActive
               ? (isDark ? const Color(0xFF334155) : Colors.white)
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(999),
           boxShadow: isActive
               ? [
                   BoxShadow(

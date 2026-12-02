@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import '../../../core/utils/json_parse_helper.dart';
 
 /// Bộ định dạng tiền tệ chuẩn kèm ký hiệu đơn vị "đ" (ví dụ: "2.650.000.000 đ")
 class NumberDisplayFormatter {
@@ -177,4 +178,210 @@ class CategorySalesMatrixRow {
     required this.total3Years,
     required this.sharePercentage,
   });
+}
+
+/// Một sản phẩm trong Top 5 bán chạy nhất theo từng quý (Tab 5 - Top 5 SP theo quý)
+class TopQuarterlyProductItem {
+  final int rank; // Thứ hạng bán chạy 1..5 (tính theo doanh số giảm dần)
+  final String productCode;
+  final String sku;
+  final String productName;
+  final String categoryName;
+  final String imageUrl;
+  final double revenue; // Doanh số bán được trong quý đang chọn
+
+  const TopQuarterlyProductItem({
+    required this.rank,
+    required this.productCode,
+    this.sku = '',
+    required this.productName,
+    required this.categoryName,
+    this.imageUrl = '',
+    required this.revenue,
+  });
+}
+
+/// Dữ liệu tổng hợp đầy đủ từ Backend API (`GET /api/statistics/overview`)
+class StatisticsOverviewData {
+  final int year;
+  final List<int> compareYears;
+  final List<int> availableYears;
+  final FinancialSummaryKpi financialKpi;
+  final List<FinancialMatrixRow> financialRows;
+  final List<StaffSalesMatrixRow> staffSales;
+  final List<ProductQuarterlySalesMatrixRow> productQuarterlySales;
+  final List<ProductSalesMatrixRow> productThreeYearSales;
+  final List<CategorySalesMatrixRow> categorySales;
+
+  const StatisticsOverviewData({
+    required this.year,
+    required this.compareYears,
+    required this.availableYears,
+    required this.financialKpi,
+    required this.financialRows,
+    required this.staffSales,
+    required this.productQuarterlySales,
+    required this.productThreeYearSales,
+    required this.categorySales,
+  });
+
+  factory StatisticsOverviewData.empty({int? year}) {
+    final y = year ?? DateTime.now().year;
+    return StatisticsOverviewData(
+      year: y,
+      compareYears: [y - 2, y - 1, y],
+      availableYears: [y, y - 1, y - 2],
+      financialKpi: const FinancialSummaryKpi(
+        totalRevenue: 0,
+        totalExpense: 0,
+        totalImportCost: 0,
+        netProfit: 0,
+        profitMargin: 0,
+        peakQuarter: 'Q1',
+        peakQuarterRevenue: 0,
+      ),
+      financialRows: const [],
+      staffSales: const [],
+      productQuarterlySales: const [],
+      productThreeYearSales: const [],
+      categorySales: const [],
+    );
+  }
+
+  static FinancialMetricType _parseMetricType(String? raw) {
+    switch ((raw ?? '').trim()) {
+      case 'cogs':
+        return FinancialMetricType.cogs;
+      case 'grossProfit':
+        return FinancialMetricType.grossProfit;
+      case 'importCost':
+        return FinancialMetricType.importCost;
+      case 'revenue':
+      default:
+        return FinancialMetricType.revenue;
+    }
+  }
+
+  factory StatisticsOverviewData.fromJson(Map<String, dynamic> json) {
+    final currentYear = DateTime.now().year;
+    final parsedYear = JsonParseHelper.parseInt(json['year'], currentYear);
+
+    final compareYears = (json['compareYears'] is List)
+        ? (json['compareYears'] as List)
+            .map((e) => JsonParseHelper.parseInt(e))
+            .where((y) => y > 0)
+            .toList()
+        : <int>[parsedYear - 2, parsedYear - 1, parsedYear];
+
+    final availableYears = (json['availableYears'] is List)
+        ? (json['availableYears'] as List)
+            .map((e) => JsonParseHelper.parseInt(e))
+            .where((y) => y > 0)
+            .toList()
+        : <int>[parsedYear, parsedYear - 1, parsedYear - 2];
+
+    final kpiMap = json['financialKpi'] is Map<String, dynamic>
+        ? json['financialKpi'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+
+    final kpi = FinancialSummaryKpi(
+      totalRevenue: JsonParseHelper.parseDouble(kpiMap['totalRevenue']),
+      totalExpense: JsonParseHelper.parseDouble(kpiMap['totalExpense']),
+      totalImportCost: JsonParseHelper.parseDouble(kpiMap['totalImportCost']),
+      netProfit: JsonParseHelper.parseDouble(kpiMap['netProfit']),
+      profitMargin: JsonParseHelper.parseDouble(kpiMap['profitMargin']),
+      prevYearRevenue: JsonParseHelper.parseNullableDouble(kpiMap['prevYearRevenue']),
+      revenueGrowthRate: JsonParseHelper.parseNullableDouble(kpiMap['revenueGrowthRate']),
+      peakQuarter: kpiMap['peakQuarter']?.toString() ?? 'Q1',
+      peakQuarterRevenue: JsonParseHelper.parseDouble(kpiMap['peakQuarterRevenue']),
+    );
+
+    final financialRows = JsonParseHelper.parseJsonList(
+      json['financialRows'],
+      (m) => FinancialMatrixRow(
+        metricType: _parseMetricType(m['metricType']?.toString()),
+        metricName: m['metricName']?.toString() ?? '',
+        q1: JsonParseHelper.parseDouble(m['q1']),
+        q2: JsonParseHelper.parseDouble(m['q2']),
+        q3: JsonParseHelper.parseDouble(m['q3']),
+        q4: JsonParseHelper.parseDouble(m['q4']),
+        isProfit: JsonParseHelper.parseBool(m['isProfit']),
+      ),
+    );
+
+    final staffSales = JsonParseHelper.parseJsonList(
+      json['staffSales'],
+      (m) => StaffSalesMatrixRow(
+        staffCode: m['staffCode']?.toString() ?? '',
+        staffName: m['staffName']?.toString() ?? '',
+        roleTitle: m['roleTitle']?.toString() ?? '',
+        email: m['email']?.toString(),
+        q1: JsonParseHelper.parseDouble(m['q1']),
+        q2: JsonParseHelper.parseDouble(m['q2']),
+        q3: JsonParseHelper.parseDouble(m['q3']),
+        q4: JsonParseHelper.parseDouble(m['q4']),
+      ),
+    );
+
+    final productQuarterlySales = JsonParseHelper.parseJsonList(
+      json['productQuarterlySales'],
+      (m) => ProductQuarterlySalesMatrixRow(
+        productCode: m['productCode']?.toString() ?? '',
+        sku: m['sku']?.toString() ?? '',
+        productName: m['productName']?.toString() ?? '',
+        categoryName: m['categoryName']?.toString() ?? '',
+        imageUrl: m['imageUrl']?.toString() ?? '',
+        q1: JsonParseHelper.parseDouble(m['q1']),
+        q2: JsonParseHelper.parseDouble(m['q2']),
+        q3: JsonParseHelper.parseDouble(m['q3']),
+        q4: JsonParseHelper.parseDouble(m['q4']),
+      ),
+    );
+
+    final productThreeYearSales = JsonParseHelper.parseJsonList(
+      json['productThreeYearSales'],
+      (m) => ProductSalesMatrixRow(
+        productCode: m['productCode']?.toString() ?? '',
+        sku: m['sku']?.toString() ?? '',
+        productName: m['productName']?.toString() ?? '',
+        categoryName: m['categoryName']?.toString() ?? '',
+        imageUrl: m['imageUrl']?.toString() ?? '',
+        y2024: JsonParseHelper.parseDouble(m['y1']),
+        y2025: JsonParseHelper.parseDouble(m['y2']),
+        y2026: JsonParseHelper.parseDouble(m['y3']),
+      ),
+    );
+
+    final categorySales = JsonParseHelper.parseJsonList(
+      json['categorySales'],
+      (m) => CategorySalesMatrixRow(
+        categoryId: JsonParseHelper.parseInt(m['categoryId']),
+        categoryCode: m['categoryCode']?.toString() ?? '',
+        categoryName: m['categoryName']?.toString() ?? '',
+        productCount: JsonParseHelper.parseInt(m['productCount']),
+        q1: JsonParseHelper.parseDouble(m['q1']),
+        q2: JsonParseHelper.parseDouble(m['q2']),
+        q3: JsonParseHelper.parseDouble(m['q3']),
+        q4: JsonParseHelper.parseDouble(m['q4']),
+        y2024: JsonParseHelper.parseDouble(m['y1']),
+        y2025: JsonParseHelper.parseDouble(m['y2']),
+        y2026: JsonParseHelper.parseDouble(m['y3']),
+        totalQuarterly: JsonParseHelper.parseDouble(m['totalQuarterly']),
+        total3Years: JsonParseHelper.parseDouble(m['total3Years']),
+        sharePercentage: JsonParseHelper.parseDouble(m['sharePercentage']),
+      ),
+    );
+
+    return StatisticsOverviewData(
+      year: parsedYear,
+      compareYears: compareYears.length == 3 ? compareYears : [parsedYear - 2, parsedYear - 1, parsedYear],
+      availableYears: availableYears.isNotEmpty ? availableYears : [parsedYear, parsedYear - 1, parsedYear - 2],
+      financialKpi: kpi,
+      financialRows: financialRows,
+      staffSales: staffSales,
+      productQuarterlySales: productQuarterlySales,
+      productThreeYearSales: productThreeYearSales,
+      categorySales: categorySales,
+    );
+  }
 }

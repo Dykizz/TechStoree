@@ -13,8 +13,8 @@ import '../../features/invoices/invoices_screen.dart';
 import '../../features/categories/categories_screen.dart';
 import '../../features/suppliers/suppliers_screen.dart';
 import '../../features/purchase_orders/purchase_orders_screen.dart';
-import '../../features/promotions/promotions_screen.dart';
-import '../../features/vouchers/vouchers_screen.dart';
+import '../../features/promotions/models/unified_promotion_item.dart';
+import '../../features/promotions/unified_promotions_screen.dart';
 import '../../features/surveys/surveys_screen.dart';
 import '../../features/customers/customers_screen.dart';
 import '../../features/staff/staff_screen.dart';
@@ -35,8 +35,8 @@ class MainLayout extends StatelessWidget {
       case 4: return authProvider.can('Categories.View'); // Danh mục
       case 5: return authProvider.can('Suppliers.View'); // Nhà cung cấp
       case 6: return authProvider.can('PurchaseOrders.View'); // Phiếu nhập hàng
-      case 7: return authProvider.can('Promotions.View'); // Khuyến mãi
-      case 8: return authProvider.can('Vouchers.View'); // Vouchers
+      case 7: return authProvider.can('Promotions.View') || authProvider.can('Vouchers.View'); // Khuyến mãi thống nhất
+      case 8: return authProvider.can('Vouchers.View'); // Deep-link trực tiếp tab Voucher
       case 9: return authProvider.can('Surveys.View'); // Khảo sát
       case 14: return authProvider.can('Reviews.View'); // Đánh giá sản phẩm
       case 15: return authProvider.isAdmin; // Thống kê (Chỉ dành riêng cho Quản trị viên)
@@ -65,9 +65,13 @@ class MainLayout extends StatelessWidget {
       case 6:
         return const PurchaseOrdersScreen();
       case 7:
-        return const PromotionsScreen();
+        return const UnifiedPromotionsScreen(
+          initialFilter: PromotionHubFilter.all,
+        );
       case 8:
-        return const VouchersScreen();
+        return const UnifiedPromotionsScreen(
+          initialFilter: PromotionHubFilter.voucher,
+        );
       case 9:
         return const SurveysScreen();
       case 10:

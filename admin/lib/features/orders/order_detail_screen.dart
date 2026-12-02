@@ -583,8 +583,34 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Ngày đặt: ${_currentOrder.createdAt != null ? dateFormat.format(_currentOrder.createdAt!) : "N/A"} • Cập nhật gần nhất: ${_currentOrder.updatedAt != null ? dateFormat.format(_currentOrder.updatedAt!) : "N/A"}',
+                            'Ngày đặt: ${_currentOrder.createdAt != null ? dateFormat.format(_currentOrder.createdAt!) : "N/A"}'
+                            ' • Cập nhật gần nhất: ${_currentOrder.updatedAt != null ? dateFormat.format(_currentOrder.updatedAt!) : "N/A"}'
+                            '${(_currentOrder.updatedByName != null && _currentOrder.updatedByName!.isNotEmpty) ? " (${_currentOrder.updatedByName})" : ""}',
                             style: TextStyle(color: textSecondary, fontSize: 12),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.badge_outlined, size: 14, color: textSecondary),
+                              const SizedBox(width: 5),
+                              Text(
+                                'Nhân viên phụ trách: ',
+                                style: TextStyle(color: textSecondary, fontSize: 12),
+                              ),
+                              Text(
+                                (_currentOrder.assignedStaffName != null && _currentOrder.assignedStaffName!.isNotEmpty)
+                                    ? _currentOrder.assignedStaffName!
+                                    : 'Chưa phân công',
+                                style: TextStyle(
+                                  color: (_currentOrder.assignedStaffName != null && _currentOrder.assignedStaffName!.isNotEmpty)
+                                      ? AppColors.primary
+                                      : textSecondary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       );

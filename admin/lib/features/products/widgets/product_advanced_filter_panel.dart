@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_tokens.dart';
 import '../../../core/utils/amount_helper.dart';
+import '../../../core/widgets/advanced_filter_widgets.dart';
 import '../../../core/widgets/app_text_field.dart';
+import '../../../core/widgets/app_toggle_group.dart';
 
-/// Bảng bộ lọc nâng cao cho danh sách sản phẩm (Khoảng giá & Khuyến mãi).
+/// Bảng bộ lọc nâng cao thống nhất cho danh sách sản phẩm (tự lọc tức thì + 1 nút "Đặt lại bộ lọc").
 class ProductAdvancedFilterPanel extends StatelessWidget {
   final bool isDark;
   final Color cardBg;
@@ -21,7 +23,7 @@ class ProductAdvancedFilterPanel extends StatelessWidget {
   final void Function(double? min, double? max) onApplyPricePreset;
   final ValueChanged<String> onPromotionChanged;
   final VoidCallback onReset;
-  final VoidCallback onApply;
+  final VoidCallback onPriceInputChanged;
 
   const ProductAdvancedFilterPanel({
     super.key,
@@ -40,51 +42,16 @@ class ProductAdvancedFilterPanel extends StatelessWidget {
     required this.onApplyPricePreset,
     required this.onPromotionChanged,
     required this.onReset,
-    required this.onApply,
+    required this.onPriceInputChanged,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppTokens.space16),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildHeader(),
-          const SizedBox(height: 12),
-          Divider(color: borderColor, height: 1),
-          const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 6, child: _buildPriceRangeColumn()),
-              const SizedBox(width: 24),
-              Expanded(flex: 5, child: _buildPromotionColumn()),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Divider(color: borderColor, height: 1),
-          const SizedBox(height: 12),
-          AnimatedBuilder(
-            animation: Listenable.merge([minPriceCtrl, maxPriceCtrl]),
-            builder: (context, _) => _buildFooter(isInvalidRange: _isRangeInvalid),
-          ),
-        ],
-      ),
-    );
-  }
+  static const List<AmountPresetOption> _pricePresets = [
+    AmountPresetOption('Tất cả giá', null, null),
+    AmountPresetOption('< 2 triệu', null, 2000000),
+    AmountPresetOption('2tr – 5tr', 2000000, 5000000),
+    AmountPresetOption('5tr – 10tr', 5000000, 10000000),
+    AmountPresetOption('> 10 triệu', 10000000, null),
+  ];
 
   bool get _isRangeInvalid {
     final parsedMin = AmountHelper.parseAmount(minPriceCtrl.text);
@@ -92,75 +59,60 @@ class ProductAdvancedFilterPanel extends StatelessWidget {
     return parsedMin != null && parsedMax != null && parsedMin > parsedMax;
   }
 
-  Widget _buildHeader() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: const Icon(
-                Icons.tune_rounded,
-                size: 15,
-                color: AppColors.primary,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'Bộ lọc sản phẩm',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-                color: textPrimary,
-              ),
-            ),
-            if (activeFilterCount > 0) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '$activeFilterCount điều kiện đang áp dụng',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        InkWell(
-          onTap: onClose,
-          borderRadius: BorderRadius.circular(4),
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: Icon(Icons.close_rounded, size: 18, color: textSecondary),
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([minPriceCtrl, maxPriceCtrl]),
+      builder: (context, _) {
+        return AdvancedFilterContainer(
+          title: 'Bộ lọc nâng cao',
+          activeCount: activeFilterCount,
+          canReset: activeFilterCount > 0 ||
+              minPriceCtrl.text.trim().isNotEmpty ||
+              maxPriceCtrl.text.trim().isNotEmpty,
+          resetButtonKey: const ValueKey('product_filter_reset_btn'),
+          onReset: onReset,
+          onClose: onClose,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= 720;
+              if (isWide) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 6, child: _buildPriceRangeColumn()),
+                    const SizedBox(width: 24),
+                    Expanded(flex: 5, child: _buildPromotionColumn()),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildPriceRangeColumn(),
+                  const SizedBox(height: 16),
+                  _buildPromotionColumn(),
+                ],
+              );
+            },
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 
   Widget _buildPriceRangeColumn() {
+    final activePresetIndex = _pricePresets.indexWhere(
+      (preset) => minPrice == preset.min && maxPrice == preset.max,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           'Khoảng giá sản phẩm (VNĐ)',
           style: TextStyle(
-            fontSize: 12,
+            fontSize: 12.5,
             fontWeight: FontWeight.w600,
             color: textPrimary,
           ),
@@ -178,24 +130,24 @@ class ProductAdvancedFilterPanel extends StatelessWidget {
                     Expanded(
                       child: _buildPriceInput(
                         minPriceCtrl,
-                        'Từ giá ₫',
+                        'Từ giá (VNĐ)',
                         isInvalid: invalid,
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: Text(
-                        '—',
+                        '–',
                         style: TextStyle(
                           color: textSecondary,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                     Expanded(
                       child: _buildPriceInput(
                         maxPriceCtrl,
-                        'Đến giá ₫',
+                        'Đến giá (VNĐ)',
                         isInvalid: invalid,
                       ),
                     ),
@@ -226,37 +178,22 @@ class ProductAdvancedFilterPanel extends StatelessWidget {
             );
           },
         ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            _buildFilterChip(
-              label: 'Tất cả giá',
-              isSelected: minPrice == null && maxPrice == null,
-              onTap: () => onApplyPricePreset(null, null),
-            ),
-            _buildFilterChip(
-              label: '< 2 triệu',
-              isSelected: minPrice == null && maxPrice == 2000000,
-              onTap: () => onApplyPricePreset(null, 2000000),
-            ),
-            _buildFilterChip(
-              label: '2tr - 5tr',
-              isSelected: minPrice == 2000000 && maxPrice == 5000000,
-              onTap: () => onApplyPricePreset(2000000, 5000000),
-            ),
-            _buildFilterChip(
-              label: '5tr - 10tr',
-              isSelected: minPrice == 5000000 && maxPrice == 10000000,
-              onTap: () => onApplyPricePreset(5000000, 10000000),
-            ),
-            _buildFilterChip(
-              label: '> 10 triệu',
-              isSelected: minPrice == 10000000 && maxPrice == null,
-              onTap: () => onApplyPricePreset(10000000, null),
-            ),
+        const SizedBox(height: 10),
+        AppToggleGroup<int>(
+          value: activePresetIndex,
+          isDark: isDark,
+          compact: true,
+          items: [
+            for (int i = 0; i < _pricePresets.length; i++)
+              AppToggleGroupItem<int>(
+                value: i,
+                label: _pricePresets[i].label,
+              ),
           ],
+          onChanged: (idx) {
+            final preset = _pricePresets[idx];
+            onApplyPricePreset(preset.min, preset.max);
+          },
         ),
       ],
     );
@@ -268,31 +205,39 @@ class ProductAdvancedFilterPanel extends StatelessWidget {
     bool isInvalid = false,
   }) {
     final activeBorderColor = isInvalid ? AppColors.danger : borderColor;
+    final inputBg = isDark ? AppColors.darkBackground : AppColors.lightCard;
     return SizedBox(
-      height: 38,
+      height: 40,
       child: TextField(
         controller: controller,
         keyboardType: TextInputType.number,
         inputFormatters: [CurrencyInputFormatter()],
-        style: TextStyle(fontSize: 12.5, color: textPrimary),
+        style: TextStyle(fontSize: 13, color: textPrimary),
+        onChanged: (_) => onPriceInputChanged(),
+        onSubmitted: (_) => onPriceInputChanged(),
         decoration: InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: inputBg,
           hintText: hint,
-          hintStyle: TextStyle(fontSize: 12, color: textSecondary),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          hintStyle: TextStyle(fontSize: 12.5, color: textSecondary),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 10,
+          ),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
             borderSide: BorderSide(color: activeBorderColor),
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
             borderSide: BorderSide(color: activeBorderColor),
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
             borderSide: BorderSide(
               color: isInvalid ? AppColors.danger : AppColors.primary,
-              width: 1.5,
+              width: 1.4,
             ),
           ),
         ),
@@ -307,95 +252,38 @@ class ProductAdvancedFilterPanel extends StatelessWidget {
         Text(
           'Chương trình khuyến mãi',
           style: TextStyle(
-            fontSize: 12,
+            fontSize: 12.5,
             fontWeight: FontWeight.w600,
             color: textPrimary,
           ),
         ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            _buildFilterChip(
+        AppToggleGroup<String>(
+          value: selectedPromotionFilter,
+          isDark: isDark,
+          compact: true,
+          items: [
+            const AppToggleGroupItem<String>(
+              key: ValueKey('product_promo_filter_ALL'),
+              value: 'ALL',
               label: 'Tất cả',
-              isSelected: selectedPromotionFilter == 'ALL',
-              onTap: () => onPromotionChanged('ALL'),
+              accentColor: AppColors.primary,
             ),
-            _buildFilterChip(
-              label: 'Đang có khuyến mãi',
-              isSelected: selectedPromotionFilter == 'PROMOTION',
-              onTap: () => onPromotionChanged('PROMOTION'),
+            const AppToggleGroupItem<String>(
+              key: ValueKey('product_promo_filter_PROMOTION'),
+              value: 'PROMOTION',
+              label: 'Đang khuyến mãi',
+              accentColor: AppColors.danger,
             ),
-            _buildFilterChip(
-              label: 'Không có khuyến mãi',
-              isSelected: selectedPromotionFilter == 'NO_PROMOTION',
-              onTap: () => onPromotionChanged('NO_PROMOTION'),
+            AppToggleGroupItem<String>(
+              key: const ValueKey('product_promo_filter_NO_PROMOTION'),
+              value: 'NO_PROMOTION',
+              label: 'Không khuyến mãi',
+              accentColor:
+                  isDark ? AppColors.darkTextSecondary : AppColors.secondary,
             ),
           ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFilterChip({
-    required String label,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(4),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? AppColors.primary.withValues(alpha: 0.15)
-              : (isDark ? AppColors.darkBackground : const Color(0xFFF1F5F9)),
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(
-            color: isSelected ? AppColors.primary : borderColor,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-            color: isSelected ? AppColors.primary : textPrimary,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFooter({bool isInvalidRange = false}) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        TextButton(
-          onPressed: onReset,
-          child: Text(
-            'Xóa điều kiện lọc',
-            style: TextStyle(color: textSecondary, fontSize: 12),
-          ),
-        ),
-        const SizedBox(width: 10),
-        ElevatedButton.icon(
-          onPressed: isInvalidRange ? null : onApply,
-          icon: const Icon(Icons.check_rounded, size: 16),
-          label: const Text(
-            'Áp dụng bộ lọc',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(6),
-            ),
-          ),
+          onChanged: onPromotionChanged,
         ),
       ],
     );

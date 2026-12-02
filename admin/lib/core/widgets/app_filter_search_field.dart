@@ -24,7 +24,7 @@ class AppFilterSearchField extends StatefulWidget {
     required this.onCleared,
     this.isSearching = false,
     this.height = 40,
-    this.borderRadius = 6,
+    this.borderRadius = 999,
   });
 
   @override
@@ -96,9 +96,9 @@ class _AppFilterSearchFieldState extends State<AppFilterSearchField> {
                     color: textSecondary,
                   ),
                   prefixIconConstraints:
-                      const BoxConstraints(minWidth: 34, minHeight: 24),
+                      const BoxConstraints(minWidth: 38, minHeight: 24),
                   suffixIconConstraints:
-                      const BoxConstraints(minWidth: 32, minHeight: 24),
+                      const BoxConstraints(minWidth: 36, minHeight: 24),
                   suffixIcon: widget.isSearching
                       ? const Padding(
                           padding: EdgeInsets.only(right: 10),

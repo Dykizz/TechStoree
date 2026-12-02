@@ -17,6 +17,7 @@ import 'widgets/category_sales_matrix_view.dart';
 import 'widgets/financial_matrix_view.dart';
 import 'widgets/product_sales_matrix_view.dart';
 import 'widgets/staff_sales_matrix_view.dart';
+import 'widgets/top_products_quarterly_view.dart';
 
 /// Màn hình Thống kê Kinh doanh Đa chiều (Multi-dimensional Pivot Statistics)
 /// Hoàn toàn loại bỏ mock data, tính toán 100% từ Database thực tế (PostgreSQL 17)
@@ -36,22 +37,35 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   bool _isExportingPdf = false;
   String? _errorMessage;
 
-  StatisticsDataset _dataset = StatisticsDataset.empty();
+  StatisticsOverviewData _overview = StatisticsOverviewData.empty();
 
-  int _selectedYear = 2026;
-  List<int> _selectedProductYears = [2024, 2025, 2026];
+  int _selectedYear = DateTime.now().year;
+  List<int> _selectedProductYears = [
+    DateTime.now().year - 2,
+    DateTime.now().year - 1,
+    DateTime.now().year,
+  ];
+  int _selectedTopProductsQuarter = ((DateTime.now().month - 1) ~/ 3) + 1;
+  bool _topProductsSortAscending = false;
 
   @override
   void initState() {
     super.initState();
-    _selectedTabIndex = widget.initialTabIndex.clamp(0, 3);
+    _selectedTabIndex = widget.initialTabIndex.clamp(0, 4);
     _loadData();
   }
 
-  Future<void> _loadData() async {
+  Future<void> _loadData({int? yearOverride, List<int>? compareYearsOverride}) async {
+    final targetYear = yearOverride ?? _selectedYear;
+    final targetCompareYears = compareYearsOverride ?? _selectedProductYears;
+    final compareEndYear =
+        targetCompareYears.isNotEmpty ? targetCompareYears.last : targetYear;
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
+      _selectedYear = targetYear;
+      _selectedProductYears = targetCompareYears;
     });
 
     final apiService = Provider.of<ApiService>(context, listen: false);
@@ -71,15 +85,16 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final token = authProvider.token;
 
     try {
-      final dataset = await StatisticsService.fetchDataset(apiService, token);
+      final overview = await apiService.getStatisticsOverview(
+        year: targetYear,
+        compareEndYear: compareEndYear,
+        token: token,
+      );
       if (mounted) {
         setState(() {
-          _dataset = dataset;
-          if (dataset.availableYears.isNotEmpty) {
-            _selectedYear = dataset.availableYears.contains(DateTime.now().year)
-                ? DateTime.now().year
-                : dataset.availableYears.first;
-          }
+          _overview = overview;
+          _selectedYear = overview.year;
+          _selectedProductYears = overview.compareYears;
           _isLoading = false;
         });
       }
@@ -100,11 +115,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         ? authProvider.userName
         : authProvider.userEmail;
 
-    return StatisticsService.buildExportReport(
-      dataset: _dataset,
+    return StatisticsService.buildExportReportFromOverview(
+      overview: _overview,
       tabIndex: _selectedTabIndex,
-      year: _selectedYear,
-      productYears: _selectedProductYears,
+      selectedQuarter: _selectedTopProductsQuarter,
+      topProductsAscending: _topProductsSortAscending,
       exportedBy: exportedBy,
     );
   }
@@ -164,7 +179,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final isSelected = _selectedTabIndex == index;
     return InkWell(
       onTap: () => setState(() => _selectedTabIndex = index),
-      borderRadius: BorderRadius.circular(AppTokens.radiusMd - 2),
+      borderRadius: BorderRadius.circular(999),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -172,7 +187,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           color: isSelected
               ? (isDark ? const Color(0xFF0F172A) : Colors.white)
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppTokens.radiusMd - 2),
+          borderRadius: BorderRadius.circular(999),
           boxShadow: isSelected
               ? [
                   BoxShadow(
@@ -355,37 +370,13 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       );
     }
 
-    // Tính toán số liệu trực tiếp từ dataset thực tế
-    final financialRows = StatisticsService.calculateFinancialMatrix(
-      dataset: _dataset,
-      year: _selectedYear,
-    );
-
-    final financialKpi = StatisticsService.calculateFinancialSummaryKpi(
-      dataset: _dataset,
-      year: _selectedYear,
-    );
-
-    final staffRows = StatisticsService.calculateStaffSalesMatrix(
-      dataset: _dataset,
-      year: _selectedYear,
-    );
-
-    final productQuarterlyRows = StatisticsService.calculateProductQuarterlySalesMatrix(
-      dataset: _dataset,
-      year: _selectedYear,
-    );
-
-    final productRows = StatisticsService.calculateProductSalesMatrix(
-      dataset: _dataset,
-      years: _selectedProductYears,
-    );
-
-    final categoryRows = StatisticsService.calculateCategorySalesMatrix(
-      dataset: _dataset,
-      year: _selectedYear,
-      years: _selectedProductYears,
-    );
+    // Dữ liệu đã được tổng hợp trực tiếp trên Backend PostgreSQL (GET /api/statistics/overview)
+    final financialRows = _overview.financialRows;
+    final financialKpi = _overview.financialKpi;
+    final staffRows = _overview.staffSales;
+    final productQuarterlyRows = _overview.productQuarterlySales;
+    final productRows = _overview.productThreeYearSales;
+    final categoryRows = _overview.categorySales;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppTokens.space16),
@@ -406,16 +397,18 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   child: AppDropdown<int>(
                     value: _selectedYear,
                     labelText: 'Năm thống kê',
-                    items: (_dataset.availableYears.contains(_selectedYear)
-                            ? _dataset.availableYears
-                            : [_selectedYear, ..._dataset.availableYears])
+                    items: (_overview.availableYears.contains(_selectedYear)
+                            ? _overview.availableYears
+                            : [_selectedYear, ..._overview.availableYears])
                         .map((y) => DropdownMenuItem<int>(
                               value: y,
                               child: Text('Năm $y'),
                             ))
                         .toList(),
                     onChanged: (val) {
-                      if (val != null) setState(() => _selectedYear = val);
+                      if (val != null && val != _selectedYear) {
+                        _loadData(yearOverride: val);
+                      }
                     },
                   ),
                 ),
@@ -450,12 +443,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           ),
           const SizedBox(height: AppTokens.space16),
 
-          // Thanh chuyển 4 Tab phân hệ thống kê (Segmented Navigation)
+          // Thanh chuyển Tab phân hệ thống kê (Pill Segmented Navigation)
           Container(
-            padding: const EdgeInsets.all(3),
+            padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               color: tabBg,
-              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+              borderRadius: BorderRadius.circular(999),
               border: Border.all(color: borderColor, width: 0.8),
             ),
             child: SingleChildScrollView(
@@ -495,6 +488,14 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     textPrimary: textPrimary,
                     textSecondary: textSecondary,
                   ),
+                  _buildTabButton(
+                    index: 4,
+                    label: 'Top 5 SP theo quý',
+                    icon: Icons.bar_chart_rounded,
+                    isDark: isDark,
+                    textPrimary: textPrimary,
+                    textSecondary: textSecondary,
+                  ),
                 ],
               ),
             ),
@@ -521,15 +522,25 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               quarterlyProducts: productQuarterlyRows,
               productList: productRows,
               isLoading: _isLoading,
-              onPeriodChanged: (yrs) => setState(() => _selectedProductYears = yrs),
+              onPeriodChanged: (yrs) => _loadData(compareYearsOverride: yrs),
             )
-          else
+          else if (_selectedTabIndex == 3)
             CategorySalesMatrixView(
               selectedYear: _selectedYear,
               threeYears: _selectedProductYears,
               categoryList: categoryRows,
               isLoading: _isLoading,
-              onPeriodChanged: (yrs) => setState(() => _selectedProductYears = yrs),
+              onPeriodChanged: (yrs) => _loadData(compareYearsOverride: yrs),
+            )
+          else
+            TopProductsQuarterlyView(
+              selectedYear: _selectedYear,
+              selectedQuarter: _selectedTopProductsQuarter,
+              sortAscending: _topProductsSortAscending,
+              quarterlyProducts: productQuarterlyRows,
+              isLoading: _isLoading,
+              onQuarterChanged: (q) => setState(() => _selectedTopProductsQuarter = q),
+              onSortAscendingChanged: (asc) => setState(() => _topProductsSortAscending = asc),
             ),
         ],
       ),

@@ -309,7 +309,7 @@ function CheckoutContent() {
   const shippingFee = 0;
   const grandTotal = effectiveFinalPrice + shippingFee;
 
-  // Load My Vouchers from customer wallet
+  // Load My Vouchers from customer wallet + public store vouchers
   useEffect(() => {
     if (session.status !== "ready") return;
     let active = true;
@@ -317,18 +317,45 @@ function CheckoutContent() {
     async function loadMyVouchers() {
       setLoadingVouchers(true);
       try {
-        const res = await fetch("/api/vouchers/my-wallet?status=USABLE", {
-          cache: "no-store",
-        });
+        const [walletRes, availableRes] = await Promise.all([
+          fetch("/api/vouchers/my-wallet?status=USABLE", { cache: "no-store" }),
+          fetch("/api/vouchers/available", { cache: "no-store" }),
+        ]);
         if (!active) return;
-        const result = await res.json();
-        if (res.ok && result.success && Array.isArray(result.data)) {
-          setMyVouchers(
-            (result.data as MyVoucherItem[]).filter(
-              (v) => v.isUsable && !v.isUsed
-            )
-          );
-        }
+
+        const walletResult = await walletRes.json().catch(() => ({ success: false, data: [] }));
+        const availableResult = await availableRes.json().catch(() => ({ success: false, data: [] }));
+
+        const walletList: MyVoucherItem[] =
+          walletRes.ok && walletResult.success && Array.isArray(walletResult.data)
+            ? (walletResult.data as MyVoucherItem[]).filter((v) => v.isUsable && !v.isUsed)
+            : [];
+
+        const seenVoucherIds = new Set(walletList.map((v) => v.voucherId));
+        const storeList: MyVoucherItem[] =
+          availableRes.ok && availableResult.success && Array.isArray(availableResult.data)
+            ? (availableResult.data as Array<Record<string, unknown>>)
+                .filter((raw) => !seenVoucherIds.has(Number(raw.voucherId)))
+                .map((raw) => ({
+                  userVoucherId: -Number(raw.voucherId),
+                  voucherId: Number(raw.voucherId),
+                  code: String(raw.code ?? ""),
+                  title: String(raw.title ?? raw.code ?? ""),
+                  discountType:
+                    raw.discountType === "PERCENTAGE" ? "PERCENTAGE" : "FIXED_AMOUNT",
+                  discountValue: Number(raw.discountValue ?? 0),
+                  minOrderValue: Number(raw.minOrderValue ?? 0),
+                  maxDiscountAmount:
+                    raw.maxDiscountAmount != null ? Number(raw.maxDiscountAmount) : null,
+                  startDate: String(raw.startDate ?? ""),
+                  endDate: String(raw.endDate ?? ""),
+                  assignedType: "STORE_PUBLIC",
+                  isUsed: false,
+                  isUsable: true,
+                }))
+            : [];
+
+        setMyVouchers([...walletList, ...storeList]);
       } catch {
         // Silently continue
       } finally {
@@ -1038,7 +1065,12 @@ function CheckoutContent() {
                     {myVouchers.map((voucher) => {
                       const isApplied = effectiveAppliedVoucher?.code === voucher.code;
                       const isEligible = effectiveSubtotal >= (voucher.minOrderValue || 0);
+                      const remainingForMin = Math.max(
+                        0,
+                        (voucher.minOrderValue || 0) - effectiveSubtotal
+                      );
                       const isSurveyReward = voucher.assignedType === "SURVEY_REWARD";
+                      const isStorePublic = voucher.assignedType === "STORE_PUBLIC";
 
                       return (
                         <div
@@ -1053,7 +1085,7 @@ function CheckoutContent() {
                           )}
                         >
                           <div className="min-w-0 flex-1 pr-2">
-                            <div className="flex items-center gap-1.5 mb-0.5">
+                            <div className="flex items-center gap-1.5 mb-0.5 flex-wrap">
                               <span className="font-mono font-bold text-ink px-1.5 py-0.5 bg-[#f3f3f5] rounded text-[11px]">
                                 {voucher.code}
                               </span>
@@ -1062,13 +1094,21 @@ function CheckoutContent() {
                                   Thưởng khảo sát
                                 </span>
                               )}
+                              {isStorePublic && (
+                                <span className="bg-[#eff6ff] text-[#1d4ed8] border border-[#bfdbfe] text-[10px] font-semibold px-1.5 py-0.5 rounded">
+                                  Ưu đãi cửa hàng
+                                </span>
+                              )}
                             </div>
                             <div className="font-medium text-ink truncate">{voucher.title}</div>
                             {voucher.minOrderValue > 0 && (
                               <div className="text-[11px] text-muted mt-0.5">
-                                Đơn tối thiểu: {formatPrice(voucher.minOrderValue)}
-                                {!isEligible && (
-                                  <span className="text-brand font-medium"> (chưa đủ ĐK)</span>
+                                {isEligible ? (
+                                  <>Đơn tối thiểu: {formatPrice(voucher.minOrderValue)}</>
+                                ) : (
+                                  <span className="text-brand font-medium">
+                                    Mua thêm {formatPrice(remainingForMin)} để dùng mã này
+                                  </span>
                                 )}
                               </div>
                             )}

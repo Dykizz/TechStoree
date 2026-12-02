@@ -97,6 +97,7 @@ builder.Services.AddScoped<IRoleService>(sp =>
         sp.GetRequiredService<ICacheService>()));
 builder.Services.AddScoped<ICloudinaryService, CloudinaryService>();
 builder.Services.AddScoped<IReviewService, ReviewService>();
+builder.Services.AddScoped<IStatisticsService, StatisticsService>();
 
 
 

@@ -11,6 +11,7 @@ import '../../core/services/api_service.dart';
 import '../../core/utils/amount_helper.dart';
 import '../../core/utils/date_preset_helper.dart';
 import '../../core/utils/search_debounce.dart';
+import '../../core/widgets/advanced_filter_widgets.dart';
 import '../../core/widgets/app_date_range_picker.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/page_header.dart';
@@ -475,9 +476,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ),
 
           // 3. Panel Lọc Nâng Cao (Khoảng tiền Min-Max, PTTT, TT Thanh toán, Thời gian)
-          if (_isAdvancedFilterOpen) ...[
-            const SizedBox(height: 10),
-            OrderFilterPanel(
+          CollapsibleFilterSection(
+            isOpen: _isAdvancedFilterOpen,
+            child: OrderFilterPanel(
               minAmountCtrl: _minAmountCtrl,
               maxAmountCtrl: _maxAmountCtrl,
               minAmount: _minAmount,
@@ -487,7 +488,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
               selectedDateRange: _selectedDateRange,
               selectedDatePreset: _selectedDatePreset,
               advancedFilterCount: _advancedFilterCount,
+              hasActiveFilters: _hasActiveFilters,
               onClose: () => setState(() => _isAdvancedFilterOpen = false),
+              onResetFilters: _resetFilters,
               onAmountChanged: _onAmountChanged,
               onAmountSubmitted: _applyCustomAmount,
               onPricePresetSelected: _applyPricePreset,
@@ -514,7 +517,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 _loadOrders();
               },
             ),
-          ],
+          ),
 
           const SizedBox(height: 12),
 

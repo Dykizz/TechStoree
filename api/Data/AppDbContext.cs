@@ -508,6 +508,7 @@ public class AppDbContext : DbContext
             entity.Property(o => o.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
             entity.Property(o => o.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
             entity.Property(o => o.UpdatedByUserId).HasColumnName("updated_by_user_id");
+            entity.Property(o => o.AssignedStaffId).HasColumnName("assigned_staff_id");
             entity.Property(o => o.PaidAt).HasColumnName("paid_at");
             entity.Property(o => o.CancelledAt).HasColumnName("cancelled_at");
             entity.Property(o => o.CancellationReason).HasColumnName("cancellation_reason").HasMaxLength(500);
@@ -520,6 +521,11 @@ public class AppDbContext : DbContext
             entity.HasOne(o => o.UpdatedByUser)
                   .WithMany()
                   .HasForeignKey(o => o.UpdatedByUserId)
+                  .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasOne(o => o.AssignedStaff)
+                  .WithMany()
+                  .HasForeignKey(o => o.AssignedStaffId)
                   .OnDelete(DeleteBehavior.SetNull);
 
             entity.HasOne(o => o.Voucher)

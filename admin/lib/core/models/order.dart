@@ -117,6 +117,8 @@ class Order {
   final int? updatedByUserId;
   final String? createdByName;
   final String? updatedByName;
+  final int? assignedStaffId;
+  final String? assignedStaffName;
   final List<OrderItem> items;
 
   Order({
@@ -149,6 +151,8 @@ class Order {
     this.updatedByUserId,
     this.createdByName,
     this.updatedByName,
+    this.assignedStaffId,
+    this.assignedStaffName,
     this.items = const [],
   });
 
@@ -240,6 +244,8 @@ class Order {
               ? ((json['user']['fullName'] ?? json['user']['username'])?.toString())
               : null),
       updatedByName: json['updatedByUsername']?.toString() ?? json['updatedByName']?.toString(),
+      assignedStaffId: JsonParseHelper.parseNullableInt(json['assignedStaffId'] ?? json['assigned_staff_id']),
+      assignedStaffName: json['assignedStaffName']?.toString(),
       items: parsedItems,
     );
   }

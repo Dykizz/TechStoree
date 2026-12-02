@@ -41,6 +41,22 @@ export interface UserVoucherItem {
   isUsable: boolean;
 }
 
+export interface AvailableVoucherItem {
+  voucherId: number;
+  code: string;
+  title: string;
+  description?: string | null;
+  discountType: "PERCENTAGE" | "FIXED_AMOUNT";
+  discountValue: number;
+  minOrderValue: number;
+  maxDiscountAmount?: number | null;
+  usageLimit?: number | null;
+  usedCount?: number;
+  startDate: string;
+  endDate: string;
+  isPublic?: boolean;
+}
+
 function formatDate(iso: string) {
   if (!iso) return "";
   try {
@@ -59,16 +75,24 @@ function formatDate(iso: string) {
 function getSourceLabel(assignedType?: string) {
   if (assignedType === "SURVEY_REWARD") return "Thưởng khảo sát";
   if (assignedType === "ADMIN_GIFT") return "Quà tặng hệ thống";
+  if (assignedType === "CLAIMED") return "Ưu đãi cửa hàng";
   return null;
 }
 
 export default function VouchersClient() {
   const session = useProtectedSession();
+  const [activeTab, setActiveTab] = useState<"wallet" | "store">("wallet");
   const [vouchers, setVouchers] = useState<UserVoucherItem[]>([]);
+  const [availableVouchers, setAvailableVouchers] = useState<AvailableVoucherItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [claimingId, setClaimingId] = useState<number | null>(null);
+  const [claimFeedback, setClaimFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
   const [reloadSeed, setReloadSeed] = useState(0);
 
   useEffect(() => {
@@ -79,15 +103,24 @@ export default function VouchersClient() {
       setLoading(true);
       setError("");
       try {
-        const res = await fetch("/api/vouchers/my-wallet", {
-          cache: "no-store",
-        });
-        const result = await res.json();
+        const [walletRes, availRes] = await Promise.all([
+          fetch("/api/vouchers/my-wallet", { cache: "no-store" }),
+          fetch("/api/vouchers/available", { cache: "no-store" }),
+        ]);
+
+        const walletResult = await walletRes.json();
+        const availResult = await availRes.json().catch(() => ({ success: false, data: [] }));
+
         if (!active) return;
-        if (!res.ok || !result.success) {
-          throw new Error(result.message || "Không thể tải danh sách voucher.");
+        if (!walletRes.ok || !walletResult.success) {
+          throw new Error(walletResult.message || "Không thể tải danh sách voucher.");
         }
-        setVouchers(Array.isArray(result.data) ? result.data : []);
+        setVouchers(Array.isArray(walletResult.data) ? walletResult.data : []);
+        setAvailableVouchers(
+          availRes.ok && availResult.success && Array.isArray(availResult.data)
+            ? availResult.data
+            : [],
+        );
       } catch (err: unknown) {
         if (active) {
           setError(
@@ -108,6 +141,42 @@ export default function VouchersClient() {
     };
   }, [session.status, reloadSeed]);
 
+  const handleClaimVoucher = async (voucher: AvailableVoucherItem) => {
+    if (claimingId !== null) return;
+    setClaimingId(voucher.voucherId);
+    setClaimFeedback(null);
+    try {
+      const res = await fetch(`/api/vouchers/${voucher.voucherId}/claim`, {
+        method: "POST",
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) {
+        setClaimFeedback({
+          type: "error",
+          text: result.message || "Không thể lưu voucher này.",
+        });
+        return;
+      }
+      if (result.data) {
+        setVouchers((prev) => {
+          const exists = prev.some((item) => item.voucherId === voucher.voucherId && !item.isUsed);
+          return exists ? prev : [result.data as UserVoucherItem, ...prev];
+        });
+      }
+      setClaimFeedback({
+        type: "success",
+        text: `Đã lưu mã ${voucher.code} vào ví voucher của bạn.`,
+      });
+    } catch {
+      setClaimFeedback({
+        type: "error",
+        text: "Không thể kết nối máy chủ khi lưu voucher.",
+      });
+    } finally {
+      setClaimingId(null);
+    }
+  };
+
   const handleCopy = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code);
@@ -125,6 +194,11 @@ export default function VouchersClient() {
     [vouchers],
   );
 
+  const claimedVoucherIds = useMemo(
+    () => new Set(vouchers.map((v) => v.voucherId)),
+    [vouchers],
+  );
+
   const filteredVouchers = useMemo(() => {
     const keyword = searchQuery.trim().toLowerCase();
     if (!keyword) return usableVouchers;
@@ -136,6 +210,18 @@ export default function VouchersClient() {
         (v.description ?? "").toLowerCase().includes(keyword),
     );
   }, [usableVouchers, searchQuery]);
+
+  const filteredStoreVouchers = useMemo(() => {
+    const keyword = searchQuery.trim().toLowerCase();
+    if (!keyword) return availableVouchers;
+
+    return availableVouchers.filter(
+      (v) =>
+        v.code.toLowerCase().includes(keyword) ||
+        v.title.toLowerCase().includes(keyword) ||
+        (v.description ?? "").toLowerCase().includes(keyword),
+    );
+  }, [availableVouchers, searchQuery]);
 
   if (session.status !== "ready") {
     return (
@@ -197,7 +283,64 @@ export default function VouchersClient() {
           </Link>
         </header>
 
-        {!loading && !error && usableVouchers.length >= 2 && (
+        {!loading && !error && (
+          <div className={styles.tabBar} role="tablist" aria-label="Phân loại voucher">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "wallet"}
+              onClick={() => {
+                setActiveTab("wallet");
+                setClaimFeedback(null);
+              }}
+              className={`${styles.tabBtn} ${activeTab === "wallet" ? styles.tabBtnActive : ""}`}
+            >
+              <TicketIcon className={styles.inlineIcon} />
+              <span>Ví của tôi</span>
+              <span className={styles.tabCount}>{usableVouchers.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "store"}
+              onClick={() => {
+                setActiveTab("store");
+                setClaimFeedback(null);
+              }}
+              className={`${styles.tabBtn} ${activeTab === "store" ? styles.tabBtnActive : ""}`}
+            >
+              <TagIcon className={styles.inlineIcon} />
+              <span>Kho voucher cửa hàng</span>
+              <span className={styles.tabCount}>{availableVouchers.length}</span>
+            </button>
+          </div>
+        )}
+
+        {claimFeedback && (
+          <div
+            role="status"
+            className={`${styles.claimFeedback} ${
+              claimFeedback.type === "success"
+                ? styles.claimFeedbackSuccess
+                : styles.claimFeedbackError
+            }`}
+          >
+            <span>{claimFeedback.text}</span>
+            <button
+              type="button"
+              onClick={() => setClaimFeedback(null)}
+              className={styles.searchClearBtn}
+              aria-label="Đóng thông báo"
+            >
+              <CloseIcon className={styles.inlineIcon} />
+            </button>
+          </div>
+        )}
+
+        {!loading &&
+          !error &&
+          ((activeTab === "wallet" && usableVouchers.length >= 2) ||
+            (activeTab === "store" && availableVouchers.length >= 2)) && (
           <div className={styles.searchBarRow}>
             <div className={styles.searchWrap}>
               <SearchIcon className={styles.searchIcon} />
@@ -247,6 +390,157 @@ export default function VouchersClient() {
             <div className={styles.skeletonTicket} />
             <div className={styles.skeletonTicket} />
           </div>
+        ) : activeTab === "store" ? (
+          filteredStoreVouchers.length > 0 ? (
+            <div className={styles.ticketList}>
+              {filteredStoreVouchers.map((v) => {
+                const isClaimed = claimedVoucherIds.has(v.voucherId);
+                const isCopied = copiedCode === v.code;
+                const isClaiming = claimingId === v.voucherId;
+
+                return (
+                  <article key={v.voucherId || v.code} className={styles.ticketCard}>
+                    <div className={styles.ticketStub}>
+                      <span className={styles.stubEyebrow}>
+                        {v.discountType === "PERCENTAGE" ? "GIẢM THEO %" : "GIẢM TRỰC TIẾP"}
+                      </span>
+                      <div className={styles.stubAmount}>
+                        {v.discountType === "PERCENTAGE"
+                          ? `${v.discountValue}%`
+                          : formatPrice(v.discountValue)}
+                      </div>
+                      {v.discountType === "PERCENTAGE" &&
+                      v.maxDiscountAmount &&
+                      v.maxDiscountAmount > 0 ? (
+                        <span className={styles.stubSub}>
+                          Tối đa {formatPrice(v.maxDiscountAmount)}
+                        </span>
+                      ) : (
+                        <span className={styles.stubSub}>
+                          {v.minOrderValue > 0
+                            ? `Đơn từ ${formatPrice(v.minOrderValue)}`
+                            : "Mọi đơn hàng"}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className={styles.ticketPerforation} aria-hidden="true">
+                      <span className={`${styles.notch} ${styles.notchTop}`} />
+                      <span className={styles.perforationLine} />
+                      <span className={`${styles.notch} ${styles.notchBottom}`} />
+                    </div>
+
+                    <div className={styles.ticketMain}>
+                      <div className={styles.ticketHeader}>
+                        <div className={styles.ticketBadges}>
+                          <span className={styles.codeBadge}>{v.code}</span>
+                          <span className={`${styles.sourceBadge} ${styles.sourceBadgePublic}`}>
+                            <TagIcon className={styles.badgeIcon} />
+                            <span>Ưu đãi cửa hàng</span>
+                          </span>
+                        </div>
+                      </div>
+
+                      <h2 className={styles.ticketTitle}>{v.title}</h2>
+                      {v.description && (
+                        <p className={styles.ticketDesc}>{v.description}</p>
+                      )}
+
+                      <div className={styles.ticketFooter}>
+                        <div className={styles.metaGroup}>
+                          <span className={styles.metaItem}>
+                            <ShoppingBagIcon className={styles.metaIcon} />
+                            <span>
+                              Tối thiểu{" "}
+                              <strong>
+                                {v.minOrderValue > 0
+                                  ? formatPrice(v.minOrderValue)
+                                  : "0 đ"}
+                              </strong>
+                            </span>
+                          </span>
+
+                          <span className={styles.metaItem}>
+                            <CalendarIcon className={styles.metaIcon} />
+                            <span>
+                              HSD <strong>{formatDate(v.endDate)}</strong>
+                            </span>
+                          </span>
+                        </div>
+
+                        <div className={styles.actionGroup}>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopy(v.code)}
+                            className={`${styles.copyBtn} ${isCopied ? styles.copyBtnCopied : ""}`}
+                            aria-label={`Sao chép mã ${v.code}`}
+                          >
+                            {isCopied ? (
+                              <>
+                                <CheckIcon className={styles.btnIcon} />
+                                <span>Đã chép</span>
+                              </>
+                            ) : (
+                              <>
+                                <CopyIcon className={styles.btnIcon} />
+                                <span>Sao chép</span>
+                              </>
+                            )}
+                          </button>
+
+                          {isClaimed ? (
+                            <Link href="/products" className={styles.useBtn}>
+                              <span>Đã lưu · Dùng ngay</span>
+                              <ArrowRightIcon className={styles.btnIcon} />
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void handleClaimVoucher(v)}
+                              disabled={isClaiming}
+                              className={styles.claimBtn}
+                            >
+                              <span>{isClaiming ? "Đang lưu..." : "Lưu vào ví"}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className={styles.stateCard}>
+              <div className={styles.stateIconWrap}>
+                <TicketIcon className={styles.stateIcon} />
+              </div>
+              <h2 className={styles.stateTitle}>
+                {availableVouchers.length === 0
+                  ? "Hiện chưa có voucher công khai nào"
+                  : "Không tìm thấy mã giảm giá phù hợp"}
+              </h2>
+              <p className={styles.stateText}>
+                {availableVouchers.length === 0
+                  ? "Cửa hàng sẽ sớm cập nhật các chương trình ưu đãi mới. Bạn có thể tham gia khảo sát để nhận voucher riêng."
+                  : "Thử thay đổi hoặc xóa từ khóa tìm kiếm để xem tất cả mã đang có."}
+              </p>
+              {hasSearchQuery && availableVouchers.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className={styles.secondaryActionBtn}
+                >
+                  Xem tất cả mã ({availableVouchers.length})
+                </button>
+              ) : (
+                <Link href="/surveys" className={styles.primaryActionBtn}>
+                  <span>Làm khảo sát nhận voucher</span>
+                  <ArrowUpRightIcon className={styles.btnIcon} />
+                </Link>
+              )}
+            </div>
+          )
         ) : filteredVouchers.length > 0 ? (
           <div className={styles.ticketList}>
             {filteredVouchers.map((v) => {
@@ -395,6 +689,15 @@ export default function VouchersClient() {
                 className={styles.secondaryActionBtn}
               >
                 Xem tất cả mã ({usableVouchers.length})
+              </button>
+            ) : availableVouchers.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab("store")}
+                className={styles.primaryActionBtn}
+              >
+                <span>Khám phá kho voucher cửa hàng ({availableVouchers.length})</span>
+                <ArrowRightIcon className={styles.btnIcon} />
               </button>
             ) : (
               <Link href="/surveys" className={styles.primaryActionBtn}>

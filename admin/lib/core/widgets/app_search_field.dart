@@ -32,7 +32,7 @@ class AppSearchField<T extends Object> extends StatefulWidget {
     this.onSubmitted,
     this.onCleared,
     this.height = 34,
-    this.borderRadius = 4,
+    this.borderRadius = 999,
   });
 
   @override
