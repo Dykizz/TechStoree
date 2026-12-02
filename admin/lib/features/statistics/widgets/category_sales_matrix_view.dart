@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_tokens.dart';
 import '../../../core/providers/theme_provider.dart';
+import '../../../core/widgets/advanced_filter_widgets.dart';
 import '../../../core/widgets/app_dropdown.dart';
 import '../../../core/widgets/app_pagination.dart';
+import '../../../core/widgets/app_text_field.dart';
 import '../../../core/widgets/data_table_container.dart';
 import '../../../core/widgets/scrollable_table_wrapper.dart';
 import '../../../core/widgets/smooth_loading_wrapper.dart';
@@ -35,7 +37,12 @@ class CategorySalesMatrixView extends StatefulWidget {
 class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
   CategoryMatrixMode _mode = CategoryMatrixMode.quarterly;
   final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _minAmountController = TextEditingController();
+  final TextEditingController _maxAmountController = TextEditingController();
+
   String _searchQuery = '';
+  bool _isAdvancedFilterOpen = false;
+  String _selectedCategory = 'ALL';
 
   int _sortColumnIndex = 6;
   bool _sortAscending = false;
@@ -46,6 +53,8 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
   @override
   void dispose() {
     _searchController.dispose();
+    _minAmountController.dispose();
+    _maxAmountController.dispose();
     super.dispose();
   }
 
@@ -54,6 +63,37 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
       _sortColumnIndex = columnIndex;
       _sortAscending = ascending;
     });
+  }
+
+  void _resetFilters() {
+    setState(() {
+      _searchController.clear();
+      _minAmountController.clear();
+      _maxAmountController.clear();
+      _searchQuery = '';
+      _selectedCategory = 'ALL';
+      _currentPage = 1;
+    });
+  }
+
+  double? _parseAmount(String text) {
+    final clean = text.replaceAll(RegExp(r'[^0-9]'), '');
+    return double.tryParse(clean);
+  }
+
+  bool get _hasAmountFilter =>
+      _minAmountController.text.trim().isNotEmpty ||
+      _maxAmountController.text.trim().isNotEmpty;
+
+  bool get _hasActiveFilters =>
+      _searchQuery.isNotEmpty || _selectedCategory != 'ALL' || _hasAmountFilter;
+
+  int get _activeFilterCount {
+    int count = 0;
+    if (_searchQuery.isNotEmpty) count++;
+    if (_selectedCategory != 'ALL') count++;
+    if (_hasAmountFilter) count++;
+    return count;
   }
 
   @override
@@ -68,13 +108,39 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
     final y2 = widget.threeYears.length > 1 ? widget.threeYears[1] : 2025;
     final y3 = widget.threeYears.length > 2 ? widget.threeYears[2] : 2026;
 
-    // Filter by keyword
+    // Thu thập danh sách loại sản phẩm duy nhất để lọc nhanh
+    final categoryNames = widget.categoryList
+        .map((c) => c.categoryName.trim())
+        .where((name) => name.isNotEmpty && name != 'ALL')
+        .toSet()
+        .toList()
+      ..sort((a, b) => a.compareTo(b));
+    final categories = ['ALL', ...categoryNames];
+    final effectiveCategory = categories.contains(_selectedCategory) ? _selectedCategory : 'ALL';
+    final minAmt = _parseAmount(_minAmountController.text);
+    final maxAmt = _parseAmount(_maxAmountController.text);
+    final isRangeInvalid = minAmt != null && maxAmt != null && minAmt > maxAmt;
+
+    // Filter by keyword, category, and revenue range (Min - Max)
     final filtered = widget.categoryList.where((cat) {
       if (_searchQuery.trim().isNotEmpty) {
         final q = _searchQuery.toLowerCase();
         final match = cat.categoryName.toLowerCase().contains(q) ||
             cat.categoryCode.toLowerCase().contains(q);
         if (!match) return false;
+      }
+
+      if (effectiveCategory != 'ALL' &&
+          cat.categoryName.trim().toLowerCase() != effectiveCategory.toLowerCase()) {
+        return false;
+      }
+
+      if (!isRangeInvalid && (minAmt != null || maxAmt != null)) {
+        final val = _mode == CategoryMatrixMode.quarterly
+            ? cat.totalQuarterly
+            : cat.total3Years;
+        if (minAmt != null && val < minAmt) return false;
+        if (maxAmt != null && val > maxAmt) return false;
       }
       return true;
     }).toList();
@@ -169,12 +235,13 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
           runSpacing: AppTokens.space12,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            // Mode Toggle
+            // Mode Toggle (Pill Segmented Control)
             Container(
+              height: 40,
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 color: tabBg,
-                borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                borderRadius: BorderRadius.circular(999),
                 border: Border.all(color: cardBorder, width: 0.8),
               ),
               child: Row(
@@ -213,7 +280,7 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
             // Ô tìm kiếm loại sản phẩm
             SizedBox(
               width: 240,
-              height: 44,
+              height: 40,
               child: TextField(
                 controller: _searchController,
                 style: TextStyle(color: textPrimary, fontSize: 13),
@@ -236,10 +303,10 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
                       : null,
                   filled: true,
                   fillColor: isDark ? const Color(0xFF1E293B) : const Color(0xFFFFFFFF),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd), borderSide: BorderSide(color: cardBorder)),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd), borderSide: BorderSide(color: cardBorder)),
-                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd), borderSide: const BorderSide(color: AppColors.primary)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide(color: cardBorder)),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide(color: cardBorder)),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: const BorderSide(color: AppColors.primary, width: 1.4)),
                 ),
                 onChanged: (val) {
                   setState(() {
@@ -249,7 +316,146 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
                 },
               ),
             ),
+
+            // Nút Bộ lọc (Pill Outline đồng bộ toàn hệ thống)
+            FilterToggleButton(
+              isOpen: _isAdvancedFilterOpen,
+              activeCount: _activeFilterCount,
+              onPressed: () => setState(() => _isAdvancedFilterOpen = !_isAdvancedFilterOpen),
+            ),
           ],
+        ),
+
+        // Khối Bộ lọc nâng cao (Collapsible mượt mà)
+        CollapsibleFilterSection(
+          isOpen: _isAdvancedFilterOpen,
+          openPadding: const EdgeInsets.only(top: AppTokens.space12),
+          child: AdvancedFilterContainer(
+            title: 'Bộ lọc nâng cao',
+            activeCount: _activeFilterCount,
+            canReset: _hasActiveFilters,
+            onReset: _resetFilters,
+            onClose: () => setState(() => _isAdvancedFilterOpen = false),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final categoryDropdown = AppDropdown<String>(
+                      value: effectiveCategory,
+                      labelText: 'Loại sản phẩm',
+                      items: categories.map((cat) {
+                        return DropdownMenuItem<String>(
+                          value: cat,
+                          child: Text(cat == 'ALL' ? 'Tất cả loại sản phẩm' : cat),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _selectedCategory = val;
+                            _currentPage = 1;
+                          });
+                        }
+                      },
+                    );
+                    Widget buildAmountPill({
+                      required TextEditingController controller,
+                      required String hintText,
+                    }) {
+                      return Container(
+                        height: 40,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.darkBackground : AppColors.lightCard,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: isRangeInvalid ? AppColors.danger : cardBorder,
+                            width: 1.1,
+                          ),
+                        ),
+                        child: TextField(
+                          controller: controller,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [CurrencyInputFormatter()],
+                          textAlignVertical: TextAlignVertical.center,
+                          style: TextStyle(color: textPrimary, fontSize: 13),
+                          decoration: InputDecoration(
+                            isCollapsed: true,
+                            hintText: hintText,
+                            hintStyle: TextStyle(fontSize: 12.5, color: textSecondary),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                          ),
+                          onChanged: (_) => setState(() => _currentPage = 1),
+                        ),
+                      );
+                    }
+
+                    final minField = buildAmountPill(
+                      controller: _minAmountController,
+                      hintText: 'Từ mức (VNĐ)',
+                    );
+                    final maxField = buildAmountPill(
+                      controller: _maxAmountController,
+                      hintText: 'Đến mức (VNĐ)',
+                    );
+
+                    if (constraints.maxWidth >= 680) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(child: categoryDropdown),
+                          const SizedBox(width: 12),
+                          Expanded(child: minField),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Text('–', style: TextStyle(color: textSecondary, fontWeight: FontWeight.w600)),
+                          ),
+                          Expanded(child: maxField),
+                        ],
+                      );
+                    }
+
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        SizedBox(width: constraints.maxWidth, child: categoryDropdown),
+                        Row(
+                          children: [
+                            Expanded(child: minField),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Text('–', style: TextStyle(color: textSecondary, fontWeight: FontWeight.w600)),
+                            ),
+                            Expanded(child: maxField),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                if (isRangeInvalid) ...[
+                  const SizedBox(height: 8),
+                  const Row(
+                    children: [
+                      Icon(Icons.error_outline_rounded, size: 14, color: AppColors.danger),
+                      SizedBox(width: 4),
+                      Text(
+                        'Từ mức không được lớn hơn đến mức',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.danger),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
         const SizedBox(height: AppTokens.space16),
 
@@ -466,13 +672,13 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
           _currentPage = 1;
         });
       },
-      borderRadius: BorderRadius.circular(AppTokens.radiusMd - 2),
+      borderRadius: BorderRadius.circular(999),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6.5),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
           color: isSelected ? (isDark ? const Color(0xFF0F172A) : Colors.white) : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppTokens.radiusMd - 2),
+          borderRadius: BorderRadius.circular(999),
           boxShadow: isSelected
               ? [
                   BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 4, offset: const Offset(0, 1)),
