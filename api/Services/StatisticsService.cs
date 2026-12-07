@@ -3,13 +3,29 @@ using WebBanHang.Api.Common;
 using WebBanHang.Api.Data;
 using WebBanHang.Api.DTOs.Statistics;
 using WebBanHang.Api.Enums;
-using WebBanHang.Api.Models;
 using WebBanHang.Api.Services.Interfaces;
 
 namespace WebBanHang.Api.Services;
 
 public class StatisticsService(AppDbContext dbContext) : IStatisticsService
 {
+    private sealed record OrderItemProjection(
+        int VariantId,
+        int? VariantProductId,
+        string ProductName,
+        decimal TotalPrice);
+
+    private sealed record OrderProjection(
+        int OrderId,
+        DateTime CreatedAt,
+        decimal TotalAmount,
+        int? AssignedStaffId,
+        decimal TotalCost,
+        decimal ItemsSubtotal,
+        List<OrderItemProjection> Items);
+
+    private sealed record PurchaseOrderProjection(DateTime CreatedAt, decimal TotalCost);
+
     public async Task<StatisticsOverviewDto> GetOverviewAsync(int? year = null, int? compareEndYear = null)
     {
         var currentVnYear = DateTimeHelper.GetVietnamCurrentYear();
@@ -26,7 +42,51 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
         var y3 = endCompareYear;
         var compareYears = new List<int> { y1, y2, y3 };
 
-        // 1. Lấy danh sách các năm có dữ liệu thực tế (truy vấn cực nhẹ trên cột created_at)
+        // 1. Lấy danh sách các năm có dữ liệu thực tế
+        var availableYearSet = await GetAvailableYearSetAsync(currentVnYear, targetYear);
+        var availableYears = availableYearSet.OrderByDescending(y => y).ToList();
+
+        // 2. Truy vấn dữ liệu gốc một lần cho cả 4 tab trong khung năm cần thiết
+        var minYearNeeded = Math.Min(Math.Min(targetYear - 1, y1), targetYear);
+        var maxYearNeeded = Math.Max(targetYear, y3);
+        var validOrders = await LoadValidOrdersAsync(
+            VietnamYearStartUtc(minYearNeeded),
+            VietnamYearStartUtc(maxYearNeeded + 1));
+
+        var completedPOs = await LoadCompletedPurchaseOrdersAsync(
+            VietnamYearStartUtc(targetYear),
+            VietnamYearStartUtc(targetYear + 1));
+
+        // 3. Tab 1: Hoạt động kinh doanh (Tài chính & KPI) + gom doanh thu nhân viên theo quý
+        var (financialKpi, financialRows, staffRevenueByUser) = BuildFinancialSection(
+            validOrders,
+            completedPOs,
+            availableYearSet,
+            targetYear);
+
+        // 4. Tab 2: Doanh số nhân viên bán hàng
+        var staffSales = await BuildStaffSalesSectionAsync(staffRevenueByUser);
+
+        // 5. Tab 3 & Tab 4: Doanh số Sản phẩm & Doanh số Loại sản phẩm
+        var (productQuarterlySales, productThreeYearSales, categorySales) =
+            await BuildProductAndCategorySectionAsync(validOrders, targetYear, y1, y2, y3);
+
+        return new StatisticsOverviewDto
+        {
+            Year = targetYear,
+            CompareYears = compareYears,
+            AvailableYears = availableYears,
+            FinancialKpi = financialKpi,
+            FinancialRows = financialRows,
+            StaffSales = staffSales,
+            ProductQuarterlySales = productQuarterlySales,
+            ProductThreeYearSales = productThreeYearSales,
+            CategorySales = categorySales
+        };
+    }
+
+    private async Task<HashSet<int>> GetAvailableYearSetAsync(int currentVnYear, int targetYear)
+    {
         var orderDates = await dbContext.Orders
             .AsNoTracking()
             .Select(o => o.CreatedAt)
@@ -46,52 +106,55 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
         {
             availableYearSet.Add(DateTimeHelper.ToVietnamTime(dt).Year);
         }
-        var availableYears = availableYearSet.OrderByDescending(y => y).ToList();
 
-        // Tính khoảng UTC bao phủ tất cả các năm cần tổng hợp (targetYear, targetYear-1 cho YoY, và y1..y3)
-        var minYearNeeded = Math.Min(Math.Min(targetYear - 1, y1), targetYear);
-        var maxYearNeeded = Math.Max(targetYear, y3);
-        var rangeStartUtc = VietnamYearStartUtc(minYearNeeded);
-        var rangeEndUtc = VietnamYearStartUtc(maxYearNeeded + 1);
+        return availableYearSet;
+    }
 
-        // 2. Truy vấn gọn nhẹ tất cả đơn hàng hợp lệ trong khung năm cần thiết (không giới hạn số lượng)
-        var validOrders = await dbContext.Orders
+    private Task<List<OrderProjection>> LoadValidOrdersAsync(DateTime rangeStartUtc, DateTime rangeEndUtc)
+    {
+        return dbContext.Orders
             .AsNoTracking()
             .Where(o => o.OrderStatus != OrderStatus.CANCELLED
                      && o.OrderStatus != OrderStatus.RETURNED
                      && o.CreatedAt >= rangeStartUtc
                      && o.CreatedAt < rangeEndUtc)
-            .Select(o => new
-            {
+            .Select(o => new OrderProjection(
                 o.OrderId,
                 o.CreatedAt,
                 o.TotalAmount,
                 o.AssignedStaffId,
-                TotalCost = o.Items.Sum(i => i.CostPrice * i.Quantity),
-                ItemsSubtotal = o.Items.Sum(i => i.TotalPrice),
-                Items = o.Items.Select(i => new
-                {
+                o.Items.Sum(i => i.CostPrice * i.Quantity),
+                o.Items.Sum(i => i.TotalPrice),
+                o.Items.Select(i => new OrderItemProjection(
                     i.VariantId,
-                    VariantProductId = i.Variant != null ? (int?)i.Variant.ProductId : null,
+                    i.Variant != null ? (int?)i.Variant.ProductId : null,
                     i.ProductName,
-                    i.TotalPrice
-                }).ToList()
-            })
+                    i.TotalPrice)).ToList()))
             .ToListAsync();
+    }
 
-        // 3. Truy vấn tất cả phiếu nhập COMPLETED trong targetYear
-        var targetYearStartUtc = VietnamYearStartUtc(targetYear);
-        var targetYearEndUtc = VietnamYearStartUtc(targetYear + 1);
-
-        var completedPOs = await dbContext.PurchaseOrders
+    private Task<List<PurchaseOrderProjection>> LoadCompletedPurchaseOrdersAsync(
+        DateTime targetYearStartUtc,
+        DateTime targetYearEndUtc)
+    {
+        return dbContext.PurchaseOrders
             .AsNoTracking()
             .Where(po => po.Status == PurchaseOrderStatus.COMPLETED
                       && po.CreatedAt >= targetYearStartUtc
                       && po.CreatedAt < targetYearEndUtc)
-            .Select(po => new { po.CreatedAt, po.TotalCost })
+            .Select(po => new PurchaseOrderProjection(po.CreatedAt, po.TotalCost))
             .ToListAsync();
+    }
 
-        // 4. Tính Ma trận Tài chính & KPI (targetYear + YoY với targetYear - 1)
+    private static (
+        FinancialSummaryKpiDto Kpi,
+        List<FinancialMatrixRowDto> Rows,
+        Dictionary<int, decimal[]> StaffRevenueByUser) BuildFinancialSection(
+        List<OrderProjection> validOrders,
+        List<PurchaseOrderProjection> completedPOs,
+        HashSet<int> availableYearSet,
+        int targetYear)
+    {
         var revQ = new decimal[4];
         var cogsQ = new decimal[4];
         var importQ = new decimal[4];
@@ -201,7 +264,12 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
             PeakQuarterRevenue = revQ[peakIdx]
         };
 
-        // 5. Doanh số nhân viên phụ trách xử lý đơn hàng (lọc chuẩn RBAC theo quyền Orders.UpdateStatus, loại trừ ADMIN)
+        return (financialKpi, financialRows, staffRevenueByUser);
+    }
+
+    private async Task<List<StaffSalesMatrixRowDto>> BuildStaffSalesSectionAsync(
+        Dictionary<int, decimal[]> staffRevenueByUser)
+    {
         var orderPermission = AppPermissions.Orders.UpdateStatus;
         var salesStaffUsers = await dbContext.Users
             .AsNoTracking()
@@ -228,7 +296,7 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
             .OrderBy(u => u.UserId)
             .ToListAsync();
 
-        var staffSales = salesStaffUsers.Select(s =>
+        return salesStaffUsers.Select(s =>
         {
             var buckets = staffRevenueByUser.TryGetValue(s.UserId, out var b) ? b : new decimal[4];
             var primaryRole = s.Roles.FirstOrDefault(r => r.HasOrderUpdatePermission)
@@ -249,8 +317,18 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
                 Q4 = buckets[3]
             };
         }).ToList();
+    }
 
-        // 6. Doanh số Sản phẩm (Theo 4 quý & 3 năm) + Doanh số Loại sản phẩm (phân bổ doanh thu thuần 1-1 sau Voucher)
+    private async Task<(
+        List<ProductQuarterlySalesRowDto> ProductQuarterlySales,
+        List<ProductThreeYearSalesRowDto> ProductThreeYearSales,
+        List<CategorySalesMatrixRowDto> CategorySales)> BuildProductAndCategorySectionAsync(
+        List<OrderProjection> validOrders,
+        int targetYear,
+        int y1,
+        int y2,
+        int y3)
+    {
         var products = await dbContext.Products
             .AsNoTracking()
             .Select(p => new
@@ -457,18 +535,7 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
         .OrderByDescending(c => c.TotalQuarterly)
         .ToList();
 
-        return new StatisticsOverviewDto
-        {
-            Year = targetYear,
-            CompareYears = compareYears,
-            AvailableYears = availableYears,
-            FinancialKpi = financialKpi,
-            FinancialRows = financialRows,
-            StaffSales = staffSales,
-            ProductQuarterlySales = productQuarterlySales,
-            ProductThreeYearSales = productThreeYearSales,
-            CategorySales = categorySales
-        };
+        return (productQuarterlySales, productThreeYearSales, categorySales);
     }
 
     private static DateTime VietnamYearStartUtc(int year)
