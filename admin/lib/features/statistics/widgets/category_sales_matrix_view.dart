@@ -7,10 +7,12 @@ import '../../../core/widgets/advanced_filter_widgets.dart';
 import '../../../core/widgets/app_dropdown.dart';
 import '../../../core/widgets/app_pagination.dart';
 import '../../../core/widgets/app_text_field.dart';
+import '../../../core/widgets/app_toggle_group.dart';
 import '../../../core/widgets/data_table_container.dart';
 import '../../../core/widgets/scrollable_table_wrapper.dart';
 import '../../../core/widgets/smooth_loading_wrapper.dart';
 import '../models/statistics_models.dart';
+import 'product_top5_chart_panel.dart';
 
 enum CategoryMatrixMode { quarterly, threeYears }
 
@@ -42,13 +44,16 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
 
   String _searchQuery = '';
   bool _isAdvancedFilterOpen = false;
-  String _selectedCategory = 'ALL';
 
-  int _sortColumnIndex = 6;
+  int _sortColumnIndex = 5;
   bool _sortAscending = false;
 
   int _currentPage = 1;
   int _itemsPerPage = 10;
+
+  bool _top5Only = false;
+  String? _selectedCategoryName;
+  int _chartQuarterScope = 0; // 0 = 4 Quý, 1..4 = Q1..Q4
 
   @override
   void dispose() {
@@ -71,7 +76,6 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
       _minAmountController.clear();
       _maxAmountController.clear();
       _searchQuery = '';
-      _selectedCategory = 'ALL';
       _currentPage = 1;
     });
   }
@@ -85,16 +89,9 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
       _minAmountController.text.trim().isNotEmpty ||
       _maxAmountController.text.trim().isNotEmpty;
 
-  bool get _hasActiveFilters =>
-      _searchQuery.isNotEmpty || _selectedCategory != 'ALL' || _hasAmountFilter;
+  bool get _hasActiveFilters => _searchQuery.isNotEmpty || _hasAmountFilter;
 
-  int get _activeFilterCount {
-    int count = 0;
-    if (_searchQuery.isNotEmpty) count++;
-    if (_selectedCategory != 'ALL') count++;
-    if (_hasAmountFilter) count++;
-    return count;
-  }
+  int get _activeFilterCount => _hasAmountFilter ? 1 : 0;
 
   @override
   Widget build(BuildContext context) {
@@ -108,31 +105,17 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
     final y2 = widget.threeYears.length > 1 ? widget.threeYears[1] : 2025;
     final y3 = widget.threeYears.length > 2 ? widget.threeYears[2] : 2026;
 
-    // Thu thập danh sách loại sản phẩm duy nhất để lọc nhanh
-    final categoryNames = widget.categoryList
-        .map((c) => c.categoryName.trim())
-        .where((name) => name.isNotEmpty && name != 'ALL')
-        .toSet()
-        .toList()
-      ..sort((a, b) => a.compareTo(b));
-    final categories = ['ALL', ...categoryNames];
-    final effectiveCategory = categories.contains(_selectedCategory) ? _selectedCategory : 'ALL';
     final minAmt = _parseAmount(_minAmountController.text);
     final maxAmt = _parseAmount(_maxAmountController.text);
     final isRangeInvalid = minAmt != null && maxAmt != null && minAmt > maxAmt;
 
-    // Filter by keyword, category, and revenue range (Min - Max)
+    // Filter by keyword and revenue range (Min - Max)
     final filtered = widget.categoryList.where((cat) {
       if (_searchQuery.trim().isNotEmpty) {
         final q = _searchQuery.toLowerCase();
         final match = cat.categoryName.toLowerCase().contains(q) ||
             cat.categoryCode.toLowerCase().contains(q);
         if (!match) return false;
-      }
-
-      if (effectiveCategory != 'ALL' &&
-          cat.categoryName.trim().toLowerCase() != effectiveCategory.toLowerCase()) {
-        return false;
       }
 
       if (!isRangeInvalid && (minAmt != null || maxAmt != null)) {
@@ -145,35 +128,27 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
       return true;
     }).toList();
 
-    // Sort
+    // Sort (đã bỏ cột Mã loại)
     filtered.sort((a, b) {
       int cmp = 0;
       if (_mode == CategoryMatrixMode.quarterly) {
         switch (_sortColumnIndex) {
           case 0:
-            cmp = a.categoryCode.compareTo(b.categoryCode);
-            break;
-          case 1:
             cmp = a.categoryName.compareTo(b.categoryName);
             break;
-          case 2:
+          case 1:
             cmp = a.q1.compareTo(b.q1);
             break;
-          case 3:
+          case 2:
             cmp = a.q2.compareTo(b.q2);
             break;
-          case 4:
+          case 3:
             cmp = a.q3.compareTo(b.q3);
             break;
-          case 5:
+          case 4:
             cmp = a.q4.compareTo(b.q4);
             break;
-          case 6:
-            cmp = a.totalQuarterly.compareTo(b.totalQuarterly);
-            break;
-          case 7:
-            cmp = a.sharePercentage.compareTo(b.sharePercentage);
-            break;
+          case 5:
           default:
             cmp = a.totalQuarterly.compareTo(b.totalQuarterly);
             break;
@@ -181,21 +156,18 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
       } else {
         switch (_sortColumnIndex) {
           case 0:
-            cmp = a.categoryCode.compareTo(b.categoryCode);
-            break;
-          case 1:
             cmp = a.categoryName.compareTo(b.categoryName);
             break;
-          case 2:
+          case 1:
             cmp = a.y2024.compareTo(b.y2024);
             break;
-          case 3:
+          case 2:
             cmp = a.y2025.compareTo(b.y2025);
             break;
-          case 4:
+          case 3:
             cmp = a.y2026.compareTo(b.y2026);
             break;
-          case 5:
+          case 4:
           default:
             cmp = a.total3Years.compareTo(b.total3Years);
             break;
@@ -204,27 +176,60 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
       return _sortAscending ? cmp : -cmp;
     });
 
+    final List<CategorySalesMatrixRow> tableItems = _top5Only
+        ? filtered.take(5).toList()
+        : filtered;
+
     // Pagination
-    final totalItems = filtered.length;
+    final totalItems = tableItems.length;
     final totalPages = (totalItems / _itemsPerPage).ceil().clamp(1, 99999);
     final safePage = _currentPage.clamp(1, totalPages);
-    final paginatedList = filtered.skip((safePage - 1) * _itemsPerPage).take(_itemsPerPage).toList();
+    final paginatedList = tableItems.skip((safePage - 1) * _itemsPerPage).take(_itemsPerPage).toList();
 
     // Summary totals
-    double totalQ1 = 0, totalQ2 = 0, totalQ3 = 0, totalQ4 = 0, grandTotalQ = 0, totalShareQ = 0;
+    double totalQ1 = 0, totalQ2 = 0, totalQ3 = 0, totalQ4 = 0, grandTotalQ = 0;
     double totalY1 = 0, totalY2 = 0, totalY3 = 0, grandTotal3Y = 0;
-    for (final c in filtered) {
+    for (final c in tableItems) {
       totalQ1 += c.q1;
       totalQ2 += c.q2;
       totalQ3 += c.q3;
       totalQ4 += c.q4;
       grandTotalQ += c.totalQuarterly;
-      totalShareQ += c.sharePercentage;
       totalY1 += c.y2024;
       totalY2 += c.y2025;
       totalY3 += c.y2026;
       grandTotal3Y += c.total3Years;
     }
+
+    final chartQuarterlyRows = filtered
+        .map(
+          (c) => ProductQuarterlySalesMatrixRow(
+            productCode: c.categoryCode,
+            productName: c.categoryName,
+            sku: c.categoryCode,
+            categoryName: c.categoryName,
+            imageUrl: '',
+            q1: c.q1,
+            q2: c.q2,
+            q3: c.q3,
+            q4: c.q4,
+          ),
+        )
+        .toList();
+    final chartThreeYearRows = filtered
+        .map(
+          (c) => ProductSalesMatrixRow(
+            productCode: c.categoryCode,
+            productName: c.categoryName,
+            sku: c.categoryCode,
+            categoryName: c.categoryName,
+            imageUrl: '',
+            y2024: c.y2024,
+            y2025: c.y2025,
+            y2026: c.y2026,
+          ),
+        )
+        .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -323,6 +328,8 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
               activeCount: _activeFilterCount,
               onPressed: () => setState(() => _isAdvancedFilterOpen = !_isAdvancedFilterOpen),
             ),
+            if (_hasActiveFilters)
+              FilterResetIconButton(onPressed: _resetFilters),
           ],
         ),
 
@@ -333,33 +340,15 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
           child: AdvancedFilterContainer(
             title: 'Bộ lọc nâng cao',
             activeCount: _activeFilterCount,
-            canReset: _hasActiveFilters,
+            canReset: _activeFilterCount > 0,
             onReset: _resetFilters,
             onClose: () => setState(() => _isAdvancedFilterOpen = false),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final categoryDropdown = AppDropdown<String>(
-                      value: effectiveCategory,
-                      labelText: 'Loại sản phẩm',
-                      items: categories.map((cat) {
-                        return DropdownMenuItem<String>(
-                          value: cat,
-                          child: Text(cat == 'ALL' ? 'Tất cả loại sản phẩm' : cat),
-                        );
-                      }).toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() {
-                            _selectedCategory = val;
-                            _currentPage = 1;
-                          });
-                        }
-                      },
-                    );
+                Builder(
+                  builder: (context) {
                     Widget buildAmountPill({
                       required TextEditingController controller,
                       required String hintText,
@@ -404,38 +393,15 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
                       hintText: 'Đến mức (VNĐ)',
                     );
 
-                    if (constraints.maxWidth >= 680) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Expanded(child: categoryDropdown),
-                          const SizedBox(width: 12),
-                          Expanded(child: minField),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: Text('–', style: TextStyle(color: textSecondary, fontWeight: FontWeight.w600)),
-                          ),
-                          Expanded(child: maxField),
-                        ],
-                      );
-                    }
-
-                    return Wrap(
-                      spacing: 12,
-                      runSpacing: 10,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        SizedBox(width: constraints.maxWidth, child: categoryDropdown),
-                        Row(
-                          children: [
-                            Expanded(child: minField),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              child: Text('–', style: TextStyle(color: textSecondary, fontWeight: FontWeight.w600)),
-                            ),
-                            Expanded(child: maxField),
-                          ],
+                        Expanded(child: minField),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Text('–', style: TextStyle(color: textSecondary, fontWeight: FontWeight.w600)),
                         ),
+                        Expanded(child: maxField),
                       ],
                     );
                   },
@@ -459,202 +425,253 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
         ),
         const SizedBox(height: AppTokens.space16),
 
-        // DataTable
+        // Nội dung chính chia đôi 2 cột ngang (55% Bảng loại SP | 45% Biểu đồ Top 5)
         SmoothLoadingWrapper(
           isLoading: widget.isLoading,
           hasData: widget.categoryList.isNotEmpty,
           initialMinHeight: 360,
-          child: filtered.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 40),
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.category_outlined, size: 40, color: textSecondary.withValues(alpha: 0.6)),
-                        const SizedBox(height: 8),
-                        Text('Không tìm thấy loại sản phẩm phù hợp.', style: TextStyle(color: textSecondary, fontSize: 13)),
-                      ],
-                    ),
-                  ),
-                )
-              : DataTableContainer(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ScrollableTableWrapper(
-                  child: DataTable(
-                    showCheckboxColumn: false,
-                    headingRowHeight: 46,
-                    dataRowMinHeight: 52,
-                    dataRowMaxHeight: 52,
-                    columnSpacing: 26,
-                    sortColumnIndex: _sortColumnIndex,
-                    sortAscending: _sortAscending,
-                    headingRowColor: WidgetStateProperty.all(
-                      isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
-                    ),
-                    columns: _mode == CategoryMatrixMode.quarterly
-                        ? [
-                            DataColumn(label: Text('Mã loại', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13)), onSort: _onSort),
-                            DataColumn(label: Text('Tên loại sản phẩm', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13)), onSort: _onSort),
-                            DataColumn(numeric: true, label: Text('Quý 1', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13)), onSort: _onSort),
-                            DataColumn(numeric: true, label: Text('Quý 2', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13)), onSort: _onSort),
-                            DataColumn(numeric: true, label: Text('Quý 3', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13)), onSort: _onSort),
-                            DataColumn(numeric: true, label: Text('Quý 4', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13)), onSort: _onSort),
-                            DataColumn(
-                              numeric: true,
-                              label: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                decoration: BoxDecoration(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0), borderRadius: BorderRadius.circular(4)),
-                                child: Text('Tổng cộng', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 12)),
-                              ),
-                              onSort: _onSort,
-                            ),
-                            DataColumn(numeric: true, label: Text('Tỷ trọng (%)', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13)), onSort: _onSort),
-                          ]
-                        : [
-                            DataColumn(label: Text('Mã loại', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13)), onSort: _onSort),
-                            DataColumn(label: Text('Tên loại sản phẩm', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13)), onSort: _onSort),
-                            DataColumn(numeric: true, label: Text('Năm $y1', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13)), onSort: _onSort),
-                            DataColumn(numeric: true, label: Text('Năm $y2', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13)), onSort: _onSort),
-                            DataColumn(numeric: true, label: Text('Năm $y3', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13)), onSort: _onSort),
-                            DataColumn(
-                              numeric: true,
-                              label: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                decoration: BoxDecoration(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0), borderRadius: BorderRadius.circular(4)),
-                                child: Text('Tổng cộng', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 12)),
-                              ),
-                              onSort: _onSort,
-                            ),
-                          ],
-                    rows: [
-                      ...paginatedList.map((cat) {
-                        return DataRow(
-                          color: WidgetStateProperty.resolveWith<Color?>((states) {
-                            if (states.contains(WidgetState.hovered)) {
-                              return isDark ? const Color(0xFF1E293B).withValues(alpha: 0.5) : const Color(0xFFF1F5F9);
-                            }
-                            return null;
-                          }),
-                          cells: _mode == CategoryMatrixMode.quarterly
-                              ? [
-                                  DataCell(Text(cat.categoryCode, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textSecondary))),
-                                  DataCell(
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.category_rounded, size: 16, color: AppColors.primary),
-                                        const SizedBox(width: 8),
-                                        Text(cat.categoryName, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: textPrimary)),
-                                      ],
-                                    ),
-                                  ),
-                                  DataCell(Text(NumberDisplayFormatter.format(cat.q1), style: TextStyle(fontSize: 13, color: textPrimary))),
-                                  DataCell(Text(NumberDisplayFormatter.format(cat.q2), style: TextStyle(fontSize: 13, color: textPrimary))),
-                                  DataCell(Text(NumberDisplayFormatter.format(cat.q3), style: TextStyle(fontSize: 13, color: textPrimary))),
-                                  DataCell(Text(NumberDisplayFormatter.format(cat.q4), style: TextStyle(fontSize: 13, color: textPrimary))),
-                                  DataCell(
-                                    Text(
-                                      NumberDisplayFormatter.format(cat.totalQuarterly),
-                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary),
-                                    ),
-                                  ),
-                                  DataCell(
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        SizedBox(
-                                          width: 50,
-                                          child: ClipRRect(
-                                            borderRadius: BorderRadius.circular(2),
-                                            child: LinearProgressIndicator(
-                                              value: (cat.sharePercentage / 100).clamp(0.0, 1.0),
-                                              backgroundColor: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                                              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
-                                              minHeight: 4,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text('${cat.sharePercentage.toStringAsFixed(1)}%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary)),
-                                      ],
-                                    ),
-                                  ),
-                                ]
-                              : [
-                                  DataCell(Text(cat.categoryCode, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textSecondary))),
-                                  DataCell(
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.category_rounded, size: 16, color: AppColors.primary),
-                                        const SizedBox(width: 8),
-                                        Text(cat.categoryName, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: textPrimary)),
-                                      ],
-                                    ),
-                                  ),
-                                  DataCell(Text(NumberDisplayFormatter.format(cat.y2024), style: TextStyle(fontSize: 13, color: textPrimary))),
-                                  DataCell(Text(NumberDisplayFormatter.format(cat.y2025), style: TextStyle(fontSize: 13, color: textPrimary))),
-                                  DataCell(Text(NumberDisplayFormatter.format(cat.y2026), style: TextStyle(fontSize: 13, color: textPrimary))),
-                                  DataCell(
-                                    Text(
-                                      NumberDisplayFormatter.format(cat.total3Years),
-                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary),
-                                    ),
-                                  ),
-                                ],
-                        );
-                      }),
-
-                      // Dòng Tổng cộng chân bảng
-                      DataRow(
-                        color: WidgetStateProperty.all(
-                          isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                        ),
-                        cells: _mode == CategoryMatrixMode.quarterly
-                            ? [
-                                const DataCell(SizedBox.shrink()),
-                                DataCell(Text('Tổng cộng', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary))),
-                                DataCell(Text(NumberDisplayFormatter.format(totalQ1), style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary))),
-                                DataCell(Text(NumberDisplayFormatter.format(totalQ2), style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary))),
-                                DataCell(Text(NumberDisplayFormatter.format(totalQ3), style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary))),
-                                DataCell(Text(NumberDisplayFormatter.format(totalQ4), style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary))),
-                                DataCell(Text(NumberDisplayFormatter.format(grandTotalQ), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.primary))),
-                                DataCell(Text('${grandTotalQ > 0 ? totalShareQ.toStringAsFixed(1) : '0.0'}%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary))),
-                              ]
-                            : [
-                                const DataCell(SizedBox.shrink()),
-                                DataCell(Text('Tổng cộng', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary))),
-                                DataCell(Text(NumberDisplayFormatter.format(totalY1), style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary))),
-                                DataCell(Text(NumberDisplayFormatter.format(totalY2), style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary))),
-                                DataCell(Text(NumberDisplayFormatter.format(totalY3), style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary))),
-                                DataCell(Text(NumberDisplayFormatter.format(grandTotal3Y), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.primary))),
-                              ],
+          child: Builder(
+            builder: (context) {
+              final Widget leftTablePanel = filtered.isEmpty
+                  ? Container(
+                      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+                      decoration: BoxDecoration(
+                        color: isDark ? AppColors.darkCard : AppColors.lightCard,
+                        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+                        border: Border.all(color: cardBorder),
                       ),
-                    ],
-                  ),
-                ),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.category_outlined, size: 40, color: textSecondary.withValues(alpha: 0.6)),
+                            const SizedBox(height: 8),
+                            Text('Không tìm thấy loại sản phẩm phù hợp.', style: TextStyle(color: textSecondary, fontSize: 13)),
+                          ],
+                        ),
+                      ),
+                    )
+                  : DataTableContainer(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                AppToggleGroup<bool>(
+                                  value: _top5Only,
+                                  isDark: isDark,
+                                  compact: true,
+                                  items: [
+                                    AppToggleGroupItem<bool>(
+                                      value: false,
+                                      label: 'Tất cả',
+                                      count: filtered.length,
+                                      accentColor: AppColors.primary,
+                                    ),
+                                    AppToggleGroupItem<bool>(
+                                      value: true,
+                                      label: 'Top 5',
+                                      count: filtered.length >= 5 ? 5 : filtered.length,
+                                      accentColor: AppColors.primary,
+                                    ),
+                                  ],
+                                  onChanged: (val) => setState(() {
+                                    _top5Only = val;
+                                    _currentPage = 1;
+                                  }),
+                                ),
+                                Text(
+                                  'Chọn dòng để xem biểu đồ',
+                                  style: TextStyle(fontSize: 11.5, color: textSecondary),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Divider(height: 1, color: cardBorder),
+                          ScrollableTableWrapper(
+                            child: DataTable(
+                              showCheckboxColumn: false,
+                              headingRowHeight: 44,
+                              dataRowMinHeight: 50,
+                              dataRowMaxHeight: 50,
+                              columnSpacing: 18,
+                              sortColumnIndex: _sortColumnIndex,
+                              sortAscending: _sortAscending,
+                              headingRowColor: WidgetStateProperty.all(
+                                isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
+                              ),
+                              columns: _mode == CategoryMatrixMode.quarterly
+                                  ? [
+                                      DataColumn(label: Text('Tên loại sản phẩm', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 12.5)), onSort: _onSort),
+                                      DataColumn(numeric: true, label: Text('Quý 1', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 12.5)), onSort: _onSort),
+                                      DataColumn(numeric: true, label: Text('Quý 2', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 12.5)), onSort: _onSort),
+                                      DataColumn(numeric: true, label: Text('Quý 3', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 12.5)), onSort: _onSort),
+                                      DataColumn(numeric: true, label: Text('Quý 4', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 12.5)), onSort: _onSort),
+                                      DataColumn(
+                                        numeric: true,
+                                        label: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0), borderRadius: BorderRadius.circular(4)),
+                                          child: Text('Tổng cộng', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 12)),
+                                        ),
+                                        onSort: _onSort,
+                                      ),
+                                    ]
+                                  : [
+                                      DataColumn(label: Text('Tên loại sản phẩm', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 12.5)), onSort: _onSort),
+                                      DataColumn(numeric: true, label: Text('Năm $y1', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 12.5)), onSort: _onSort),
+                                      DataColumn(numeric: true, label: Text('Năm $y2', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 12.5)), onSort: _onSort),
+                                      DataColumn(numeric: true, label: Text('Năm $y3', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 12.5)), onSort: _onSort),
+                                      DataColumn(
+                                        numeric: true,
+                                        label: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0), borderRadius: BorderRadius.circular(4)),
+                                          child: Text('Tổng cộng', style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 12)),
+                                        ),
+                                        onSort: _onSort,
+                                      ),
+                                    ],
+                              rows: [
+                                ...paginatedList.map((cat) {
+                                  final bool isRowSelected = _selectedCategoryName == cat.categoryName;
+                                  return DataRow(
+                                    selected: isRowSelected,
+                                    onSelectChanged: (_) {
+                                      setState(() {
+                                        _selectedCategoryName = isRowSelected ? null : cat.categoryName;
+                                      });
+                                    },
+                                    color: WidgetStateProperty.resolveWith<Color?>((states) {
+                                      if (states.contains(WidgetState.pressed) || isRowSelected) {
+                                        return isDark
+                                            ? AppColors.primary.withValues(alpha: 0.22)
+                                            : const Color(0xFFDBEAFE);
+                                      }
+                                      if (states.contains(WidgetState.hovered)) {
+                                        return isDark ? const Color(0xFF1E293B).withValues(alpha: 0.5) : const Color(0xFFF1F5F9);
+                                      }
+                                      return null;
+                                    }),
+                                    cells: _mode == CategoryMatrixMode.quarterly
+                                        ? [
+                                            DataCell(
+                                              Text(
+                                                cat.categoryName,
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: isRowSelected ? AppColors.primary : textPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                            DataCell(Text(NumberDisplayFormatter.format(cat.q1), style: TextStyle(fontSize: 12.5, color: textPrimary))),
+                                            DataCell(Text(NumberDisplayFormatter.format(cat.q2), style: TextStyle(fontSize: 12.5, color: textPrimary))),
+                                            DataCell(Text(NumberDisplayFormatter.format(cat.q3), style: TextStyle(fontSize: 12.5, color: textPrimary))),
+                                            DataCell(Text(NumberDisplayFormatter.format(cat.q4), style: TextStyle(fontSize: 12.5, color: textPrimary))),
+                                            DataCell(
+                                              Text(
+                                                NumberDisplayFormatter.format(cat.totalQuarterly),
+                                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textPrimary),
+                                              ),
+                                            ),
+                                          ]
+                                        : [
+                                            DataCell(
+                                              Text(
+                                                cat.categoryName,
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: isRowSelected ? AppColors.primary : textPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                            DataCell(Text(NumberDisplayFormatter.format(cat.y2024), style: TextStyle(fontSize: 12.5, color: textPrimary))),
+                                            DataCell(Text(NumberDisplayFormatter.format(cat.y2025), style: TextStyle(fontSize: 12.5, color: textPrimary))),
+                                            DataCell(Text(NumberDisplayFormatter.format(cat.y2026), style: TextStyle(fontSize: 12.5, color: textPrimary))),
+                                            DataCell(
+                                              Text(
+                                                NumberDisplayFormatter.format(cat.total3Years),
+                                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textPrimary),
+                                              ),
+                                            ),
+                                          ],
+                                  );
+                                }),
 
-                // Phân trang
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: AppPagination(
-                    currentPage: safePage,
-                    totalPages: totalPages,
-                    totalItems: totalItems,
-                    itemsPerPage: _itemsPerPage,
-                    onPageChanged: (p) => setState(() => _currentPage = p),
-                    onItemsPerPageChanged: (n) => setState(() {
-                      _itemsPerPage = n;
-                      _currentPage = 1;
-                    }),
-                  ),
-                ),
-              ],
-            ),
+                                // Dòng Tổng cộng chân bảng
+                                DataRow(
+                                  color: WidgetStateProperty.all(
+                                    isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                                  ),
+                                  cells: _mode == CategoryMatrixMode.quarterly
+                                      ? [
+                                          DataCell(Text('Tổng cộng (${tableItems.length} loại)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textPrimary))),
+                                          DataCell(Text(NumberDisplayFormatter.format(totalQ1), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textPrimary))),
+                                          DataCell(Text(NumberDisplayFormatter.format(totalQ2), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textPrimary))),
+                                          DataCell(Text(NumberDisplayFormatter.format(totalQ3), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textPrimary))),
+                                          DataCell(Text(NumberDisplayFormatter.format(totalQ4), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textPrimary))),
+                                          DataCell(Text(NumberDisplayFormatter.format(grandTotalQ), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppColors.primary))),
+                                        ]
+                                      : [
+                                          DataCell(Text('Tổng cộng (${tableItems.length} loại)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textPrimary))),
+                                          DataCell(Text(NumberDisplayFormatter.format(totalY1), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textPrimary))),
+                                          DataCell(Text(NumberDisplayFormatter.format(totalY2), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textPrimary))),
+                                          DataCell(Text(NumberDisplayFormatter.format(totalY3), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textPrimary))),
+                                          DataCell(Text(NumberDisplayFormatter.format(grandTotal3Y), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppColors.primary))),
+                                        ],
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          if (!_top5Only)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                              child: AppPagination(
+                                currentPage: safePage,
+                                totalPages: totalPages,
+                                totalItems: totalItems,
+                                itemsPerPage: _itemsPerPage,
+                                onPageChanged: (p) => setState(() => _currentPage = p),
+                                onItemsPerPageChanged: (n) => setState(() {
+                                  _itemsPerPage = n;
+                                  _currentPage = 1;
+                                }),
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+
+              final Widget rightChartPanel = ProductTop5ChartPanel(
+                isThreeYears: _mode == CategoryMatrixMode.threeYears,
+                selectedYear: widget.selectedYear,
+                threeYears: widget.threeYears,
+                quarterlyRows: chartQuarterlyRows,
+                threeYearRows: chartThreeYearRows,
+                selectedProductName: _selectedCategoryName,
+                selectedQuarterScope: _chartQuarterScope,
+                onQuarterScopeChanged: (q) => setState(() => _chartQuarterScope = q),
+                onProductToggle: (name) => setState(() => _selectedCategoryName = name),
+                isDark: isDark,
+                entityLabel: 'loại sản phẩm',
+              );
+
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 11, child: leftTablePanel),
+                  const SizedBox(width: AppTokens.space16),
+                  Expanded(flex: 9, child: rightChartPanel),
+                ],
+              );
+            },
           ),
         ),
       ],
@@ -667,7 +684,7 @@ class _CategorySalesMatrixViewState extends State<CategorySalesMatrixView> {
       onTap: () {
         setState(() {
           _mode = mode;
-          _sortColumnIndex = mode == CategoryMatrixMode.quarterly ? 6 : 5;
+          _sortColumnIndex = mode == CategoryMatrixMode.quarterly ? 5 : 4;
           _sortAscending = false;
           _currentPage = 1;
         });

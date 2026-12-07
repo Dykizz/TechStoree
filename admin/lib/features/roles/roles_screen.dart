@@ -5,6 +5,7 @@ import '../../core/models/app_user.dart';
 import '../../core/models/role.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/widgets/advanced_filter_widgets.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/app_toggle_group.dart';
@@ -1363,6 +1364,23 @@ class _RolesScreenState extends State<RolesScreen> {
                   ],
                   onChanged: (next) => setState(() => _statusFilter = next),
                 ),
+                if (_permSearchQuery.trim().isNotEmpty || _statusFilter != 'ALL') ...[
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 32,
+                    height: 32,
+                    child: FilterResetIconButton(
+                      tooltip: 'Đặt lại bộ lọc quyền',
+                      onPressed: () {
+                        _searchPermController.clear();
+                        setState(() {
+                          _permSearchQuery = '';
+                          _statusFilter = 'ALL';
+                        });
+                      },
+                    ),
+                  ),
+                ],
                 const SizedBox(width: 14),
 
                 // Chuyển đổi giao diện: Bảng Ma Trận CRUD 2D vs Thẻ Chi Tiết (Pill Segmented Control)

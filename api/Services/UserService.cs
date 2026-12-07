@@ -154,12 +154,6 @@ public class UserService(AppDbContext context) : IUserService
             };
         }
 
-        // 1.3 Lọc nhân viên theo chế độ làm việc (FULL_TIME / PART_TIME)
-        if (filter.EmploymentType.HasValue)
-        {
-            query = query.Where(u => u.Employee != null && u.Employee.EmploymentType == filter.EmploymentType.Value);
-        }
-
         query = ApplyCommonUserFilters(query, filter.IsLocked, filter.Search, includeEmployeeCodeSearch: true);
         return await ToPagedUserResultAsync(query, filter);
     }
@@ -197,11 +191,6 @@ public class UserService(AppDbContext context) : IUserService
         {
             var roleFilter = filter.Role.Trim().ToUpperInvariant();
             query = query.Where(u => u.UserRoles.Any(ur => ur.RoleId == roleFilter));
-        }
-
-        if (filter.EmploymentType.HasValue)
-        {
-            query = query.Where(u => u.Employee != null && u.Employee.EmploymentType == filter.EmploymentType.Value);
         }
 
         query = ApplyCommonUserFilters(query, filter.IsLocked, filter.Search, includeEmployeeCodeSearch: true);
@@ -296,9 +285,6 @@ public class UserService(AppDbContext context) : IUserService
             FullName = dto.FullName,
             Phone = dto.Phone,
             EmployeeCode = dto.EmployeeCode,
-            EmploymentType = dto.EmploymentType,
-            BaseSalary = dto.BaseSalary,
-            HourlyRate = dto.HourlyRate,
             Roles = dto.Roles
         };
 
@@ -396,10 +382,7 @@ public class UserService(AppDbContext context) : IUserService
 
             newUser.Employee = new Employee
             {
-                EmployeeCode = empCode,
-                EmploymentType = dto.EmploymentType ?? EmploymentType.FULL_TIME,
-                BaseSalary = dto.BaseSalary ?? 0,
-                HourlyRate = dto.HourlyRate ?? 0
+                EmployeeCode = empCode
             };
         }
 
@@ -408,7 +391,7 @@ public class UserService(AppDbContext context) : IUserService
         {
             newUser.Customer = new Customer
             {
-                DateOfBirth = DateTimeHelper.NormalizeToUtc(dto.DateOfBirth),
+                DateOfBirth = DateTimeHelper.NormalizeDateOnly(dto.DateOfBirth),
                 TechInterest = dto.TechInterest?.Trim(),
                 Address = dto.Address?.Trim()
             };
@@ -455,11 +438,11 @@ public class UserService(AppDbContext context) : IUserService
 
         ApplyPasswordIfProvided(user, dto.Password);
         ApplyCustomerDetails(user, dto.DateOfBirth, dto.TechInterest, dto.Address);
-        await ValidateAndApplyEmployeeFieldsAsync(user, dto.EmployeeCode, dto.EmploymentType, dto.BaseSalary, dto.HourlyRate);
+        await ValidateAndApplyEmployeeFieldsAsync(user, dto.EmployeeCode);
 
         if (dto.Roles != null)
         {
-            await AssignRolesAndSyncEntitiesAsync(user, dto.Roles, operatorUserId, dto.EmploymentType, dto.BaseSalary, dto.HourlyRate);
+            await AssignRolesAndSyncEntitiesAsync(user, dto.Roles, operatorUserId);
         }
 
         await context.SaveChangesAsync();
@@ -475,7 +458,7 @@ public class UserService(AppDbContext context) : IUserService
         user.Phone = dto.Phone?.Trim();
 
         ApplyPasswordIfProvided(user, dto.Password);
-        await ValidateAndApplyEmployeeFieldsAsync(user, dto.EmployeeCode, dto.EmploymentType, dto.BaseSalary, dto.HourlyRate);
+        await ValidateAndApplyEmployeeFieldsAsync(user, dto.EmployeeCode);
 
         await context.SaveChangesAsync();
         return user.ToUserDto();
@@ -519,7 +502,7 @@ public class UserService(AppDbContext context) : IUserService
         user.Phone = dto.Phone?.Trim();
 
         user.Customer ??= new Customer();
-        user.Customer.DateOfBirth = DateTimeHelper.NormalizeToUtc(dto.DateOfBirth);
+        user.Customer.DateOfBirth = DateTimeHelper.NormalizeDateOnly(dto.DateOfBirth);
         user.Customer.TechInterest = dto.TechInterest?.Trim();
         user.Customer.Address = dto.Address?.Trim();
 
@@ -603,7 +586,7 @@ public class UserService(AppDbContext context) : IUserService
         user.Customer ??= new Customer();
         if (dateOfBirth.HasValue)
         {
-            user.Customer.DateOfBirth = DateTimeHelper.NormalizeToUtc(dateOfBirth.Value);
+            user.Customer.DateOfBirth = DateTimeHelper.NormalizeDateOnly(dateOfBirth.Value);
         }
         if (techInterest != null)
         {
@@ -617,12 +600,9 @@ public class UserService(AppDbContext context) : IUserService
 
     private async Task ValidateAndApplyEmployeeFieldsAsync(
         User user,
-        string? employeeCode,
-        EmploymentType? employmentType,
-        decimal? baseSalary,
-        decimal? hourlyRate)
+        string? employeeCode)
     {
-        if (user.Employee == null && string.IsNullOrWhiteSpace(employeeCode) && !employmentType.HasValue && !baseSalary.HasValue && !hourlyRate.HasValue)
+        if (user.Employee == null && string.IsNullOrWhiteSpace(employeeCode))
         {
             return;
         }
@@ -648,19 +628,12 @@ public class UserService(AppDbContext context) : IUserService
                 user.Employee.EmployeeCode = empCodeTrimmed;
             }
         }
-
-        if (employmentType.HasValue) user.Employee.EmploymentType = employmentType.Value;
-        if (baseSalary.HasValue) user.Employee.BaseSalary = baseSalary.Value;
-        if (hourlyRate.HasValue) user.Employee.HourlyRate = hourlyRate.Value;
     }
 
     private async Task AssignRolesAndSyncEntitiesAsync(
         User user,
         IEnumerable<string> requestedRoles,
-        int operatorUserId,
-        EmploymentType? defaultEmploymentType = null,
-        decimal? defaultSalary = null,
-        decimal? defaultHourlyRate = null)
+        int operatorUserId)
     {
         var cleanRoles = requestedRoles.Select(r => r.Trim().ToUpper()).Distinct().ToList();
         if (cleanRoles.Count == 0)
@@ -705,10 +678,7 @@ public class UserService(AppDbContext context) : IUserService
         {
             user.Employee = new Employee
             {
-                EmployeeCode = $"NV{user.UserId:D4}",
-                EmploymentType = defaultEmploymentType ?? EmploymentType.FULL_TIME,
-                BaseSalary = defaultSalary ?? 0,
-                HourlyRate = defaultHourlyRate ?? 0
+                EmployeeCode = $"NV{user.UserId:D4}"
             };
         }
 

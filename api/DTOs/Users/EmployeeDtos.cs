@@ -1,6 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 using WebBanHang.Api.Common;
-using WebBanHang.Api.Enums;
 
 namespace WebBanHang.Api.DTOs.Users;
 
@@ -11,7 +10,6 @@ public class EmployeeQueryFilter : PaginationParams
 {
     public string? Role { get; set; }
     public bool? IsLocked { get; set; }
-    public EmploymentType? EmploymentType { get; set; }
 }
 
 /// <summary>
@@ -42,14 +40,6 @@ public class CreateEmployeeRequestDto
     [MaxLength(20, ErrorMessage = "Mã nhân viên tối đa 20 ký tự.")]
     public string? EmployeeCode { get; set; }
 
-    public EmploymentType? EmploymentType { get; set; }
-
-    [Range(0, 1000000000, ErrorMessage = "Lương cơ bản không hợp lệ.")]
-    public decimal? BaseSalary { get; set; }
-
-    [Range(0, 10000000, ErrorMessage = "Tiền công theo giờ không hợp lệ.")]
-    public decimal? HourlyRate { get; set; }
-
     [Required(ErrorMessage = "Vui lòng chọn ít nhất một vai trò cho nhân viên.")]
     [MinLength(1, ErrorMessage = "Vui lòng chọn ít nhất một vai trò cho nhân viên.")]
     public List<string> Roles { get; set; } = [];
@@ -76,12 +66,4 @@ public class UpdateEmployeeRequestDto
 
     [MaxLength(20, ErrorMessage = "Mã nhân viên tối đa 20 ký tự.")]
     public string? EmployeeCode { get; set; }
-
-    public EmploymentType? EmploymentType { get; set; }
-
-    [Range(0, 1000000000, ErrorMessage = "Lương cơ bản không hợp lệ.")]
-    public decimal? BaseSalary { get; set; }
-
-    [Range(0, 10000000, ErrorMessage = "Tiền công theo giờ không hợp lệ.")]
-    public decimal? HourlyRate { get; set; }
 }

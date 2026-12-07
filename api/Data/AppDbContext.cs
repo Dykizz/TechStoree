@@ -141,7 +141,7 @@ public class AppDbContext : DbContext
             entity.HasKey(c => c.CustomerId);
             entity.Property(c => c.CustomerId).HasColumnName("customer_id");
             entity.Property(c => c.Address).HasColumnName("address").HasMaxLength(255);
-            entity.Property(c => c.DateOfBirth).HasColumnName("date_of_birth");
+            entity.Property(c => c.DateOfBirth).HasColumnName("date_of_birth").HasColumnType("date");
             entity.Property(c => c.TechInterest).HasColumnName("tech_interest").HasMaxLength(100);
 
             entity.HasOne(c => c.User)
@@ -158,14 +158,6 @@ public class AppDbContext : DbContext
             entity.Property(e => e.EmployeeId).HasColumnName("employee_id");
             entity.Property(e => e.EmployeeCode).HasColumnName("employee_code").IsRequired().HasMaxLength(20);
             entity.HasIndex(e => e.EmployeeCode).IsUnique();
-            entity.Property(e => e.EmploymentType)
-                  .HasColumnName("employment_type")
-                  .HasConversion<string>()
-                  .IsRequired()
-                  .HasMaxLength(20)
-                  .HasDefaultValue(EmploymentType.FULL_TIME);
-            entity.Property(e => e.BaseSalary).HasColumnName("base_salary").HasColumnType("decimal(12,0)").HasDefaultValue(0);
-            entity.Property(e => e.HourlyRate).HasColumnName("hourly_rate").HasColumnType("decimal(10,0)").HasDefaultValue(0);
 
             entity.HasOne(e => e.User)
                   .WithOne(u => u.Employee)
@@ -186,17 +178,19 @@ public class AppDbContext : DbContext
                   .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // 3. Cấu hình bảng Suppliers
+        // 3. Cấu hình bảng suppliers (chuẩn snake_case đồng bộ toàn hệ thống)
         modelBuilder.Entity<Supplier>(entity =>
         {
+            entity.ToTable("suppliers");
             entity.HasKey(s => s.SupplierId);
-            entity.Property(s => s.SupplierName).IsRequired().HasMaxLength(150);
-            entity.Property(s => s.Phone).IsRequired().HasMaxLength(20);
-            entity.Property(s => s.Email).HasMaxLength(100);
-            entity.Property(s => s.Address).HasMaxLength(255);
-            entity.Property(s => s.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
-            entity.Property(s => s.DeletedAt);
-            entity.Property(s => s.IsActive).HasDefaultValue(true);
+            entity.Property(s => s.SupplierId).HasColumnName("supplier_id");
+            entity.Property(s => s.SupplierName).HasColumnName("supplier_name").IsRequired().HasMaxLength(150);
+            entity.Property(s => s.Phone).HasColumnName("phone").IsRequired().HasMaxLength(20);
+            entity.Property(s => s.Email).HasColumnName("email").HasMaxLength(100);
+            entity.Property(s => s.Address).HasColumnName("address").HasMaxLength(255);
+            entity.Property(s => s.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+            entity.Property(s => s.DeletedAt).HasColumnName("deleted_at");
+            entity.Property(s => s.IsActive).HasColumnName("is_active").HasDefaultValue(true);
 
             // Tự động bỏ qua các bản ghi đã bị xóa mềm
             entity.HasQueryFilter(s => s.DeletedAt == null);
@@ -249,7 +243,12 @@ public class AppDbContext : DbContext
         // 6. Cấu hình bảng ProductVariants
         modelBuilder.Entity<ProductVariant>(entity =>
         {
-            entity.ToTable("product_variants", t => t.HasCheckConstraint("chk_product_variants_stock_quantity", "stock_quantity >= 0"));
+            entity.ToTable("product_variants", t =>
+            {
+                t.HasCheckConstraint("chk_product_variants_stock_quantity", "stock_quantity >= 0");
+                t.HasCheckConstraint("chk_product_variants_price", "price >= 0");
+                t.HasCheckConstraint("chk_product_variants_cost_price", "cost_price >= 0");
+            });
             entity.HasKey(v => v.VariantId);
 
             entity.Property(v => v.VariantId).HasColumnName("variant_id");
@@ -286,7 +285,8 @@ public class AppDbContext : DbContext
         // 6.1. Cấu hình bảng PurchaseOrders
         modelBuilder.Entity<PurchaseOrder>(entity =>
         {
-            entity.ToTable("purchase_orders");
+            entity.ToTable("purchase_orders", t =>
+                t.HasCheckConstraint("chk_purchase_orders_total_cost", "total_cost >= 0"));
             entity.HasKey(po => po.PurchaseOrderId);
             entity.Property(po => po.PurchaseOrderId).HasColumnName("purchase_order_id");
             entity.Property(po => po.PoCode).HasColumnName("po_code").IsRequired().HasMaxLength(30);
@@ -317,7 +317,11 @@ public class AppDbContext : DbContext
         // 6.2. Cấu hình bảng PurchaseOrderItems
         modelBuilder.Entity<PurchaseOrderItem>(entity =>
         {
-            entity.ToTable("purchase_order_items");
+            entity.ToTable("purchase_order_items", t =>
+            {
+                t.HasCheckConstraint("chk_purchase_order_items_import_price", "import_price >= 0");
+                t.HasCheckConstraint("chk_purchase_order_items_quantity", "quantity > 0");
+            });
             entity.HasKey(poi => poi.PoItemId);
             entity.Property(poi => poi.PoItemId).HasColumnName("po_item_id");
             entity.Property(poi => poi.PurchaseOrderId).HasColumnName("purchase_order_id");
@@ -352,7 +356,8 @@ public class AppDbContext : DbContext
         // 8. Cấu hình bảng CartItems
         modelBuilder.Entity<CartItem>(entity =>
         {
-            entity.ToTable("cart_items");
+            entity.ToTable("cart_items", t =>
+                t.HasCheckConstraint("chk_cart_items_quantity", "quantity > 0"));
             entity.HasKey(ci => ci.CartItemId);
             entity.Property(ci => ci.CartItemId).HasColumnName("cart_item_id");
             entity.Property(ci => ci.CartId).HasColumnName("cart_id");
@@ -376,7 +381,8 @@ public class AppDbContext : DbContext
         // 9. Cấu hình bảng Promotions và quan hệ Nhiều-Nhiều với ProductVariants
         modelBuilder.Entity<Promotion>(entity =>
         {
-            entity.ToTable("promotions");
+            entity.ToTable("promotions", t =>
+                t.HasCheckConstraint("chk_promotions_discount_value", "discount_value >= 0"));
             entity.HasKey(p => p.PromotionId);
             entity.Property(p => p.PromotionId).HasColumnName("promotion_id");
             entity.Property(p => p.Name).HasColumnName("name").IsRequired().HasMaxLength(200);
@@ -406,7 +412,14 @@ public class AppDbContext : DbContext
         // 10. Cấu hình bảng Vouchers
         modelBuilder.Entity<Voucher>(entity =>
         {
-            entity.ToTable("vouchers");
+            entity.ToTable("vouchers", t =>
+            {
+                t.HasCheckConstraint("chk_vouchers_discount_value", "discount_value >= 0");
+                t.HasCheckConstraint("chk_vouchers_min_order_value", "min_order_value >= 0");
+                t.HasCheckConstraint("chk_vouchers_max_discount_amount", "max_discount_amount IS NULL OR max_discount_amount >= 0");
+                t.HasCheckConstraint("chk_vouchers_used_count", "used_count >= 0");
+                t.HasCheckConstraint("chk_vouchers_limit_per_user", "limit_per_user > 0");
+            });
             entity.HasKey(v => v.VoucherId);
             entity.Property(v => v.VoucherId).HasColumnName("voucher_id");
             entity.Property(v => v.Code).HasColumnName("code").IsRequired().HasMaxLength(50);
@@ -462,7 +475,12 @@ public class AppDbContext : DbContext
         // 12. Cấu hình bảng Orders (Đơn đặt hàng & Snapshot Voucher)
         modelBuilder.Entity<Order>(entity =>
         {
-            entity.ToTable("orders");
+            entity.ToTable("orders", t =>
+            {
+                t.HasCheckConstraint("chk_orders_subtotal_amount", "subtotal_amount >= 0");
+                t.HasCheckConstraint("chk_orders_voucher_discount_amount", "voucher_discount_amount >= 0");
+                t.HasCheckConstraint("chk_orders_total_amount", "total_amount >= 0");
+            });
             entity.HasKey(o => o.OrderId);
             entity.Property(o => o.OrderId).HasColumnName("order_id");
             entity.Property(o => o.OrderCode).HasColumnName("order_code").IsRequired().HasMaxLength(50);
@@ -537,7 +555,15 @@ public class AppDbContext : DbContext
         // 13. Cấu hình bảng OrderItems (Chi tiết đơn hàng & Snapshot Promotion)
         modelBuilder.Entity<OrderItem>(entity =>
         {
-            entity.ToTable("order_items");
+            entity.ToTable("order_items", t =>
+            {
+                t.HasCheckConstraint("chk_order_items_original_price", "original_price >= 0");
+                t.HasCheckConstraint("chk_order_items_unit_price", "unit_price >= 0");
+                t.HasCheckConstraint("chk_order_items_cost_price", "cost_price >= 0");
+                t.HasCheckConstraint("chk_order_items_promotion_discount", "promotion_discount >= 0");
+                t.HasCheckConstraint("chk_order_items_total_price", "total_price >= 0");
+                t.HasCheckConstraint("chk_order_items_quantity", "quantity > 0");
+            });
             entity.HasKey(oi => oi.OrderItemId);
             entity.Property(oi => oi.OrderItemId).HasColumnName("order_item_id");
             entity.Property(oi => oi.OrderId).HasColumnName("order_id");
@@ -577,7 +603,8 @@ public class AppDbContext : DbContext
         // 13.1 Cấu hình bảng Invoices (Hóa đơn thanh toán)
         modelBuilder.Entity<Invoice>(entity =>
         {
-            entity.ToTable("invoices");
+            entity.ToTable("invoices", t =>
+                t.HasCheckConstraint("chk_invoices_total_amount", "total_amount >= 0"));
             entity.HasKey(i => i.InvoiceId);
             entity.Property(i => i.InvoiceId).HasColumnName("invoice_id");
 

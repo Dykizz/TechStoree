@@ -47,7 +47,7 @@ public class AuthService(AppDbContext context, ITokenService tokenService) : IAu
 
         newUser.Customer = new Customer
         {
-            DateOfBirth = DateTimeHelper.NormalizeToUtc(dto.DateOfBirth),
+            DateOfBirth = DateTimeHelper.NormalizeDateOnly(dto.DateOfBirth),
             TechInterest = dto.TechInterest?.Trim(),
             Address = dto.Address?.Trim()
         };

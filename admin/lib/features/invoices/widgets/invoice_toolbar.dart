@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/providers/theme_provider.dart';
 import '../../../core/utils/date_preset_helper.dart';
+import '../../../core/widgets/advanced_filter_widgets.dart';
 import '../../../core/widgets/app_dropdown.dart';
 import '../../../core/widgets/app_filter_search_field.dart';
 
@@ -116,6 +117,8 @@ class InvoiceToolbar extends StatelessWidget {
                   dateSelect,
                   sortSelect,
                   filterTrigger,
+                  if (hasActiveFilters)
+                    FilterResetIconButton(onPressed: onResetFilters),
                 ],
               ),
             ],
@@ -131,6 +134,10 @@ class InvoiceToolbar extends StatelessWidget {
             sortSelect,
             const SizedBox(width: 8),
             filterTrigger,
+            if (hasActiveFilters) ...[
+              const SizedBox(width: 8),
+              FilterResetIconButton(onPressed: onResetFilters),
+            ],
           ],
         );
       },

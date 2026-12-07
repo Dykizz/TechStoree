@@ -8,6 +8,7 @@ import '../../core/models/voucher.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/providers/theme_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/widgets/advanced_filter_widgets.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_select.dart';
 import '../../core/widgets/app_pagination.dart';
@@ -483,6 +484,24 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
                       },
                     ),
                   ),
+                  if (_searchQuery.trim().isNotEmpty ||
+                      _statusFilter != 'ALL' ||
+                      (canViewPromotions &&
+                          canViewVouchers &&
+                          _activeFilter != PromotionHubFilter.all))
+                    FilterResetIconButton(
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() {
+                          _searchQuery = '';
+                          _statusFilter = 'ALL';
+                          if (canViewPromotions && canViewVouchers) {
+                            _activeFilter = PromotionHubFilter.all;
+                          }
+                          _currentPage = 1;
+                        });
+                      },
+                    ),
                 ],
               ),
             ],

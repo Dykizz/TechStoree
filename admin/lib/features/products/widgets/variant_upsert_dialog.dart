@@ -177,15 +177,22 @@ class _VariantUpsertDialogState extends State<VariantUpsertDialog> {
 
       setState(() => _isUploadingImage = true);
       final bytes = await file.readAsBytes();
-      final url = await CloudinaryService.uploadImageBytes(
+      final result = await CloudinaryService.uploadImage(
         bytes: bytes,
         fileName: file.name,
         backendBaseUrl: widget.apiService.baseUrl,
         token: widget.token,
+        folder: CloudinaryService.variantsFolder,
       );
       if (!mounted) return;
-      if (url != null) {
-        setState(() => _imageCtrl.text = url);
+      if (result.isSuccess) {
+        setState(() => _imageCtrl.text = result.url!);
+        AppToast.success(context, 'Đã tải ảnh biến thể thành công!');
+      } else {
+        AppToast.error(
+          context,
+          result.errorMessage ?? 'Không thể tải ảnh biến thể.',
+        );
       }
     } catch (e) {
       if (mounted) AppToast.error(context, 'Lỗi tải ảnh: $e');

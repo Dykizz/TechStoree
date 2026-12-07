@@ -66,22 +66,6 @@ public class UserDto
     public string? EmployeeCode { get; set; }
 
     /// <summary>
-    /// Hình thức làm việc: FULL_TIME hoặc PART_TIME
-    /// </summary>
-    /// <example>FULL_TIME</example>
-    public EmploymentType? EmploymentType { get; set; }
-
-    /// <summary>
-    /// Lương cơ bản hàng tháng (Full-time)
-    /// </summary>
-    public decimal? BaseSalary { get; set; }
-
-    /// <summary>
-    /// Tiền công theo giờ (Part-time)
-    /// </summary>
-    public decimal? HourlyRate { get; set; }
-
-    /// <summary>
     /// Loại thực thể người dùng: CUSTOMER, EMPLOYEE, ADMIN
     /// </summary>
     /// <example>CUSTOMER</example>

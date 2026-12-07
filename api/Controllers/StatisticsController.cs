@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WebBanHang.Api.Common;
@@ -12,7 +13,9 @@ namespace WebBanHang.Api.Controllers;
 [Route("api/statistics")]
 [Authorize(Roles = "ADMIN")]
 [Tags("Statistics")]
-public class StatisticsController(IStatisticsService statisticsService) : BaseApiController
+public class StatisticsController(
+    IStatisticsService statisticsService,
+    IStatisticsExportService exportService) : BaseApiController
 {
     /// <summary>
     /// Lấy toàn bộ số liệu thống kê (Tài chính, Nhân viên, Sản phẩm, Danh mục) cho năm chọn lọc và chuỗi 3 năm so sánh
@@ -27,5 +30,26 @@ public class StatisticsController(IStatisticsService statisticsService) : BaseAp
     {
         var result = await statisticsService.GetOverviewAsync(year, compareEndYear);
         return Success(result, "Lấy báo cáo thống kê thành công.");
+    }
+
+    [HttpGet("export")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Export(
+        [FromQuery] int? year,
+        [FromQuery] int? compareEndYear,
+        [FromQuery] string format = "xlsx")
+    {
+        var exportedBy = User.FindFirst(ClaimTypes.Name)?.Value
+            ?? User.FindFirst(ClaimTypes.Email)?.Value
+            ?? User.Identity?.Name
+            ?? "Quản trị viên";
+
+        var file = await exportService.ExportAsync(
+            year,
+            compareEndYear,
+            format,
+            exportedBy);
+
+        return File(file.Bytes, file.ContentType, file.FileName);
     }
 }

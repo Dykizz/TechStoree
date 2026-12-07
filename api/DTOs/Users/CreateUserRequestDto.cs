@@ -70,24 +70,6 @@ public class CreateUserRequestDto
     public string? EmployeeCode { get; set; }
 
     /// <summary>
-    /// Hình thức làm việc: FULL_TIME hoặc PART_TIME (mặc định FULL_TIME)
-    /// </summary>
-    /// <example>FULL_TIME</example>
-    public EmploymentType? EmploymentType { get; set; }
-
-    /// <summary>
-    /// Lương cơ bản hàng tháng (Áp dụng cho nhân viên Full-time)
-    /// </summary>
-    /// <example>8000000</example>
-    public decimal? BaseSalary { get; set; }
-
-    /// <summary>
-    /// Tiền công theo giờ (Áp dụng cho nhân viên Part-time)
-    /// </summary>
-    /// <example>30000</example>
-    public decimal? HourlyRate { get; set; }
-
-    /// <summary>
     /// Danh sách các vai trò gán cho tài khoản (Ví dụ: ["WAREHOUSE_STAFF", "SALES_STAFF"]).
     /// Nếu để trống, mặc định sẽ gán vai trò USER.
     /// </summary>

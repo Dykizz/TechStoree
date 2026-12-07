@@ -28,10 +28,4 @@ public class UserQueryFilter : PaginationParams
     /// </summary>
     /// <example>CUSTOMER</example>
     public UserType? UserType { get; set; }
-
-    /// <summary>
-    /// Lọc nhân viên theo chế độ làm việc: FULL_TIME hoặc PART_TIME
-    /// </summary>
-    /// <example>FULL_TIME</example>
-    public EmploymentType? EmploymentType { get; set; }
 }

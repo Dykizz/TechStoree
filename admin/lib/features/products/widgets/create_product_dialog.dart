@@ -83,10 +83,12 @@ class _CreateProductDialogState extends State<CreateProductDialog> {
 
   final TextEditingController _nameCtrl = TextEditingController();
   final TextEditingController _descCtrl = TextEditingController();
+  final TextEditingController _mainImageCtrl = TextEditingController();
   final TextEditingController _newAttrInputCtrl = TextEditingController();
 
   late int _selectedCategoryId;
   bool _isSaving = false;
+  bool _isUploadingMainImage = false;
 
   // Danh sách thông số phân loại và danh sách biến thể
   final List<String> _attributeNames = ['Màu sắc', 'Dung lượng'];
@@ -110,6 +112,7 @@ class _CreateProductDialogState extends State<CreateProductDialog> {
   void dispose() {
     _nameCtrl.dispose();
     _descCtrl.dispose();
+    _mainImageCtrl.dispose();
     _newAttrInputCtrl.dispose();
     for (var v in _variants) {
       v.dispose();
@@ -183,6 +186,41 @@ class _CreateProductDialogState extends State<CreateProductDialog> {
   }
 
 
+  Future<void> _uploadMainProductImage() async {
+    if (_isUploadingMainImage) return;
+    final apiService = Provider.of<ApiService>(context, listen: false);
+    try {
+      final file = await FilePicker.pickFile(type: FileType.image);
+      if (file == null || !mounted) return;
+
+      setState(() => _isUploadingMainImage = true);
+      final bytes = await file.readAsBytes();
+      final result = await CloudinaryService.uploadImage(
+        bytes: bytes,
+        fileName: file.name,
+        backendBaseUrl: apiService.baseUrl,
+        token: widget.token,
+        folder: CloudinaryService.productsFolder,
+      );
+      if (!mounted) return;
+      if (result.isSuccess) {
+        setState(() => _mainImageCtrl.text = result.url!);
+        AppToast.success(context, 'Đã tải ảnh đại diện sản phẩm thành công!');
+      } else {
+        AppToast.error(
+          context,
+          result.errorMessage ?? 'Không thể tải ảnh đại diện sản phẩm.',
+        );
+      }
+    } catch (e) {
+      if (mounted) AppToast.error(context, 'Lỗi tải ảnh: $e');
+    } finally {
+      if (mounted && _isUploadingMainImage) {
+        setState(() => _isUploadingMainImage = false);
+      }
+    }
+  }
+
   Future<void> _uploadVariantImage(_VariantItem variant) async {
     if (variant.isUploadingImage) return;
     final apiService = Provider.of<ApiService>(context, listen: false);
@@ -192,15 +230,22 @@ class _CreateProductDialogState extends State<CreateProductDialog> {
 
       setState(() => variant.isUploadingImage = true);
       final bytes = await file.readAsBytes();
-      final url = await CloudinaryService.uploadImageBytes(
+      final result = await CloudinaryService.uploadImage(
         bytes: bytes,
         fileName: file.name,
         backendBaseUrl: apiService.baseUrl,
         token: widget.token,
+        folder: CloudinaryService.variantsFolder,
       );
       if (!mounted) return;
-      if (url != null) {
-        setState(() => variant.imageCtrl.text = url);
+      if (result.isSuccess) {
+        setState(() => variant.imageCtrl.text = result.url!);
+        AppToast.success(context, 'Đã tải ảnh biến thể thành công!');
+      } else {
+        AppToast.error(
+          context,
+          result.errorMessage ?? 'Không thể tải ảnh biến thể.',
+        );
       }
     } catch (e) {
       if (mounted) AppToast.error(context, 'Lỗi tải ảnh: $e');
@@ -269,11 +314,14 @@ class _CreateProductDialogState extends State<CreateProductDialog> {
     final minPrice = prices.reduce(math.min);
     final maxPrice = prices.reduce(math.max);
 
-    // Ảnh đại diện sản phẩm lấy từ biến thể đầu tiên có ảnh (hoặc ảnh placeholder)
+    // Ưu tiên ảnh đại diện sản phẩm vừa tải lên/nhập; nếu để trống thì fallback sang biến thể đầu tiên có ảnh
+    final explicitMainImg = _mainImageCtrl.text.trim();
     final firstVariantWithImg = finalVariants.where((v) => v.imageUrl != null && v.imageUrl!.isNotEmpty);
-    final defaultProductImg = firstVariantWithImg.isNotEmpty
-        ? firstVariantWithImg.first.imageUrl!
-        : 'https://picsum.photos/200';
+    final defaultProductImg = explicitMainImg.isNotEmpty
+        ? explicitMainImg
+        : (firstVariantWithImg.isNotEmpty
+            ? firstVariantWithImg.first.imageUrl!
+            : 'https://picsum.photos/200');
 
     final productToCreate = Product(
       id: '0',
@@ -491,6 +539,134 @@ class _CreateProductDialogState extends State<CreateProductDialog> {
           labelText: 'Mô tả chi tiết',
           hintText: 'Nhập mô tả đặc điểm, cấu hình nổi bật...',
           maxLines: 2,
+        ),
+        const SizedBox(height: 12),
+        _buildMainProductImageField(),
+      ],
+    );
+  }
+
+  Widget _buildMainProductImageField() {
+    final isDark = Provider.of<ThemeProvider>(context).isDarkMode;
+    final borderColor = isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder;
+    final bgSubtle = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
+    final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final mainUrl = _mainImageCtrl.text.trim();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Ảnh đại diện sản phẩm (tùy chọn — bỏ trống sẽ tự lấy ảnh biến thể đầu tiên)',
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textPrimary),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: bgSubtle,
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+            border: Border.all(color: borderColor),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: borderColor),
+                ),
+                child: mainUrl.isNotEmpty
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(7),
+                        child: Image.network(
+                          mainUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const Center(
+                            child: Icon(Icons.broken_image_outlined, color: AppColors.danger, size: 22),
+                          ),
+                        ),
+                      )
+                    : Icon(Icons.image_outlined, size: 24, color: textSecondary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        OutlinedButton.icon(
+                          key: const ValueKey('create_product_upload_main_image_btn'),
+                          icon: _isUploadingMainImage
+                              ? const SizedBox(
+                                  width: 13,
+                                  height: 13,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.cloud_upload_outlined, size: 16),
+                          label: Text(
+                            _isUploadingMainImage ? 'Đang tải ảnh...' : 'Tải ảnh từ máy',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            foregroundColor: AppColors.primary,
+                            side: BorderSide(color: AppColors.primary.withValues(alpha: 0.45)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                          ),
+                          onPressed: _isUploadingMainImage ? null : _uploadMainProductImage,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: SizedBox(
+                            height: 36,
+                            child: TextField(
+                              key: const ValueKey('create_product_main_image_url_field'),
+                              controller: _mainImageCtrl,
+                              style: TextStyle(fontSize: 12, color: textPrimary),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                hintText: 'Hoặc dán URL ảnh đại diện (https://...)...',
+                                hintStyle: TextStyle(fontSize: 11.5, color: textSecondary),
+                                prefixIcon: const Icon(Icons.link_rounded, size: 16, color: AppColors.primary),
+                                suffixIcon: mainUrl.isNotEmpty
+                                    ? IconButton(
+                                        icon: const Icon(Icons.close_rounded, size: 15),
+                                        tooltip: 'Xóa ảnh đại diện',
+                                        onPressed: () {
+                                          _mainImageCtrl.clear();
+                                          setState(() {});
+                                        },
+                                      )
+                                    : null,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(color: borderColor),
+                                ),
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Hỗ trợ JPG, PNG, WEBP, GIF — tối đa 5 MB.',
+                      style: TextStyle(fontSize: 11, color: textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -899,6 +1075,23 @@ class _CreateProductDialogState extends State<CreateProductDialog> {
               ),
             ),
           ),
+          if (_mainImageCtrl.text.trim().isNotEmpty) ...[
+            const SizedBox(width: 6),
+            Tooltip(
+              message: 'Dùng ảnh đại diện sản phẩm',
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.copy_rounded, size: 13),
+                label: const Text('Ảnh chính', style: TextStyle(fontSize: 11)),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: AppColors.primary,
+                  side: BorderSide(color: borderColor),
+                ),
+                onPressed: () => setState(() => variant.imageCtrl.text = _mainImageCtrl.text.trim()),
+              ),
+            ),
+          ],
         ],
       ),
     );

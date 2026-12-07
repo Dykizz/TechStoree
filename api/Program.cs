@@ -98,6 +98,7 @@ builder.Services.AddScoped<IRoleService>(sp =>
 builder.Services.AddScoped<ICloudinaryService, CloudinaryService>();
 builder.Services.AddScoped<IReviewService, ReviewService>();
 builder.Services.AddScoped<IStatisticsService, StatisticsService>();
+builder.Services.AddScoped<IStatisticsExportService, StatisticsExportService>();
 
 
 
