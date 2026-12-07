@@ -175,15 +175,22 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> with SingleTi
 
       setState(() => _isUploadingMainImage = true);
       final bytes = await file.readAsBytes();
-      final url = await CloudinaryService.uploadImageBytes(
+      final result = await CloudinaryService.uploadImage(
         bytes: bytes,
         fileName: file.name,
         backendBaseUrl: apiService.baseUrl,
         token: token,
+        folder: CloudinaryService.productsFolder,
       );
       if (!mounted) return;
-      if (url != null) {
-        _imageUrlCtrl.text = url;
+      if (result.isSuccess) {
+        setState(() => _imageUrlCtrl.text = result.url!);
+        AppToast.success(context, 'Đã tải ảnh đại diện sản phẩm thành công! Nhấn "Lưu thay đổi" để áp dụng.');
+      } else {
+        AppToast.error(
+          context,
+          result.errorMessage ?? 'Không thể tải ảnh đại diện sản phẩm.',
+        );
       }
     } catch (e) {
       if (mounted) AppToast.error(context, 'Lỗi tải ảnh: $e');
@@ -704,11 +711,22 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> with SingleTi
                     ),
                     if (canUpdate) ...[
                       const SizedBox(height: 10),
-                      AppButton(
-                        label: _isUploadingMainImage ? 'Đang tải ảnh...' : 'Tải ảnh từ máy tính',
-                        icon: _isUploadingMainImage ? null : Icons.cloud_upload_outlined,
-                        variant: AppButtonVariant.primary,
-                        onPressed: _isUploadingMainImage ? null : _uploadMainImage,
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          AppButton(
+                            label: _isUploadingMainImage ? 'Đang tải ảnh...' : 'Tải ảnh từ máy tính',
+                            icon: _isUploadingMainImage ? null : Icons.cloud_upload_outlined,
+                            variant: AppButtonVariant.primary,
+                            onPressed: _isUploadingMainImage ? null : _uploadMainImage,
+                          ),
+                          Text(
+                            'Hỗ trợ JPG, PNG, WEBP, GIF — tối đa 5 MB.',
+                            style: TextStyle(fontSize: 11.5, color: textSecondary),
+                          ),
+                        ],
                       ),
                     ],
                   ],
