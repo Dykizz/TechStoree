@@ -24,6 +24,20 @@ public static class DateTimeHelper
         => value.HasValue ? NormalizeToUtc(value.Value) : null;
 
     /// <summary>
+    /// Chuẩn hóa giá trị ngày thuần (không kèm múi giờ/giờ) cho cột PostgreSQL kiểu `date`.
+    /// </summary>
+    public static DateTime NormalizeDateOnly(DateTime value)
+    {
+        var date = value.Kind == DateTimeKind.Utc
+            ? ToVietnamTime(value).Date
+            : value.Date;
+        return DateTime.SpecifyKind(date, DateTimeKind.Unspecified);
+    }
+
+    public static DateTime? NormalizeDateOnly(DateTime? value)
+        => value.HasValue ? NormalizeDateOnly(value.Value) : null;
+
+    /// <summary>
     /// Chuẩn hóa mốc bắt đầu bộ lọc (FromDate) về UTC.
     /// </summary>
     public static DateTime NormalizeFilterFromUtc(DateTime fromDate)

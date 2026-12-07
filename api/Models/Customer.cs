@@ -21,7 +21,7 @@ public class Customer
     [MaxLength(255)]
     public string? Address { get; set; }
 
-    [Column("date_of_birth")]
+    [Column("date_of_birth", TypeName = "date")]
     public DateTime? DateOfBirth { get; set; }
 
     [Column("tech_interest")]

@@ -197,10 +197,7 @@ public static class DbInitializer
                         if (code.Length > 20) code = code[..20];
                         newUser.Employee = new Employee
                         {
-                            EmployeeCode = code,
-                            EmploymentType = EmploymentType.FULL_TIME,
-                            BaseSalary = 10000000,
-                            HourlyRate = 50000
+                            EmployeeCode = code
                         };
                     }
 
@@ -260,10 +257,7 @@ public static class DbInitializer
                         context.Employees.Add(new Employee
                         {
                             EmployeeId = exists.UserId,
-                            EmployeeCode = code,
-                            EmploymentType = EmploymentType.FULL_TIME,
-                            BaseSalary = 10000000,
-                            HourlyRate = 50000
+                            EmployeeCode = code
                         });
                         hasNewRole = true;
                     }

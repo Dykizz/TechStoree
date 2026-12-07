@@ -63,26 +63,6 @@ public class UpdateUserRequestDto
     public string? EmployeeCode { get; set; }
 
     /// <summary>
-    /// Hình thức làm việc: FULL_TIME hoặc PART_TIME
-    /// </summary>
-    /// <example>FULL_TIME</example>
-    public EmploymentType? EmploymentType { get; set; }
-
-    /// <summary>
-    /// Lương cơ bản hàng tháng (Áp dụng cho nhân viên Full-time)
-    /// </summary>
-    /// <example>8000000</example>
-    [Range(0, 1000000000, ErrorMessage = "Lương cơ bản không hợp lệ.")]
-    public decimal? BaseSalary { get; set; }
-
-    /// <summary>
-    /// Tiền công theo giờ (Áp dụng cho nhân viên Part-time)
-    /// </summary>
-    /// <example>30000</example>
-    [Range(0, 10000000, ErrorMessage = "Tiền công theo giờ không hợp lệ.")]
-    public decimal? HourlyRate { get; set; }
-
-    /// <summary>
     /// Danh sách vai trò mới (tùy chọn; nếu truyền sẽ cập nhật vai trò tài khoản)
     /// </summary>
     /// <example>["SALES_STAFF"]</example>
