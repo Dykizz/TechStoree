@@ -35,6 +35,8 @@ class TechStoreAdminApp extends StatelessWidget {
     final themeProvider = Provider.of<ThemeProvider>(context);
     final authProvider = Provider.of<AuthProvider>(context);
 
+    final interFontFamily = GoogleFonts.inter().fontFamily;
+
     return MaterialApp(
       title: 'TechStoree',
       debugShowCheckedModeBanner: false,
@@ -48,7 +50,9 @@ class TechStoreAdminApp extends StatelessWidget {
           secondary: AppColors.secondary,
           surface: AppColors.lightCard,
         ),
+        fontFamily: interFontFamily,
         textTheme: GoogleFonts.interTextTheme(ThemeData.light().textTheme),
+        primaryTextTheme: GoogleFonts.interTextTheme(ThemeData.light().primaryTextTheme),
         useMaterial3: true,
       ),
       darkTheme: ThemeData(
@@ -60,7 +64,9 @@ class TechStoreAdminApp extends StatelessWidget {
           secondary: AppColors.secondary,
           surface: AppColors.darkCard,
         ),
+        fontFamily: interFontFamily,
         textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme),
+        primaryTextTheme: GoogleFonts.interTextTheme(ThemeData.dark().primaryTextTheme),
         useMaterial3: true,
       ),
       home: authProvider.isLoggedIn ? const MainLayout() : const LoginScreen(),

@@ -88,6 +88,10 @@ class _ProductFilterBarState extends State<ProductFilterBar> {
               Expanded(flex: 2, child: _buildSortDropdown()),
               const SizedBox(width: 8),
               _buildAdvancedFilterButton(),
+              if (widget.hasActiveFilters) ...[
+                const SizedBox(width: 8),
+                FilterResetIconButton(onPressed: widget.onClearAllFilters),
+              ],
               const SizedBox(width: 8),
               _buildViewModeToggle(),
             ],
@@ -102,6 +106,10 @@ class _ProductFilterBarState extends State<ProductFilterBar> {
                 Expanded(child: _buildSearchField()),
                 const SizedBox(width: 8),
                 _buildAdvancedFilterButton(),
+                if (widget.hasActiveFilters) ...[
+                  const SizedBox(width: 8),
+                  FilterResetIconButton(onPressed: widget.onClearAllFilters),
+                ],
                 const SizedBox(width: 8),
                 _buildViewModeToggle(),
               ],

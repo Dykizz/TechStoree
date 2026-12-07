@@ -108,6 +108,10 @@ class OrderToolbar extends StatelessWidget {
             activeCount: advancedFilterCount,
             onPressed: onToggleAdvancedFilter,
           ),
+          if (hasActiveFilters) ...[
+            const SizedBox(width: 8),
+            FilterResetIconButton(onPressed: onResetFilters),
+          ],
         ],
     );
   }
