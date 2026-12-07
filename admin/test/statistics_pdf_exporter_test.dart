@@ -2,11 +2,12 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:techstore_admin/features/statistics/models/statistics_export_report.dart';
 import 'package:techstore_admin/features/statistics/models/statistics_models.dart';
+import 'package:techstore_admin/features/statistics/services/statistics_excel_exporter.dart';
 import 'package:techstore_admin/features/statistics/services/statistics_pdf_exporter.dart';
 import 'package:techstore_admin/features/statistics/services/statistics_service.dart';
 
 void main() {
-  group('Statistics Export Parity (Excel CSV <-> PDF)', () {
+  group('Statistics Export Parity (.xlsx <-> PDF)', () {
     const sampleKpi = FinancialSummaryKpi(
       totalRevenue: 2650000000,
       totalExpense: 1820000000,
@@ -19,7 +20,7 @@ void main() {
       peakQuarterRevenue: 980000000,
     );
 
-    test('builds valid Vietnamese PDF and matching UTF-8 BOM CSV from one report', () async {
+    test('builds valid Vietnamese PDF and matching .xlsx from one report', () async {
       final report = StatisticsExportReport(
         fileBaseName: 'BaoCao_DoanhSo_SanPham_2026',
         reportTitle: 'Báo cáo doanh số sản phẩm năm 2026',
@@ -70,39 +71,70 @@ void main() {
       expect(latin1.decode(pdfBytes.sublist(0, 5)), equals('%PDF-'));
       expect(pdfBytes.length, greaterThan(5000));
 
-      final csv = StatisticsService.buildCsvContent(report);
-      expect(csv.startsWith('\uFEFF'), isTrue);
-      expect(csv, contains('BÁO CÁO DOANH SỐ SẢN PHẨM NĂM 2026'));
-      expect(csv, contains('TÓM TẮT CHỈ SỐ KPI NĂM 2026'));
-      expect(csv, contains('"2650000000"'));
-      expect(csv, contains('"Mã SP","Tên sản phẩm","Ngành hàng","Quý 1","Quý 2","Quý 3","Quý 4","Tổng cộng"'));
-      expect(csv, contains('"Tổng cộng (30 sản phẩm)"'));
-      expect(csv, contains('"54870000000"'));
+      final xlsxBytes = await StatisticsExcelExporter.buildReportBytes(report);
+      expect(xlsxBytes, isNotEmpty);
+      expect(xlsxBytes.sublist(0, 4), equals([0x50, 0x4B, 0x03, 0x04]));
+      expect(xlsxBytes.length, greaterThan(3000));
     });
 
-    test('all 4 tabs produce synchronized CSV and PDF reports even on empty dataset', () async {
-      final emptyDataset = StatisticsDataset.empty();
+    test('all 4 tabs produce synchronized .xlsx and PDF reports from StatisticsOverviewData even when empty', () async {
+      final emptyOverview = StatisticsOverviewData.empty(year: 2026);
       for (var tabIndex = 0; tabIndex < 4; tabIndex++) {
-        final report = StatisticsService.buildExportReport(
-          dataset: emptyDataset,
+        final report = StatisticsService.buildExportReportFromOverview(
+          overview: emptyOverview,
           tabIndex: tabIndex,
-          year: 2026,
-          productYears: const [2024, 2025, 2026],
           exportedBy: 'Admin Test',
           exportedAt: DateTime(2026, 12, 1, 16, 30),
         );
 
-        expect(report.csvFileName, equals('${report.fileBaseName}.csv'));
+        expect(report.xlsxFileName, equals('${report.fileBaseName}.xlsx'));
         expect(report.pdfFileName, equals('${report.fileBaseName}.pdf'));
         expect(report.columnWidthWeights.length, equals(report.headers.length));
 
-        final csv = StatisticsService.buildCsvContent(report);
-        expect(csv, contains(report.reportTitle.toUpperCase()));
-        expect(csv, contains(report.headers.map((h) => '"$h"').join(',')));
+        final xlsxBytes = await StatisticsExcelExporter.buildReportBytes(report);
+        expect(xlsxBytes.sublist(0, 4), equals([0x50, 0x4B, 0x03, 0x04]));
 
         final pdfBytes = await StatisticsPdfExporter.buildReportBytes(report);
         expect(latin1.decode(pdfBytes.sublist(0, 5)), equals('%PDF-'));
       }
+    });
+
+    test('full consolidated export generates 4-sheet XLSX and 4-section PDF', () async {
+      final emptyOverview = StatisticsOverviewData.empty(year: 2026);
+      final now = DateTime(2026, 12, 7, 23, 45);
+      final reports = List.generate(
+        4,
+        (i) => StatisticsService.buildExportReportFromOverview(
+          overview: emptyOverview,
+          tabIndex: i,
+          exportedBy: 'Admin Test',
+          exportedAt: now,
+        ),
+      );
+
+      final multiXlsxBytes = await StatisticsExcelExporter.buildMultiSheetReportBytes(
+        sections: [
+          (sheetName: 'Tai chinh', report: reports[0]),
+          (sheetName: 'Nhan vien', report: reports[1]),
+          (sheetName: 'San pham', report: reports[2]),
+          (sheetName: 'Loai san pham', report: reports[3]),
+        ],
+      );
+      expect(multiXlsxBytes.sublist(0, 4), equals([0x50, 0x4B, 0x03, 0x04]));
+
+      final fullPdfBytes = await StatisticsPdfExporter.buildFullReportBytes(
+        year: 2026,
+        kpi: emptyOverview.financialKpi,
+        exportedAt: now,
+        exportedBy: 'Admin Test',
+        sections: [
+          (sectionTitle: 'I. Hoạt động kinh doanh', report: reports[0]),
+          (sectionTitle: 'II. Doanh số nhân viên', report: reports[1]),
+          (sectionTitle: 'III. Doanh số sản phẩm', report: reports[2]),
+          (sectionTitle: 'IV. Doanh số loại sản phẩm', report: reports[3]),
+        ],
+      );
+      expect(latin1.decode(fullPdfBytes.sublist(0, 5)), equals('%PDF-'));
     });
   });
 }

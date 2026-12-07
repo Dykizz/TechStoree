@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
@@ -9,15 +12,11 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_dropdown.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/page_header.dart';
-import 'models/statistics_export_report.dart';
 import 'models/statistics_models.dart';
-import 'services/statistics_pdf_exporter.dart';
-import 'services/statistics_service.dart';
 import 'widgets/category_sales_matrix_view.dart';
 import 'widgets/financial_matrix_view.dart';
 import 'widgets/product_sales_matrix_view.dart';
 import 'widgets/staff_sales_matrix_view.dart';
-import 'widgets/top_products_quarterly_view.dart';
 
 /// Màn hình Thống kê Kinh doanh Đa chiều (Multi-dimensional Pivot Statistics)
 /// Hoàn toàn loại bỏ mock data, tính toán 100% từ Database thực tế (PostgreSQL 17)
@@ -33,7 +32,7 @@ class StatisticsScreen extends StatefulWidget {
 class _StatisticsScreenState extends State<StatisticsScreen> {
   int _selectedTabIndex = 0;
   bool _isLoading = true;
-  bool _isExportingCsv = false;
+  bool _isExportingExcel = false;
   bool _isExportingPdf = false;
   String? _errorMessage;
 
@@ -45,13 +44,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     DateTime.now().year - 1,
     DateTime.now().year,
   ];
-  int _selectedTopProductsQuarter = ((DateTime.now().month - 1) ~/ 3) + 1;
-  bool _topProductsSortAscending = false;
 
   @override
   void initState() {
     super.initState();
-    _selectedTabIndex = widget.initialTabIndex.clamp(0, 4);
+    _selectedTabIndex =
+        widget.initialTabIndex == 4 ? 2 : widget.initialTabIndex.clamp(0, 3);
     _loadData();
   }
 
@@ -108,64 +106,166 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     }
   }
 
-  /// Tạo báo cáo thống nhất cho Tab đang chọn để đảm bảo Excel (CSV) và PDF luôn trùng khớp 100%.
-  StatisticsExportReport _buildActiveTabExportReport() {
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final exportedBy = authProvider.userName.isNotEmpty
-        ? authProvider.userName
-        : authProvider.userEmail;
+  Future<String?> _saveExportBytes(
+    Uint8List bytes,
+    String fileName,
+    String extension,
+  ) async {
+    try {
+      final savedUri = await FilePicker.saveFile(
+        dialogTitle: 'Lưu báo cáo thống kê',
+        fileName: fileName,
+        bytes: bytes,
+        type: FileType.custom,
+        allowedExtensions: [extension],
+      );
+      if (savedUri == null) return null;
+      final file = File.fromUri(savedUri);
+      if (!await file.exists() || await file.length() == 0) {
+        await file.writeAsBytes(bytes, flush: true);
+      }
+      return file.path;
+    } catch (_) {
+      final home = Platform.environment['USERPROFILE'] ??
+          Platform.environment['HOME'] ??
+          '.';
+      final sep = Platform.pathSeparator;
+      final file = File('$home${sep}Downloads$sep$fileName');
+      await file.writeAsBytes(bytes, flush: true);
+      return file.path;
+    }
+  }
 
-    return StatisticsService.buildExportReportFromOverview(
-      overview: _overview,
-      tabIndex: _selectedTabIndex,
-      selectedQuarter: _selectedTopProductsQuarter,
-      topProductsAscending: _topProductsSortAscending,
-      exportedBy: exportedBy,
+  Future<void> _exportFromBackend({
+    required String format,
+    required String successPrefix,
+    required String errorPrefix,
+  }) async {
+    if (_isExportingExcel || _isExportingPdf) return;
+    setState(() {
+      if (format == 'xlsx') {
+        _isExportingExcel = true;
+      } else {
+        _isExportingPdf = true;
+      }
+    });
+
+    try {
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      final compareEndYear = _selectedProductYears.isNotEmpty
+          ? _selectedProductYears.last
+          : _selectedYear;
+      final downloaded = await ApiService().downloadStatisticsExport(
+        year: _selectedYear,
+        compareEndYear: compareEndYear,
+        format: format,
+        token: authProvider.token,
+      );
+
+      final path = await _saveExportBytes(
+        downloaded.bytes,
+        downloaded.fileName,
+        format,
+      );
+      if (mounted && path != null) {
+        AppToast.success(context, '$successPrefix: $path');
+      }
+    } catch (e) {
+      if (mounted) {
+        AppToast.error(context, '$errorPrefix: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (format == 'xlsx') {
+            _isExportingExcel = false;
+          } else {
+            _isExportingPdf = false;
+          }
+        });
+      }
+    }
+  }
+
+  Future<void> _exportFullAnnualExcel() => _exportFromBackend(
+        format: 'xlsx',
+        successPrefix: 'Đã xuất Excel tổng hợp 4 sheet thành công',
+        errorPrefix: 'Xuất báo cáo Excel tổng hợp thất bại',
+      );
+
+  Future<void> _exportFullAnnualPdf() => _exportFromBackend(
+        format: 'pdf',
+        successPrefix: 'Đã xuất PDF tổng hợp 4 mục thành công',
+        errorPrefix: 'Xuất báo cáo PDF tổng hợp thất bại',
+      );
+
+  Widget _buildExportButton({
+    required String label,
+    required String tooltip,
+    required IconData icon,
+    required bool isPrimary,
+    required bool isLoading,
+    required bool isDisabled,
+    required bool isDark,
+    required VoidCallback onPressed,
+  }) {
+    final bgColor = isPrimary
+        ? (isDisabled ? AppColors.primary.withValues(alpha: 0.45) : AppColors.primary)
+        : (isDark ? AppColors.darkCard : Colors.white);
+    final fgColor = isPrimary
+        ? Colors.white
+        : (isDisabled
+            ? (isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)
+                .withValues(alpha: 0.5)
+            : (isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary));
+    final borderSideColor = isPrimary
+        ? Colors.transparent
+        : (isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder);
+
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: (!isDisabled && !isLoading) ? onPressed : null,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: borderSideColor),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isLoading)
+                  SizedBox(
+                    width: 15,
+                    height: 15,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: fgColor,
+                    ),
+                  )
+                else
+                  Icon(icon, size: 16, color: fgColor),
+                const SizedBox(width: 7),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: fgColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
-  }
-
-  // Xuất file Excel (CSV) theo Tab đang được chọn
-  Future<void> _exportActiveTabCsv() async {
-    if (_isExportingCsv || _isExportingPdf) return;
-    setState(() => _isExportingCsv = true);
-
-    try {
-      final report = _buildActiveTabExportReport();
-      final path = await StatisticsService.exportCsvReport(report);
-      if (mounted && path != null) {
-        AppToast.success(context, 'Đã xuất Excel (CSV) thành công: $path');
-      }
-    } catch (e) {
-      if (mounted) {
-        AppToast.error(context, 'Xuất báo cáo Excel (CSV) thất bại: $e');
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isExportingCsv = false);
-      }
-    }
-  }
-
-  // Xuất báo cáo PDF theo Tab đang được chọn
-  Future<void> _exportActiveTabPdf() async {
-    if (_isExportingPdf || _isExportingCsv) return;
-    setState(() => _isExportingPdf = true);
-
-    try {
-      final report = _buildActiveTabExportReport();
-      final path = await StatisticsPdfExporter.exportPdfReport(report);
-      if (mounted && path != null) {
-        AppToast.success(context, 'Đã xuất PDF thành công: $path');
-      }
-    } catch (e) {
-      if (mounted) {
-        AppToast.error(context, 'Xuất báo cáo PDF thất bại: $e');
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isExportingPdf = false);
-      }
-    }
   }
 
   Widget _buildTabButton({
@@ -412,19 +512,25 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     },
                   ),
                 ),
-                AppButton(
-                  label: 'Xuất Excel (CSV)',
+                _buildExportButton(
+                  label: 'Xuất Excel',
+                  tooltip: 'Xuất báo cáo tổng hợp cả 4 tab (.xlsx)',
                   icon: Icons.table_chart_outlined,
-                  variant: AppButtonVariant.outline,
-                  isLoading: _isExportingCsv,
-                  onPressed: (_isLoading || _isExportingPdf) ? null : _exportActiveTabCsv,
+                  isPrimary: false,
+                  isLoading: _isExportingExcel,
+                  isDisabled: _isLoading || _isExportingPdf,
+                  isDark: isDark,
+                  onPressed: _exportFullAnnualExcel,
                 ),
-                AppButton(
+                _buildExportButton(
                   label: 'Xuất PDF',
+                  tooltip: 'Xuất báo cáo tổng hợp cả 4 tab (.pdf)',
                   icon: Icons.picture_as_pdf_outlined,
-                  variant: AppButtonVariant.primary,
+                  isPrimary: true,
                   isLoading: _isExportingPdf,
-                  onPressed: (_isLoading || _isExportingCsv) ? null : _exportActiveTabPdf,
+                  isDisabled: _isLoading || _isExportingExcel,
+                  isDark: isDark,
+                  onPressed: _exportFullAnnualPdf,
                 ),
               ],
             ),
@@ -488,14 +594,6 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     textPrimary: textPrimary,
                     textSecondary: textSecondary,
                   ),
-                  _buildTabButton(
-                    index: 4,
-                    label: 'Top 5 SP theo quý',
-                    icon: Icons.bar_chart_rounded,
-                    isDark: isDark,
-                    textPrimary: textPrimary,
-                    textSecondary: textSecondary,
-                  ),
                 ],
               ),
             ),
@@ -524,23 +622,13 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               isLoading: _isLoading,
               onPeriodChanged: (yrs) => _loadData(compareYearsOverride: yrs),
             )
-          else if (_selectedTabIndex == 3)
+          else
             CategorySalesMatrixView(
               selectedYear: _selectedYear,
               threeYears: _selectedProductYears,
               categoryList: categoryRows,
               isLoading: _isLoading,
               onPeriodChanged: (yrs) => _loadData(compareYearsOverride: yrs),
-            )
-          else
-            TopProductsQuarterlyView(
-              selectedYear: _selectedYear,
-              selectedQuarter: _selectedTopProductsQuarter,
-              sortAscending: _topProductsSortAscending,
-              quarterlyProducts: productQuarterlyRows,
-              isLoading: _isLoading,
-              onQuarterChanged: (q) => setState(() => _selectedTopProductsQuarter = q),
-              onSortAscendingChanged: (asc) => setState(() => _topProductsSortAscending = asc),
             ),
         ],
       ),

@@ -1,37 +1,50 @@
 import 'statistics_models.dart';
 
-/// Một ô dữ liệu chuẩn hóa dùng chung giữa báo cáo Excel (CSV) và PDF.
+/// Một ô dữ liệu chuẩn hóa dùng chung giữa báo cáo Excel (.xlsx / CSV) và PDF.
 /// Đảm bảo cả hai định dạng luôn dùng cùng giá trị đã làm tròn và cùng thứ tự cột.
 class StatisticsExportCell {
   final String pdfText;
   final String csvText;
+  final double? numericValue;
+  final bool isCurrency;
+  final bool isPercentage;
 
   const StatisticsExportCell._({
     required this.pdfText,
     required this.csvText,
+    this.numericValue,
+    this.isCurrency = false,
+    this.isPercentage = false,
   });
 
   factory StatisticsExportCell.text(String value) {
     return StatisticsExportCell._(pdfText: value, csvText: value);
   }
 
-  /// Giá trị tiền tệ (VNĐ): PDF hiển thị `2.650.000.000 đ`, CSV lưu số nguyên sạch `2650000000`
-  /// để Excel tính toán công thức trực tiếp mà không sai lệch làm tròn so với PDF.
+  /// Giá trị tiền tệ (VNĐ): PDF hiển thị `2.650.000.000 đ`, Excel lưu số thực
+  /// kèm định dạng `#,##0" ₫"` để tính toán công thức trực tiếp mà không sai lệch làm tròn.
   factory StatisticsExportCell.currency(num value) {
     final rounded = value.round();
     return StatisticsExportCell._(
       pdfText: NumberDisplayFormatter.format(rounded),
       csvText: rounded.toString(),
+      numericValue: rounded.toDouble(),
+      isCurrency: true,
     );
   }
 
   factory StatisticsExportCell.percentage(double value) {
     final formatted = '${value.toStringAsFixed(1)}%';
-    return StatisticsExportCell._(pdfText: formatted, csvText: formatted);
+    return StatisticsExportCell._(
+      pdfText: formatted,
+      csvText: formatted,
+      numericValue: value / 100.0,
+      isPercentage: true,
+    );
   }
 }
 
-/// Nguồn dữ liệu báo cáo thống kê duy nhất (Single Source of Truth) cho cả xuất Excel (CSV) và PDF.
+/// Nguồn dữ liệu báo cáo thống kê duy nhất (Single Source of Truth) cho cả xuất Excel (.xlsx / CSV) và PDF.
 class StatisticsExportReport {
   final String fileBaseName;
   final String reportTitle;
@@ -64,6 +77,7 @@ class StatisticsExportReport {
   });
 
   String get csvFileName => '$fileBaseName.csv';
+  String get xlsxFileName => '$fileBaseName.xlsx';
   String get pdfFileName => '$fileBaseName.pdf';
 
   String get normalizedExporter =>

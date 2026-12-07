@@ -128,16 +128,156 @@ class StatisticsPdfExporter {
     return doc.save();
   }
 
+  /// Tạo mảng byte PDF tổng hợp tất cả các tab thống kê trong cùng 1 tài liệu.
+  static Future<Uint8List> buildFullReportBytes({
+    required int year,
+    required FinancialSummaryKpi kpi,
+    required DateTime exportedAt,
+    required String exportedBy,
+    required List<({String sectionTitle, StatisticsExportReport report})> sections,
+  }) async {
+    final fonts = await _loadUnicodeFonts();
+    final exportedAtFormatted = DateFormat('dd/MM/yyyy HH:mm').format(exportedAt);
+    final normalizedExporter =
+        exportedBy.trim().isNotEmpty ? exportedBy.trim() : 'Quản trị viên';
+
+    final doc = pw.Document(
+      title: 'Báo cáo thống kê kinh doanh tổng hợp năm $year',
+      author: 'TechStore Admin',
+      subject: 'Tổng hợp hoạt động kinh doanh, doanh số nhân viên, sản phẩm và ngành hàng năm $year',
+      theme: pw.ThemeData.withFont(
+        base: fonts.regular,
+        bold: fonts.bold,
+      ),
+    );
+
+    final contentWidgets = <pw.Widget>[
+      _buildReportHeader(
+        reportTitle: 'Báo cáo thống kê tổng hợp năm $year',
+        reportSubtitle:
+            'Tổng hợp toàn diện 4 mảng: Hoạt động kinh doanh, Doanh số nhân viên, Doanh số sản phẩm và Doanh số loại sản phẩm',
+        year: year,
+        exportedAt: exportedAtFormatted,
+        exportedBy: normalizedExporter,
+      ),
+      pw.SizedBox(height: 12),
+      _buildKpiStrip(kpi, year),
+      pw.SizedBox(height: 16),
+    ];
+
+    for (var i = 0; i < sections.length; i++) {
+      final section = sections[i];
+      final report = section.report;
+      final columnWidths = report.columnWidthWeights.isNotEmpty
+          ? <int, pw.TableColumnWidth>{
+              for (var c = 0; c < report.columnWidthWeights.length; c++)
+                c: pw.FlexColumnWidth(report.columnWidthWeights[c]),
+            }
+          : null;
+      final pdfRows = report.pdfRows;
+      final pdfSummaryRow = report.pdfSummaryRow;
+
+      if (i > 0) {
+        contentWidgets.add(pw.SizedBox(height: 18));
+      }
+
+      contentWidgets.add(
+        pw.Container(
+          width: double.infinity,
+          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: pw.BoxDecoration(
+            color: _summaryBgColor,
+            border: pw.Border(
+              left: pw.BorderSide(color: _primaryColor, width: 3),
+            ),
+          ),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text(
+                section.sectionTitle.toUpperCase(),
+                style: pw.TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: pw.FontWeight.bold,
+                  color: _headerBgColor,
+                ),
+              ),
+              pw.SizedBox(height: 2),
+              pw.Text(
+                report.reportSubtitle,
+                style: pw.TextStyle(fontSize: 8.2, color: _textSecondary),
+              ),
+            ],
+          ),
+        ),
+      );
+      contentWidgets.add(pw.SizedBox(height: 8));
+
+      if (pdfRows.isEmpty) {
+        contentWidgets.add(_buildEmptyDataBox());
+      } else {
+        contentWidgets.add(
+          _buildDataTable(
+            headers: report.headers,
+            rows: pdfRows,
+            summaryRow: pdfSummaryRow,
+            rightAlignedColumns: report.rightAlignedColumns,
+            highlightRowIndices: report.highlightRowIndices,
+            columnWidths: columnWidths,
+          ),
+        );
+      }
+    }
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4.landscape,
+        margin: const pw.EdgeInsets.fromLTRB(26, 24, 26, 26),
+        footer: (context) => _buildPageFooter(context, exportedAtFormatted),
+        build: (context) => contentWidgets,
+      ),
+    );
+
+    return doc.save();
+  }
+
   /// Xuất báo cáo thống kê ra tệp PDF và mở hộp thoại chọn nơi lưu.
   /// Trả về đường dẫn tệp đã lưu, hoặc `null` nếu người dùng hủy.
   static Future<String?> exportPdfReport(StatisticsExportReport report) async {
     final normalizedName = report.pdfFileName;
     final bytes = await buildReportBytes(report);
+    return _savePdfBytes(fileName: normalizedName, bytes: bytes);
+  }
 
+  /// Xuất báo cáo PDF tổng hợp cả 4 tab trong cùng 1 file.
+  static Future<String?> exportFullPdfReport({
+    required int year,
+    required FinancialSummaryKpi kpi,
+    required DateTime exportedAt,
+    required String exportedBy,
+    required List<({String sectionTitle, StatisticsExportReport report})> sections,
+  }) async {
+    final bytes = await buildFullReportBytes(
+      year: year,
+      kpi: kpi,
+      exportedAt: exportedAt,
+      exportedBy: exportedBy,
+      sections: sections,
+    );
+    return _savePdfBytes(
+      fileName: 'BaoCao_ThongKe_TongHop_$year.pdf',
+      bytes: bytes,
+    );
+  }
+
+  static Future<String?> _savePdfBytes({
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
     try {
       final savedUri = await FilePicker.saveFile(
         dialogTitle: 'Chọn nơi lưu báo cáo thống kê (PDF)',
-        fileName: normalizedName,
+        fileName: fileName,
         bytes: bytes,
         type: FileType.custom,
         allowedExtensions: ['pdf'],
@@ -160,7 +300,7 @@ class StatisticsPdfExporter {
       final userProfile = Platform.environment['USERPROFILE'] ?? r'C:\Users\Public';
       final downloadsDir = Directory('$userProfile\\Downloads');
       final targetDir = await downloadsDir.exists() ? downloadsDir.path : userProfile;
-      final file = File('$targetDir\\$normalizedName');
+      final file = File('$targetDir\\$fileName');
       await file.writeAsBytes(bytes, flush: true);
       return file.path;
     } catch (e) {
