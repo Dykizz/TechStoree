@@ -168,7 +168,6 @@ public class StatisticsExportService(IStatisticsService statisticsService) : ISt
                 {
                     ExportCell.Text(r.StaffCode),
                     ExportCell.Text(r.StaffName),
-                    ExportCell.Text(r.RoleTitle),
                     ExportCell.Currency(r.Q1),
                     ExportCell.Currency(r.Q2),
                     ExportCell.Currency(r.Q3),
@@ -181,7 +180,6 @@ public class StatisticsExportService(IStatisticsService statisticsService) : ISt
             {
                 ExportCell.Text(""),
                 ExportCell.Text($"Tổng cộng ({rows.Count} nhân viên)"),
-                ExportCell.Text(""),
                 ExportCell.Currency(sq1),
                 ExportCell.Currency(sq2),
                 ExportCell.Currency(sq3),
@@ -196,12 +194,12 @@ public class StatisticsExportService(IStatisticsService statisticsService) : ISt
                 kpi,
                 exportedAtVn,
                 exportedBy,
-                ["Mã NV", "Họ và tên nhân viên", "Chức vụ", "Quý 1", "Quý 2", "Quý 3", "Quý 4", "Tổng cộng"],
+                ["Mã NV", "Họ và tên nhân viên", "Quý 1", "Quý 2", "Quý 3", "Quý 4", "Tổng cộng"],
                 exportRows,
                 summary,
-                [3, 4, 5, 6, 7],
+                [2, 3, 4, 5, 6],
                 [],
-                [0.9f, 2.0f, 1.3f, 1.2f, 1.2f, 1.2f, 1.2f, 1.4f]);
+                [0.9f, 2.3f, 1.25f, 1.25f, 1.25f, 1.25f, 1.45f]);
         }
 
         if (tabIndex == 2)

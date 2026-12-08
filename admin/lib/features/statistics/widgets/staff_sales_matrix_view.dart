@@ -173,7 +173,7 @@ class _StaffSalesMatrixViewState extends State<StaffSalesMatrixView> {
             productCode: s.staffCode,
             productName: s.staffName,
             sku: s.staffCode,
-            categoryName: s.roleTitle,
+            categoryName: '',
             imageUrl: '',
             q1: s.q1,
             q2: s.q2,
@@ -504,7 +504,7 @@ class _StaffSalesMatrixViewState extends State<StaffSalesMatrixView> {
                                               ),
                                               const SizedBox(height: 2),
                                               Text(
-                                                'Mã: ${s.staffCode} • ${s.roleTitle}',
+                                                'Mã: ${s.staffCode}',
                                                 style: TextStyle(
                                                   color: textSecondary,
                                                   fontSize: 10.5,
