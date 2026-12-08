@@ -41,8 +41,6 @@ dependencies:
   fl_chart: ^1.2.0
   file_picker: ^13.1.0
   crypto: ^3.0.7
-  pdf: ^3.13.1
-  syncfusion_flutter_xlsio: ^35.2.15
 
 dev_dependencies:
   flutter_test:

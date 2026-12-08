@@ -252,14 +252,7 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
             .Select(u => new SalesStaffRecord(
                 u.UserId,
                 u.FullName,
-                u.Email,
-                u.UserRoles
-                    .Where(ur => ur.Role != null)
-                    .Select(ur => new StaffRoleRecord(
-                        ur.RoleId,
-                        ur.Role!.RoleName,
-                        ur.Role!.RolePermissions.Any(rp => rp.PermissionId == orderPermission)))
-                    .ToList()))
+                u.Email))
             .ToListAsync();
     }
 
@@ -444,7 +437,6 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
             {
                 StaffCode = $"NV{staff.UserId.ToString().PadLeft(2, '0')}",
                 StaffName = staff.FullName,
-                RoleTitle = ResolvePrimaryRoleTitle(staff.Roles),
                 Email = staff.Email,
                 Q1 = quarters[0],
                 Q2 = quarters[1],
@@ -480,18 +472,6 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
         }
 
         return revenueByStaffId;
-    }
-
-    // Chọn chức danh chính ưu tiên vai trò có quyền cập nhật đơn hàng.
-    private static string ResolvePrimaryRoleTitle(IReadOnlyList<StaffRoleRecord> roles)
-    {
-        var primaryRole = roles.FirstOrDefault(r => r.HasOrderUpdatePermission)
-            ?? roles.FirstOrDefault(r => !r.RoleId.Equals("USER", StringComparison.OrdinalIgnoreCase));
-
-        if (primaryRole is null) return string.Empty;
-        return !string.IsNullOrWhiteSpace(primaryRole.RoleName)
-            ? primaryRole.RoleName
-            : primaryRole.RoleId;
     }
 
     #endregion
@@ -735,13 +715,10 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
 
     private sealed record PurchaseOrderRecord(DateTime CreatedAt, decimal TotalCost);
 
-    private sealed record StaffRoleRecord(string RoleId, string RoleName, bool HasOrderUpdatePermission);
-
     private sealed record SalesStaffRecord(
         int UserId,
         string FullName,
-        string? Email,
-        IReadOnlyList<StaffRoleRecord> Roles);
+        string? Email);
 
     private sealed record ProductCatalogRecord(
         int ProductId,

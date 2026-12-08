@@ -78,7 +78,6 @@ public class StaffSalesMatrixRowDto
 {
     public string StaffCode { get; set; } = string.Empty;
     public string StaffName { get; set; } = string.Empty;
-    public string RoleTitle { get; set; } = string.Empty;
     public string? Email { get; set; }
     public decimal Q1 { get; set; }
     public decimal Q2 { get; set; }

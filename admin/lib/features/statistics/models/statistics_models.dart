@@ -62,7 +62,6 @@ class FinancialMatrixRow {
 class StaffSalesMatrixRow {
   final String staffCode;
   final String staffName;
-  final String roleTitle;
   final String? email;
   final double q1;
   final double q2;
@@ -72,7 +71,6 @@ class StaffSalesMatrixRow {
   const StaffSalesMatrixRow({
     required this.staffCode,
     required this.staffName,
-    required this.roleTitle,
     this.email,
     required this.q1,
     required this.q2,
@@ -394,7 +392,6 @@ List<StaffSalesMatrixRow> _parseStaffRows(dynamic raw) {
     (m) => StaffSalesMatrixRow(
       staffCode: m['staffCode']?.toString() ?? '',
       staffName: m['staffName']?.toString() ?? '',
-      roleTitle: m['roleTitle']?.toString() ?? '',
       email: m['email']?.toString(),
       q1: JsonParseHelper.parseDouble(m['q1']),
       q2: JsonParseHelper.parseDouble(m['q2']),
