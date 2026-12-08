@@ -26,78 +26,181 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
         };
     }
 
-    // Thống kê tài chính 4 quý và KPI tổng quan cho năm được chọn.
-    public async Task<FinancialStatisticsDto> GetFinancialAsync(int? year = null)
+    // Thống kê tài chính theo kỳ gộp (Năm / Quý / Tháng) và KPI tổng quan.
+    public async Task<FinancialStatisticsDto> GetFinancialAsync(
+        int? year = null,
+        int? fromYear = null,
+        int? toYear = null,
+        string? groupBy = null)
     {
-        var period = PeriodRange.Create(year, null, DateTimeHelper.GetVietnamCurrentYear());
+        var period = PeriodRange.Create(year, null, DateTimeHelper.GetVietnamCurrentYear(), fromYear, toYear, groupBy);
 
         var orders = await LoadOrderHeadersAsync(
-            PeriodRange.VietnamYearStartUtc(period.TargetYear - 1),
-            PeriodRange.VietnamYearStartUtc(period.TargetYear + 1));
+            PeriodRange.VietnamYearStartUtc(Math.Min(period.FromYear - 1, period.TargetYear - 1)),
+            PeriodRange.VietnamYearStartUtc(period.ToYear + 1));
         var purchaseOrders = await LoadCompletedPurchaseOrdersAsync(
-            PeriodRange.VietnamYearStartUtc(period.TargetYear),
-            PeriodRange.VietnamYearStartUtc(period.TargetYear + 1));
+            PeriodRange.VietnamYearStartUtc(period.FromYear),
+            PeriodRange.VietnamYearStartUtc(period.ToYear + 1));
 
-        var (kpi, rows) = CalculateFinancial(orders, purchaseOrders, period.TargetYear);
+        var (kpi, rows) = CalculateFinancial(orders, purchaseOrders, period);
 
         return new FinancialStatisticsDto
         {
             Year = period.TargetYear,
+            FromYear = period.FromYear,
+            ToYear = period.ToYear,
+            GroupBy = period.GroupBy,
+            PeriodLabels = period.PeriodLabels.ToList(),
             Kpi = kpi,
             Rows = rows
         };
     }
 
-    // Thống kê doanh số theo 4 quý của từng nhân viên bán hàng.
-    public async Task<StaffSalesStatisticsDto> GetStaffSalesAsync(int? year = null)
+    // Tìm kiếm & lọc thống kê doanh số theo nhân viên bán hàng (hỗ trợ Năm / Quý / Tháng & Từ năm - Đến năm).
+    public async Task<StaffSalesStatisticsDto> SearchStaffSalesAsync(StatisticsSearchFilter filter)
     {
-        var period = PeriodRange.Create(year, null, DateTimeHelper.GetVietnamCurrentYear());
+        var period = PeriodRange.Create(filter.Year, null, DateTimeHelper.GetVietnamCurrentYear(), filter.FromYear, filter.ToYear, filter.GroupBy);
 
         var orders = await LoadOrderHeadersAsync(
-            PeriodRange.VietnamYearStartUtc(period.TargetYear),
-            PeriodRange.VietnamYearStartUtc(period.TargetYear + 1));
+            PeriodRange.VietnamYearStartUtc(period.FromYear),
+            PeriodRange.VietnamYearStartUtc(period.ToYear + 1));
         var salesStaff = await LoadSalesStaffAsync();
+
+        var rows = SearchRows(
+            CalculateStaffSales(orders, salesStaff, period),
+            filter,
+            r => r.PeriodValues.Sum(),
+            (r, term) =>
+                r.StaffName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.StaffCode.Contains(term, StringComparison.OrdinalIgnoreCase));
 
         return new StaffSalesStatisticsDto
         {
             Year = period.TargetYear,
-            Rows = CalculateStaffSales(orders, salesStaff, period.TargetYear)
+            FromYear = period.FromYear,
+            ToYear = period.ToYear,
+            GroupBy = period.GroupBy,
+            PeriodLabels = period.PeriodLabels.ToList(),
+            Rows = rows
         };
     }
 
-    // Thống kê doanh số sản phẩm theo 4 quý và chuỗi 3 năm so sánh.
-    public async Task<ProductStatisticsDto> GetProductsAsync(int? year = null, int? compareEndYear = null)
+    // Tìm kiếm & lọc thống kê doanh số sản phẩm theo kỳ gộp (Năm / Quý / Tháng).
+    public async Task<ProductStatisticsDto> SearchProductsAsync(StatisticsSearchFilter filter)
     {
         var (period, catalog, buckets) = await LoadProductCategoryContextAsync(
-            year,
-            compareEndYear,
+            filter.Year,
+            filter.CompareEndYear,
+            filter.FromYear,
+            filter.ToYear,
+            filter.GroupBy,
             includeProducts: true,
             includeCategories: false);
+
+        var allRows = BuildProductQuarterlyRows(catalog.Products, buckets.ProductQuarterly, buckets.ProductPeriod, period.PeriodCount);
+        var availableCategories = catalog.Products
+            .Select(p => p.CategoryName.Trim())
+            .Where(c => !string.IsNullOrWhiteSpace(c) && !string.Equals(c, "ALL", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c)
+            .ToList();
+
+        var categoryFilter = filter.Category?.Trim();
+        var hasCategoryFilter = !string.IsNullOrWhiteSpace(categoryFilter) &&
+                                !string.Equals(categoryFilter, "ALL", StringComparison.OrdinalIgnoreCase);
+
+        var filteredRows = SearchRows(
+            allRows,
+            filter,
+            r => r.PeriodValues.Sum(),
+            (r, term) =>
+                r.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.Sku.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.ProductCode.Contains(term, StringComparison.OrdinalIgnoreCase),
+            r => !hasCategoryFilter || string.Equals(r.CategoryName.Trim(), categoryFilter, StringComparison.OrdinalIgnoreCase));
 
         return new ProductStatisticsDto
         {
             Year = period.TargetYear,
+            FromYear = period.FromYear,
+            ToYear = period.ToYear,
+            GroupBy = period.GroupBy,
+            PeriodLabels = period.PeriodLabels.ToList(),
+            AvailableCategories = availableCategories,
             CompareYears = period.CompareYears.ToList(),
-            QuarterlySales = BuildProductQuarterlyRows(catalog.Products, buckets.ProductQuarterly),
+            QuarterlySales = filteredRows,
             ThreeYearSales = BuildProductThreeYearRows(catalog.Products, buckets.ProductThreeYear)
         };
     }
 
-    // Thống kê doanh số và tỷ trọng đóng góp theo loại sản phẩm.
-    public async Task<CategorySalesStatisticsDto> GetCategoriesAsync(int? year = null, int? compareEndYear = null)
+    // Tìm kiếm & lọc thống kê doanh số và tỷ trọng đóng góp theo loại sản phẩm.
+    public async Task<CategorySalesStatisticsDto> SearchCategoriesAsync(StatisticsSearchFilter filter)
     {
         var (period, catalog, buckets) = await LoadProductCategoryContextAsync(
-            year,
-            compareEndYear,
+            filter.Year,
+            filter.CompareEndYear,
+            filter.FromYear,
+            filter.ToYear,
+            filter.GroupBy,
             includeProducts: false,
             includeCategories: true);
+
+        var allRows = BuildCategoryRows(catalog.CategoryMeta, buckets.CategoryQuarterly, buckets.CategoryThreeYear, buckets.CategoryPeriod, period.PeriodCount);
+        var filteredRows = SearchRows(
+            allRows,
+            filter,
+            r => r.PeriodValues.Sum(),
+            (r, term) =>
+                r.CategoryName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.CategoryCode.Contains(term, StringComparison.OrdinalIgnoreCase));
 
         return new CategorySalesStatisticsDto
         {
             Year = period.TargetYear,
+            FromYear = period.FromYear,
+            ToYear = period.ToYear,
+            GroupBy = period.GroupBy,
+            PeriodLabels = period.PeriodLabels.ToList(),
             CompareYears = period.CompareYears.ToList(),
-            Rows = BuildCategoryRows(catalog.CategoryMeta, buckets.CategoryQuarterly, buckets.CategoryThreeYear)
+            Rows = filteredRows
         };
+    }
+
+    private static List<T> SearchRows<T>(
+        List<T> rows,
+        StatisticsSearchFilter filter,
+        Func<T, decimal> totalSelector,
+        Func<T, string, bool> keywordMatcher,
+        Func<T, bool>? extraPredicate = null)
+    {
+        var keyword = filter.Search?.Trim();
+        var hasKeyword = !string.IsNullOrWhiteSpace(keyword);
+        var hasMin = filter.MinAmount.HasValue;
+        var hasMax = filter.MaxAmount.HasValue;
+        var isRangeInvalid = hasMin && hasMax && filter.MinAmount!.Value > filter.MaxAmount!.Value;
+
+        if (!hasKeyword && extraPredicate == null && (isRangeInvalid || (!hasMin && !hasMax)))
+        {
+            return rows;
+        }
+
+        return rows.Where(row =>
+        {
+            if (hasKeyword && !keywordMatcher(row, keyword!))
+                return false;
+
+            if (extraPredicate != null && !extraPredicate(row))
+                return false;
+
+            if (!isRangeInvalid && (hasMin || hasMax))
+            {
+                var total = totalSelector(row);
+                if (hasMin && total < filter.MinAmount!.Value) return false;
+                if (hasMax && total > filter.MaxAmount!.Value) return false;
+            }
+
+            return true;
+        }).ToList();
     }
 
     // Tổng hợp toàn bộ số liệu trong 1 lần query phục vụ xuất Excel/PDF.
@@ -115,8 +218,8 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
         var catalog = new ProductCatalogLookup(await LoadProductCatalogAsync());
 
         var orderHeaders = orderLines.Select(o => o.Header).ToList();
-        var (financialKpi, financialRows) = CalculateFinancial(orderHeaders, purchaseOrders, period.TargetYear);
-        var staffSales = CalculateStaffSales(orderHeaders, salesStaff, period.TargetYear);
+        var (financialKpi, financialRows) = CalculateFinancial(orderHeaders, purchaseOrders, period);
+        var staffSales = CalculateStaffSales(orderHeaders, salesStaff, period);
         var buckets = AccumulateProductAndCategorySales(orderLines, catalog, period);
 
         return new StatisticsExportSnapshot
@@ -126,9 +229,9 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
             FinancialKpi = financialKpi,
             FinancialRows = financialRows,
             StaffSales = staffSales,
-            ProductQuarterlySales = BuildProductQuarterlyRows(catalog.Products, buckets.ProductQuarterly),
+            ProductQuarterlySales = BuildProductQuarterlyRows(catalog.Products, buckets.ProductQuarterly, buckets.ProductPeriod, period.PeriodCount),
             ProductThreeYearSales = BuildProductThreeYearRows(catalog.Products, buckets.ProductThreeYear),
-            CategorySales = BuildCategoryRows(catalog.CategoryMeta, buckets.CategoryQuarterly, buckets.CategoryThreeYear)
+            CategorySales = BuildCategoryRows(catalog.CategoryMeta, buckets.CategoryQuarterly, buckets.CategoryThreeYear, buckets.CategoryPeriod, period.PeriodCount)
         };
     }
 
@@ -136,12 +239,15 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
     private async Task<(PeriodRange Period, ProductCatalogLookup Catalog, SalesBuckets Buckets)> LoadProductCategoryContextAsync(
         int? year,
         int? compareEndYear,
+        int? fromYear,
+        int? toYear,
+        string? groupBy,
         bool includeProducts,
         bool includeCategories)
     {
-        var period = PeriodRange.Create(year, compareEndYear, DateTimeHelper.GetVietnamCurrentYear());
-        var minYear = Math.Min(period.TargetYear, period.CompareYear1);
-        var maxYear = Math.Max(period.TargetYear, period.CompareYear3);
+        var period = PeriodRange.Create(year, compareEndYear, DateTimeHelper.GetVietnamCurrentYear(), fromYear, toYear, groupBy);
+        var minYear = Math.Min(Math.Min(period.TargetYear, period.FromYear), period.CompareYear1);
+        var maxYear = Math.Max(Math.Max(period.TargetYear, period.ToYear), period.CompareYear3);
 
         var orders = await LoadOrderLinesAsync(
             PeriodRange.VietnamYearStartUtc(minYear),
@@ -275,92 +381,132 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
 
     #region Financial Calculations
 
-    // Tính toán bảng ma trận tài chính 4 quý và bộ KPI điều hành.
+    // Tính toán bảng ma trận tài chính theo kỳ gộp và bộ KPI điều hành.
     private static (FinancialSummaryKpiDto Kpi, List<FinancialMatrixRowDto> Rows) CalculateFinancial(
         IReadOnlyList<OrderHeaderRecord> orders,
         IReadOnlyList<PurchaseOrderRecord> completedPurchaseOrders,
-        int targetYear)
+        PeriodRange period)
     {
-        var (quarterlyRevenue, quarterlyCogs, prevYearRevenue, hasPrevYearOrders) =
-            AggregateOrderMetrics(orders, targetYear);
-        var quarterlyImportCost = AggregateImportCosts(completedPurchaseOrders, targetYear);
+        var (quarterlyRevenue, quarterlyCogs, periodRevenue, periodCogs, prevYearRevenue, hasPrevYearOrders) =
+            AggregateOrderMetrics(orders, period);
+        var (quarterlyImportCost, periodImportCost) = AggregateImportCosts(completedPurchaseOrders, period);
 
-        var rows = BuildFinancialMatrixRows(quarterlyRevenue, quarterlyCogs, quarterlyImportCost);
-        var kpi = BuildFinancialKpiSummary(
+        var rows = BuildFinancialMatrixRows(
             quarterlyRevenue,
             quarterlyCogs,
             quarterlyImportCost,
+            periodRevenue,
+            periodCogs,
+            periodImportCost);
+        var kpi = BuildFinancialKpiSummary(
+            periodRevenue,
+            periodCogs,
+            periodImportCost,
             prevYearRevenue,
-            hasPrevYearOrders);
+            hasPrevYearOrders,
+            period);
 
         return (kpi, rows);
     }
 
-    // Gom doanh thu, COGS theo 4 quý của năm chọn và doanh thu năm liền trước.
-    private static (decimal[] Revenue, decimal[] Cogs, decimal PrevYearRevenue, bool HasPrevYearOrders) AggregateOrderMetrics(
+    // Gom doanh thu, COGS theo 4 quý và theo các kỳ gộp động.
+    private static (
+        decimal[] RevenueQ,
+        decimal[] CogsQ,
+        decimal[] PeriodRevenue,
+        decimal[] PeriodCogs,
+        decimal PrevYearRevenue,
+        bool HasPrevYearOrders) AggregateOrderMetrics(
         IReadOnlyList<OrderHeaderRecord> orders,
-        int targetYear)
+        PeriodRange period)
     {
-        var revenue = new decimal[4];
-        var cogs = new decimal[4];
+        var revenueQ = new decimal[4];
+        var cogsQ = new decimal[4];
+        var periodRevenue = new decimal[period.PeriodCount];
+        var periodCogs = new decimal[period.PeriodCount];
         decimal prevYearRevenue = 0m;
         bool hasPrevYearOrders = false;
 
         foreach (var order in orders)
         {
             var vnDate = DateTimeHelper.ToVietnamTime(order.CreatedAt);
-            if (vnDate.Year == targetYear)
+            if (vnDate.Year == period.TargetYear)
             {
                 var quarterIndex = (vnDate.Month - 1) / 3;
-                revenue[quarterIndex] += order.TotalAmount;
-                cogs[quarterIndex] += order.TotalCost;
+                revenueQ[quarterIndex] += order.TotalAmount;
+                cogsQ[quarterIndex] += order.TotalCost;
             }
-            else if (vnDate.Year == targetYear - 1)
+            else if (vnDate.Year == period.FromYear - 1)
             {
                 hasPrevYearOrders = true;
                 prevYearRevenue += order.TotalAmount;
             }
+
+            var pIdx = period.GetPeriodBucketIndex(vnDate);
+            if (pIdx != -1)
+            {
+                periodRevenue[pIdx] += order.TotalAmount;
+                periodCogs[pIdx] += order.TotalCost;
+            }
         }
 
-        return (revenue, cogs, prevYearRevenue, hasPrevYearOrders);
+        return (revenueQ, cogsQ, periodRevenue, periodCogs, prevYearRevenue, hasPrevYearOrders);
     }
 
-    // Gom chi phí nhập kho theo 4 quý từ các phiếu PO đã hoàn thành.
-    private static decimal[] AggregateImportCosts(
+    // Gom chi phí nhập kho từ các phiếu PO đã hoàn thành.
+    private static (decimal[] ImportQ, decimal[] PeriodImport) AggregateImportCosts(
         IReadOnlyList<PurchaseOrderRecord> purchaseOrders,
-        int targetYear)
+        PeriodRange period)
     {
-        var importCosts = new decimal[4];
+        var importQ = new decimal[4];
+        var periodImport = new decimal[period.PeriodCount];
+
         foreach (var po in purchaseOrders)
         {
             var vnDate = DateTimeHelper.ToVietnamTime(po.CreatedAt);
-            if (vnDate.Year != targetYear) continue;
+            if (vnDate.Year == period.TargetYear)
+            {
+                var quarterIndex = (vnDate.Month - 1) / 3;
+                importQ[quarterIndex] += po.TotalCost;
+            }
 
-            var quarterIndex = (vnDate.Month - 1) / 3;
-            importCosts[quarterIndex] += po.TotalCost;
+            var pIdx = period.GetPeriodBucketIndex(vnDate);
+            if (pIdx != -1)
+            {
+                periodImport[pIdx] += po.TotalCost;
+            }
         }
 
-        return importCosts;
+        return (importQ, periodImport);
     }
 
     // Dựng 4 dòng chỉ tiêu tài chính (Doanh thu, COGS, Lợi nhuận gộp, Nhập kho).
     private static List<FinancialMatrixRowDto> BuildFinancialMatrixRows(
-        decimal[] revenue,
-        decimal[] cogs,
-        decimal[] importCost)
+        decimal[] revenueQ,
+        decimal[] cogsQ,
+        decimal[] importQ,
+        decimal[] periodRevenue,
+        decimal[] periodCogs,
+        decimal[] periodImport)
     {
-        var profit = new decimal[4];
+        var profitQ = new decimal[4];
         for (int i = 0; i < 4; i++)
         {
-            profit[i] = revenue[i] - cogs[i];
+            profitQ[i] = revenueQ[i] - cogsQ[i];
         }
 
-        (string MetricType, decimal[] Quarters, bool IsProfit)[] definitions =
+        var periodProfit = new decimal[periodRevenue.Length];
+        for (int i = 0; i < periodRevenue.Length; i++)
+        {
+            periodProfit[i] = periodRevenue[i] - periodCogs[i];
+        }
+
+        (string MetricType, decimal[] Quarters, decimal[] Periods, bool IsProfit)[] definitions =
         [
-            ("revenue", revenue, false),
-            ("cogs", cogs, false),
-            ("grossProfit", profit, true),
-            ("importCost", importCost, false)
+            ("revenue", revenueQ, periodRevenue, false),
+            ("cogs", cogsQ, periodCogs, false),
+            ("grossProfit", profitQ, periodProfit, true),
+            ("importCost", importQ, periodImport, false)
         ];
 
         return definitions.Select(d => new FinancialMatrixRowDto
@@ -370,34 +516,36 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
             Q2 = d.Quarters[1],
             Q3 = d.Quarters[2],
             Q4 = d.Quarters[3],
+            PeriodValues = d.Periods.ToList(),
             IsProfit = d.IsProfit
         }).ToList();
     }
 
-    // Tổng hợp các chỉ số KPI tài chính (tổng, biên lợi nhuận, tăng trưởng, quý đỉnh).
+    // Tổng hợp các chỉ số KPI tài chính trong khoảng thời gian chọn.
     private static FinancialSummaryKpiDto BuildFinancialKpiSummary(
-        decimal[] quarterlyRevenue,
-        decimal[] quarterlyCogs,
-        decimal[] quarterlyImportCost,
+        decimal[] periodRevenue,
+        decimal[] periodCogs,
+        decimal[] periodImportCost,
         decimal prevYearRevenue,
-        bool hasPreviousYear)
+        bool hasPreviousYear,
+        PeriodRange period)
     {
-        var totalRevenue = quarterlyRevenue.Sum();
-        var totalCogs = quarterlyCogs.Sum();
-        var totalImportCost = quarterlyImportCost.Sum();
+        var totalRevenue = periodRevenue.Sum();
+        var totalCogs = periodCogs.Sum();
+        var totalImportCost = periodImportCost.Sum();
         var grossProfit = totalRevenue - totalCogs;
         var margin = totalRevenue > 0 ? (double)(grossProfit / totalRevenue) * 100.0 : 0.0;
 
-        var peakQuarterIndex = 0;
-        for (int i = 1; i < 4; i++)
+        var peakIndex = 0;
+        for (int i = 1; i < periodRevenue.Length; i++)
         {
-            if (quarterlyRevenue[i] > quarterlyRevenue[peakQuarterIndex])
+            if (periodRevenue[i] > periodRevenue[peakIndex])
             {
-                peakQuarterIndex = i;
+                peakIndex = i;
             }
         }
 
-        double? growthRate = hasPreviousYear && prevYearRevenue > 0
+        double? growthRate = period.FromYear == period.ToYear && hasPreviousYear && prevYearRevenue > 0
             ? (double)((totalRevenue - prevYearRevenue) / prevYearRevenue) * 100.0
             : null;
 
@@ -410,28 +558,31 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
             ProfitMargin = margin,
             PrevYearRevenue = hasPreviousYear ? prevYearRevenue : null,
             RevenueGrowthRate = growthRate,
-            PeakQuarter = $"Q{peakQuarterIndex + 1}",
-            PeakQuarterRevenue = quarterlyRevenue[peakQuarterIndex]
+            PeakQuarter = period.PeriodLabels.Count > peakIndex ? period.PeriodLabels[peakIndex] : "Q1",
+            PeakQuarterRevenue = periodRevenue.Length > peakIndex ? periodRevenue[peakIndex] : 0m
         };
     }
 
     #endregion
 
-    #region Staff Sales Calculations
+    #region 4. Tính toán Doanh số Nhân viên bán hàng
 
-    // Map doanh số bán hàng 4 quý vào từng nhân viên.
+    // Map doanh số bán hàng theo kỳ gộp vào từng nhân viên.
     private static List<StaffSalesMatrixRowDto> CalculateStaffSales(
         IReadOnlyList<OrderHeaderRecord> orders,
         IReadOnlyList<SalesStaffRecord> salesStaff,
-        int targetYear)
+        PeriodRange period)
     {
-        var revenueByStaffId = AggregateStaffQuarterlyRevenue(orders, targetYear);
+        var (quarterlyMap, periodMap) = AggregateStaffRevenue(orders, period);
 
         return salesStaff.Select(staff =>
         {
-            var quarters = revenueByStaffId.TryGetValue(staff.UserId, out var buckets)
-                ? buckets
+            var quarters = quarterlyMap.TryGetValue(staff.UserId, out var qBuckets)
+                ? qBuckets
                 : new decimal[4];
+            var periodVals = periodMap.TryGetValue(staff.UserId, out var pBuckets)
+                ? pBuckets
+                : new decimal[period.PeriodCount];
 
             return new StaffSalesMatrixRowDto
             {
@@ -441,37 +592,41 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
                 Q1 = quarters[0],
                 Q2 = quarters[1],
                 Q3 = quarters[2],
-                Q4 = quarters[3]
+                Q4 = quarters[3],
+                PeriodValues = periodVals.ToList()
             };
         }).ToList();
     }
 
-    // Cộng dồn doanh thu theo quý cho từng nhân viên phụ trách đơn.
-    private static Dictionary<int, decimal[]> AggregateStaffQuarterlyRevenue(
+    // Cộng dồn doanh thu theo 4 quý và theo kỳ gộp động cho từng nhân viên.
+    private static (Dictionary<int, decimal[]> QuarterlyMap, Dictionary<int, decimal[]> PeriodMap) AggregateStaffRevenue(
         IReadOnlyList<OrderHeaderRecord> orders,
-        int targetYear)
+        PeriodRange period)
     {
-        var revenueByStaffId = new Dictionary<int, decimal[]>();
+        var quarterlyMap = new Dictionary<int, decimal[]>();
+        var periodMap = new Dictionary<int, decimal[]>();
 
         foreach (var order in orders)
         {
             if (!order.AssignedStaffId.HasValue) continue;
 
             var vnDate = DateTimeHelper.ToVietnamTime(order.CreatedAt);
-            if (vnDate.Year != targetYear) continue;
-
             var staffId = order.AssignedStaffId.Value;
-            if (!revenueByStaffId.TryGetValue(staffId, out var quarters))
+
+            if (vnDate.Year == period.TargetYear)
             {
-                quarters = new decimal[4];
-                revenueByStaffId[staffId] = quarters;
+                var quarterIndex = (vnDate.Month - 1) / 3;
+                AddToBucket(quarterlyMap, staffId, 4, quarterIndex, order.TotalAmount);
             }
 
-            var quarterIndex = (vnDate.Month - 1) / 3;
-            quarters[quarterIndex] += order.TotalAmount;
+            var pIdx = period.GetPeriodBucketIndex(vnDate);
+            if (pIdx != -1)
+            {
+                AddToBucket(periodMap, staffId, period.PeriodCount, pIdx, order.TotalAmount);
+            }
         }
 
-        return revenueByStaffId;
+        return (quarterlyMap, periodMap);
     }
 
     #endregion
@@ -495,7 +650,8 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
             var vnDate = DateTimeHelper.ToVietnamTime(order.Header.CreatedAt);
             var isTargetYear = vnDate.Year == period.TargetYear;
             var compareYearIndex = period.GetCompareYearIndex(vnDate.Year);
-            if (!isTargetYear && compareYearIndex == -1) continue;
+            var periodIndex = period.GetPeriodBucketIndex(vnDate);
+            if (!isTargetYear && compareYearIndex == -1 && periodIndex == -1) continue;
 
             var quarterIndex = (vnDate.Month - 1) / 3;
             AccumulateOrderItems(
@@ -505,6 +661,8 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
                 isTargetYear,
                 quarterIndex,
                 compareYearIndex,
+                periodIndex,
+                period.PeriodCount,
                 includeProducts,
                 includeCategories);
         }
@@ -520,6 +678,8 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
         bool isTargetYear,
         int quarterIndex,
         int compareYearIndex,
+        int periodIndex,
+        int periodCount,
         bool includeProducts,
         bool includeCategories)
     {
@@ -532,6 +692,7 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
             {
                 if (isTargetYear) AddToBucket(buckets.ProductQuarterly, product.ProductId, 4, quarterIndex, netRevenue);
                 if (compareYearIndex != -1) AddToBucket(buckets.ProductThreeYear, product.ProductId, 3, compareYearIndex, netRevenue);
+                if (periodIndex != -1) AddToBucket(buckets.ProductPeriod, product.ProductId, periodCount, periodIndex, netRevenue);
             }
 
             if (includeCategories)
@@ -539,6 +700,7 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
                 var categoryName = catalog.ResolveCategoryName(product);
                 if (isTargetYear) AddToBucket(buckets.CategoryQuarterly, categoryName, 4, quarterIndex, netRevenue);
                 if (compareYearIndex != -1) AddToBucket(buckets.CategoryThreeYear, categoryName, 3, compareYearIndex, netRevenue);
+                if (periodIndex != -1) AddToBucket(buckets.CategoryPeriod, categoryName, periodCount, periodIndex, netRevenue);
             }
         }
     }
@@ -558,14 +720,17 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
         values[index] += amount;
     }
 
-    // Map bucket sản phẩm theo 4 quý sang DTO trả về.
+    // Map bucket sản phẩm theo 4 quý & kỳ gộp sang DTO trả về.
     private static List<ProductQuarterlySalesRowDto> BuildProductQuarterlyRows(
         IReadOnlyList<ProductCatalogRecord> products,
-        Dictionary<int, decimal[]> quarterlyMap)
+        Dictionary<int, decimal[]> quarterlyMap,
+        Dictionary<int, decimal[]> periodMap,
+        int periodCount)
     {
         return products.Select(product =>
         {
             var quarters = quarterlyMap.TryGetValue(product.ProductId, out var values) ? values : new decimal[4];
+            var periodVals = periodMap.TryGetValue(product.ProductId, out var pValues) ? pValues : new decimal[periodCount];
             var sku = $"TS-PROD-{product.ProductId}";
 
             return new ProductQuarterlySalesRowDto
@@ -578,7 +743,8 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
                 Q1 = RoundVnd(quarters[0]),
                 Q2 = RoundVnd(quarters[1]),
                 Q3 = RoundVnd(quarters[2]),
-                Q4 = RoundVnd(quarters[3])
+                Q4 = RoundVnd(quarters[3]),
+                PeriodValues = periodVals.Select(RoundVnd).ToList()
             };
         }).ToList();
     }
@@ -607,13 +773,18 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
         }).ToList();
     }
 
-    // Map bucket danh mục (4 quý, 3 năm, tỷ trọng %) và sắp xếp giảm dần.
+    // Map bucket danh mục (4 quý, 3 năm, kỳ gộp, tỷ trọng %) và sắp xếp giảm dần.
     private static List<CategorySalesMatrixRowDto> BuildCategoryRows(
         IReadOnlyDictionary<string, (int CategoryId, int ProductCount)> categoryMeta,
         Dictionary<string, decimal[]> quarterlyMap,
-        Dictionary<string, decimal[]> threeYearMap)
+        Dictionary<string, decimal[]> threeYearMap,
+        Dictionary<string, decimal[]> periodMap,
+        int periodCount)
     {
-        var grandTotalYear = quarterlyMap.Values.Sum(arr => arr[0] + arr[1] + arr[2] + arr[3]);
+        var grandTotalPeriod = periodMap.Values.Sum(arr => arr.Sum());
+        var grandTotalYear = grandTotalPeriod > 0
+            ? grandTotalPeriod
+            : quarterlyMap.Values.Sum(arr => arr[0] + arr[1] + arr[2] + arr[3]);
 
         return categoryMeta.Select(entry =>
         {
@@ -621,6 +792,7 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
             var meta = entry.Value;
             var rawQuarters = quarterlyMap.TryGetValue(categoryName, out var q) ? q : new decimal[4];
             var rawYears = threeYearMap.TryGetValue(categoryName, out var y) ? y : new decimal[3];
+            var rawPeriod = periodMap.TryGetValue(categoryName, out var p) ? p : new decimal[periodCount];
 
             var q1 = RoundVnd(rawQuarters[0]);
             var q2 = RoundVnd(rawQuarters[1]);
@@ -630,8 +802,10 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
             var y2 = RoundVnd(rawYears[1]);
             var y3 = RoundVnd(rawYears[2]);
 
-            var rawTotalYear = rawQuarters[0] + rawQuarters[1] + rawQuarters[2] + rawQuarters[3];
-            var share = grandTotalYear > 0 ? (double)(rawTotalYear / grandTotalYear) * 100.0 : 0.0;
+            var rawPeriodTotal = rawPeriod.Sum();
+            var rawBase = rawPeriodTotal > 0 ? rawPeriodTotal : (rawQuarters[0] + rawQuarters[1] + rawQuarters[2] + rawQuarters[3]);
+            var share = grandTotalYear > 0 ? (double)(rawBase / grandTotalYear) * 100.0 : 0.0;
+            var roundedPeriod = rawPeriod.Select(RoundVnd).ToList();
 
             return new CategorySalesMatrixRowDto
             {
@@ -648,10 +822,11 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
                 Y3 = y3,
                 TotalQuarterly = q1 + q2 + q3 + q4,
                 Total3Years = y1 + y2 + y3,
+                PeriodValues = roundedPeriod,
                 SharePercentage = share
             };
         })
-        .OrderByDescending(c => c.TotalQuarterly)
+        .OrderByDescending(c => c.PeriodValues.Sum())
         .ToList();
     }
 
@@ -667,20 +842,86 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
 
     private sealed record PeriodRange(
         int TargetYear,
+        int FromYear,
+        int ToYear,
+        string GroupBy,
+        IReadOnlyList<string> PeriodLabels,
         int CompareYear1,
         int CompareYear2,
         int CompareYear3)
     {
         public IReadOnlyList<int> CompareYears => [CompareYear1, CompareYear2, CompareYear3];
-        public int MinYearNeeded => Math.Min(TargetYear - 1, CompareYear1);
-        public int MaxYearNeeded => Math.Max(TargetYear, CompareYear3);
+        public int PeriodCount => PeriodLabels.Count;
+        public int MinYearNeeded => Math.Min(Math.Min(TargetYear - 1, FromYear), CompareYear1);
+        public int MaxYearNeeded => Math.Max(Math.Max(TargetYear, ToYear), CompareYear3);
 
-        public static PeriodRange Create(int? year, int? compareEndYear, int currentVnYear)
+        public static PeriodRange Create(
+            int? year,
+            int? compareEndYear,
+            int currentVnYear,
+            int? fromYear = null,
+            int? toYear = null,
+            string? groupBy = null)
         {
-            var targetYear = year is >= 2000 and <= 2100 ? year.Value : currentVnYear;
-            var endCompareYear = compareEndYear is >= 2002 and <= 2100 ? compareEndYear.Value : targetYear;
+            var fallbackYear = year is >= 2000 and <= 2100 ? year.Value : currentVnYear;
+            var safeTo = toYear is >= 2000 and <= 2100 ? toYear.Value : fallbackYear;
+            var safeFrom = fromYear is >= 2000 and <= 2100 ? fromYear.Value : safeTo;
+            if (safeFrom > safeTo) (safeFrom, safeTo) = (safeTo, safeFrom);
 
-            return new PeriodRange(targetYear, endCompareYear - 2, endCompareYear - 1, endCompareYear);
+            var normalizedGroup = (groupBy ?? "quarter").Trim().ToLowerInvariant();
+            if (normalizedGroup is not ("year" or "quarter" or "month"))
+            {
+                normalizedGroup = "quarter";
+            }
+
+            var labels = BuildPeriodLabels(safeFrom, safeTo, normalizedGroup);
+            var endCompareYear = compareEndYear is >= 2002 and <= 2100 ? compareEndYear.Value : safeTo;
+
+            return new PeriodRange(safeTo, safeFrom, safeTo, normalizedGroup, labels, endCompareYear - 2, endCompareYear - 1, endCompareYear);
+        }
+
+        private static List<string> BuildPeriodLabels(int fromYear, int toYear, string groupBy)
+        {
+            var labels = new List<string>();
+            if (groupBy == "year")
+            {
+                for (int y = fromYear; y <= toYear; y++) labels.Add(y.ToString());
+                return labels;
+            }
+
+            var singleYear = fromYear == toYear;
+            if (groupBy == "month")
+            {
+                for (int y = fromYear; y <= toYear; y++)
+                {
+                    for (int m = 1; m <= 12; m++)
+                    {
+                        labels.Add(singleYear ? $"T{m}" : $"T{m}/{y % 100:D2}");
+                    }
+                }
+                return labels;
+            }
+
+            for (int y = fromYear; y <= toYear; y++)
+            {
+                for (int q = 1; q <= 4; q++)
+                {
+                    labels.Add(singleYear ? $"Q{q}" : $"Q{q}/{y % 100:D2}");
+                }
+            }
+            return labels;
+        }
+
+        public int GetPeriodBucketIndex(DateTime vnDate)
+        {
+            if (vnDate.Year < FromYear || vnDate.Year > ToYear) return -1;
+            var yearOffset = vnDate.Year - FromYear;
+            return GroupBy switch
+            {
+                "year" => yearOffset,
+                "month" => (yearOffset * 12) + (vnDate.Month - 1),
+                _ => (yearOffset * 4) + ((vnDate.Month - 1) / 3),
+            };
         }
 
         public int GetCompareYearIndex(int orderYear)
@@ -731,8 +972,10 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
     {
         public Dictionary<int, decimal[]> ProductQuarterly { get; } = new();
         public Dictionary<int, decimal[]> ProductThreeYear { get; } = new();
+        public Dictionary<int, decimal[]> ProductPeriod { get; } = new();
         public Dictionary<string, decimal[]> CategoryQuarterly { get; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, decimal[]> CategoryThreeYear { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, decimal[]> CategoryPeriod { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private sealed class ProductCatalogLookup

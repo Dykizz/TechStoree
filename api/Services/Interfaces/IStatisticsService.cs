@@ -5,9 +5,9 @@ namespace WebBanHang.Api.Services.Interfaces;
 public interface IStatisticsService
 {
     Task<AvailableYearsDto> GetAvailableYearsAsync();
-    Task<FinancialStatisticsDto> GetFinancialAsync(int? year = null);
-    Task<StaffSalesStatisticsDto> GetStaffSalesAsync(int? year = null);
-    Task<ProductStatisticsDto> GetProductsAsync(int? year = null, int? compareEndYear = null);
-    Task<CategorySalesStatisticsDto> GetCategoriesAsync(int? year = null, int? compareEndYear = null);
+    Task<FinancialStatisticsDto> GetFinancialAsync(int? year = null, int? fromYear = null, int? toYear = null, string? groupBy = null);
+    Task<StaffSalesStatisticsDto> SearchStaffSalesAsync(StatisticsSearchFilter filter);
+    Task<ProductStatisticsDto> SearchProductsAsync(StatisticsSearchFilter filter);
+    Task<CategorySalesStatisticsDto> SearchCategoriesAsync(StatisticsSearchFilter filter);
     Task<StatisticsExportSnapshot> GetExportSnapshotAsync(int? year = null, int? compareEndYear = null);
 }

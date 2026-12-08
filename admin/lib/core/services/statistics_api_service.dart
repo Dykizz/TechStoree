@@ -72,13 +72,20 @@ mixin StatisticsApiService on BaseApiService {
     return AvailableYearsData.fromJson(data);
   }
 
-  /// GET /api/statistics/financial?year={year}
+  /// GET /api/statistics/financial
   Future<FinancialStatisticsData> getFinancialStatistics({
     int? year,
+    int? fromYear,
+    int? toYear,
+    String? groupBy,
     String? token,
   }) async {
-    final params = <String, String>{};
-    if (year != null) params['year'] = '$year';
+    final params = _buildPeriodParams(
+      year: year,
+      fromYear: fromYear,
+      toYear: toYear,
+      groupBy: groupBy,
+    );
 
     final data = await _getStatisticsJsonData(
       '/statistics/financial',
@@ -88,13 +95,26 @@ mixin StatisticsApiService on BaseApiService {
     return FinancialStatisticsData.fromJson(data);
   }
 
-  /// GET /api/statistics/staff-sales?year={year}
-  Future<StaffSalesStatisticsData> getStaffSalesStatistics({
+  /// GET /api/statistics/staff-sales
+  Future<StaffSalesStatisticsData> searchStaffSales({
     int? year,
+    int? fromYear,
+    int? toYear,
+    String? groupBy,
+    String? search,
+    double? minAmount,
+    double? maxAmount,
     String? token,
   }) async {
-    final params = <String, String>{};
-    if (year != null) params['year'] = '$year';
+    final params = _buildPeriodParams(
+      year: year,
+      fromYear: fromYear,
+      toYear: toYear,
+      groupBy: groupBy,
+      search: search,
+      minAmount: minAmount,
+      maxAmount: maxAmount,
+    );
 
     final data = await _getStatisticsJsonData(
       '/statistics/staff-sales',
@@ -104,13 +124,30 @@ mixin StatisticsApiService on BaseApiService {
     return StaffSalesStatisticsData.fromJson(data);
   }
 
-  /// GET /api/statistics/products?year={year}&compareEndYear={compareEndYear}
-  Future<ProductStatisticsData> getProductStatistics({
+  /// GET /api/statistics/products
+  Future<ProductStatisticsData> searchProducts({
     int? year,
     int? compareEndYear,
+    int? fromYear,
+    int? toYear,
+    String? groupBy,
+    String? search,
+    String? category,
+    double? minAmount,
+    double? maxAmount,
     String? token,
   }) async {
-    final params = _buildPeriodParams(year: year, compareEndYear: compareEndYear);
+    final params = _buildPeriodParams(
+      year: year,
+      compareEndYear: compareEndYear,
+      fromYear: fromYear,
+      toYear: toYear,
+      groupBy: groupBy,
+      search: search,
+      category: category,
+      minAmount: minAmount,
+      maxAmount: maxAmount,
+    );
     final data = await _getStatisticsJsonData(
       '/statistics/products',
       queryParams: params,
@@ -119,13 +156,28 @@ mixin StatisticsApiService on BaseApiService {
     return ProductStatisticsData.fromJson(data);
   }
 
-  /// GET /api/statistics/categories?year={year}&compareEndYear={compareEndYear}
-  Future<CategorySalesStatisticsData> getCategoryStatistics({
+  /// GET /api/statistics/categories
+  Future<CategorySalesStatisticsData> searchCategories({
     int? year,
     int? compareEndYear,
+    int? fromYear,
+    int? toYear,
+    String? groupBy,
+    String? search,
+    double? minAmount,
+    double? maxAmount,
     String? token,
   }) async {
-    final params = _buildPeriodParams(year: year, compareEndYear: compareEndYear);
+    final params = _buildPeriodParams(
+      year: year,
+      compareEndYear: compareEndYear,
+      fromYear: fromYear,
+      toYear: toYear,
+      groupBy: groupBy,
+      search: search,
+      minAmount: minAmount,
+      maxAmount: maxAmount,
+    );
     final data = await _getStatisticsJsonData(
       '/statistics/categories',
       queryParams: params,
@@ -134,10 +186,31 @@ mixin StatisticsApiService on BaseApiService {
     return CategorySalesStatisticsData.fromJson(data);
   }
 
-  Map<String, String> _buildPeriodParams({int? year, int? compareEndYear}) {
+  Map<String, String> _buildPeriodParams({
+    int? year,
+    int? compareEndYear,
+    int? fromYear,
+    int? toYear,
+    String? groupBy,
+    String? search,
+    String? category,
+    double? minAmount,
+    double? maxAmount,
+  }) {
     final params = <String, String>{};
     if (year != null) params['year'] = '$year';
     if (compareEndYear != null) params['compareEndYear'] = '$compareEndYear';
+    if (fromYear != null) params['fromYear'] = '$fromYear';
+    if (toYear != null) params['toYear'] = '$toYear';
+    if (groupBy != null && groupBy.isNotEmpty) params['groupBy'] = groupBy;
+    if (search != null && search.trim().isNotEmpty) {
+      params['search'] = search.trim();
+    }
+    if (category != null && category.trim().isNotEmpty && category != 'ALL') {
+      params['category'] = category.trim();
+    }
+    if (minAmount != null) params['minAmount'] = '${minAmount.round()}';
+    if (maxAmount != null) params['maxAmount'] = '${maxAmount.round()}';
     return params;
   }
 

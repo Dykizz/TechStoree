@@ -10,12 +10,15 @@ class StatisticsController extends ChangeNotifier {
       : _apiService = apiService ?? ApiService();
 
   int _selectedTabIndex = 0;
-  int _selectedYear = DateTime.now().year;
-  List<int> _selectedCompareYears = [
-    DateTime.now().year - 2,
-    DateTime.now().year - 1,
-    DateTime.now().year,
-  ];
+  int _fromYear = DateTime.now().year;
+  int _toYear = DateTime.now().year;
+  String _groupBy = 'quarter'; // 'year' | 'quarter' | 'month'
+  List<String> _periodLabels = const ['Q1', 'Q2', 'Q3', 'Q4'];
+  String _searchQuery = '';
+  String _selectedCategory = 'ALL';
+  double? _minAmount;
+  double? _maxAmount;
+  List<String> _availableCategories = const [];
   List<int> _availableYears = [
     DateTime.now().year,
     DateTime.now().year - 1,
@@ -25,7 +28,6 @@ class StatisticsController extends ChangeNotifier {
   FinancialStatisticsData _financial = FinancialStatisticsData.empty();
   List<StaffSalesMatrixRow> _staffRows = const [];
   List<ProductQuarterlySalesMatrixRow> _productQuarterlyRows = const [];
-  List<ProductSalesMatrixRow> _productThreeYearRows = const [];
   List<CategorySalesMatrixRow> _categoryRows = const [];
 
   final List<bool> _tabLoading = [false, false, false, false];
@@ -33,28 +35,29 @@ class StatisticsController extends ChangeNotifier {
   final Map<String, bool> _loadedTabKeys = {};
 
   int get selectedTabIndex => _selectedTabIndex;
-  int get selectedYear => _selectedYear;
-  List<int> get selectedCompareYears => _selectedCompareYears;
+  int get fromYear => _fromYear;
+  int get toYear => _toYear;
+  String get groupBy => _groupBy;
+  List<String> get periodLabels => _periodLabels;
+  String get searchQuery => _searchQuery;
+  String get selectedCategory => _selectedCategory;
+  double? get minAmount => _minAmount;
+  double? get maxAmount => _maxAmount;
+  List<String> get availableCategories => _availableCategories;
   List<int> get availableYears => _availableYears;
 
   FinancialSummaryKpi get financialKpi => _financial.kpi;
   List<FinancialMatrixRow> get financialRows => _financial.rows;
   List<StaffSalesMatrixRow> get staffRows => _staffRows;
   List<ProductQuarterlySalesMatrixRow> get productQuarterlyRows => _productQuarterlyRows;
-  List<ProductSalesMatrixRow> get productThreeYearRows => _productThreeYearRows;
   List<CategorySalesMatrixRow> get categoryRows => _categoryRows;
 
   bool isTabLoading(int tabIndex) => _tabLoading[tabIndex];
   String? tabError(int tabIndex) => _tabErrors[tabIndex];
   bool get isCurrentTabLoading => _tabLoading[_selectedTabIndex];
 
-  int get compareEndYear =>
-      _selectedCompareYears.isNotEmpty ? _selectedCompareYears.last : _selectedYear;
-
-  String _cacheKey(int tabIndex) {
-    if (tabIndex <= 1) return '$tabIndex:$_selectedYear';
-    return '$tabIndex:$_selectedYear:$compareEndYear';
-  }
+  String _cacheKey(int tabIndex) =>
+      '$tabIndex:$_fromYear:$_toYear:$_groupBy:${tabIndex == 0 ? '' : '$_searchQuery:$_selectedCategory:$_minAmount:$_maxAmount'}';
 
   Future<void> initialize({required int initialTabIndex, String? token}) async {
     _selectedTabIndex = initialTabIndex;
@@ -78,9 +81,30 @@ class StatisticsController extends ChangeNotifier {
     await _loadTab(tabIndex, token: token);
   }
 
-  Future<void> changeYear(int newYear, {String? token}) async {
-    if (newYear == _selectedYear) return;
-    _selectedYear = newYear;
+  Future<void> updatePeriod({
+    int? fromYear,
+    int? toYear,
+    String? groupBy,
+    String? token,
+  }) async {
+    var nextFrom = fromYear ?? _fromYear;
+    var nextTo = toYear ?? _toYear;
+    if (nextFrom > nextTo) {
+      if (fromYear != null) {
+        nextTo = nextFrom;
+      } else {
+        nextFrom = nextTo;
+      }
+    }
+    final nextGroup = groupBy ?? _groupBy;
+
+    if (nextFrom == _fromYear && nextTo == _toYear && nextGroup == _groupBy) {
+      return;
+    }
+
+    _fromYear = nextFrom;
+    _toYear = nextTo;
+    _groupBy = nextGroup;
     _loadedTabKeys.clear();
     notifyListeners();
 
@@ -90,14 +114,38 @@ class StatisticsController extends ChangeNotifier {
     ]);
   }
 
-  Future<void> changeCompareYears(List<int> compareYears, {String? token}) async {
-    _selectedCompareYears = compareYears;
-    _loadedTabKeys.removeWhere((k, _) => k.startsWith('2:') || k.startsWith('3:'));
-    notifyListeners();
+  Future<void> searchStatistics({
+    String? searchQuery,
+    String? category,
+    double? minAmount,
+    double? maxAmount,
+    bool updateMin = false,
+    bool updateMax = false,
+    String? token,
+  }) async {
+    _searchQuery = searchQuery ?? _searchQuery;
+    _selectedCategory = category ?? _selectedCategory;
+    if (updateMin) _minAmount = minAmount;
+    if (updateMax) _maxAmount = maxAmount;
 
-    if (_selectedTabIndex == 2 || _selectedTabIndex == 3) {
-      await _loadTab(_selectedTabIndex, token: token, force: true);
+    if (_selectedTabIndex == 0) {
+      notifyListeners();
+      return;
     }
+
+    await _loadTab(_selectedTabIndex, token: token, force: true);
+  }
+
+  Future<void> resetSearch({String? token}) async {
+    _searchQuery = '';
+    _selectedCategory = 'ALL';
+    _minAmount = null;
+    _maxAmount = null;
+    if (_selectedTabIndex == 0) {
+      notifyListeners();
+      return;
+    }
+    await _loadTab(_selectedTabIndex, token: token, force: true);
   }
 
   Future<void> retryCurrentTab({String? token}) async {
@@ -127,31 +175,60 @@ class StatisticsController extends ChangeNotifier {
     try {
       switch (tabIndex) {
         case 0:
-          _financial = await _apiService.getFinancialStatistics(year: _selectedYear, token: token);
-          _selectedYear = _financial.year;
+          _financial = await _apiService.getFinancialStatistics(
+            year: _toYear,
+            fromYear: _fromYear,
+            toYear: _toYear,
+            groupBy: _groupBy,
+            token: token,
+          );
+          _periodLabels = _financial.periodLabels;
           break;
         case 1:
-          final staff = await _apiService.getStaffSalesStatistics(year: _selectedYear, token: token);
+          final staff = await _apiService.searchStaffSales(
+            year: _toYear,
+            fromYear: _fromYear,
+            toYear: _toYear,
+            groupBy: _groupBy,
+            search: _searchQuery,
+            minAmount: _minAmount,
+            maxAmount: _maxAmount,
+            token: token,
+          );
           _staffRows = staff.rows;
+          _periodLabels = staff.periodLabels;
           break;
         case 2:
-          final products = await _apiService.getProductStatistics(
-            year: _selectedYear,
-            compareEndYear: compareEndYear,
+          final products = await _apiService.searchProducts(
+            year: _toYear,
+            fromYear: _fromYear,
+            toYear: _toYear,
+            groupBy: _groupBy,
+            search: _searchQuery,
+            category: _selectedCategory,
+            minAmount: _minAmount,
+            maxAmount: _maxAmount,
             token: token,
           );
-          _selectedCompareYears = products.compareYears;
           _productQuarterlyRows = products.quarterlySales;
-          _productThreeYearRows = products.threeYearSales;
+          if (products.availableCategories.isNotEmpty) {
+            _availableCategories = products.availableCategories;
+          }
+          _periodLabels = products.periodLabels;
           break;
         case 3:
-          final categories = await _apiService.getCategoryStatistics(
-            year: _selectedYear,
-            compareEndYear: compareEndYear,
+          final categories = await _apiService.searchCategories(
+            year: _toYear,
+            fromYear: _fromYear,
+            toYear: _toYear,
+            groupBy: _groupBy,
+            search: _searchQuery,
+            minAmount: _minAmount,
+            maxAmount: _maxAmount,
             token: token,
           );
-          _selectedCompareYears = categories.compareYears;
           _categoryRows = categories.rows;
+          _periodLabels = categories.periodLabels;
           break;
       }
       _loadedTabKeys[key] = true;
