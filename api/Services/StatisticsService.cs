@@ -248,6 +248,7 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
                      && u.UserRoles.Any(ur =>
                          ur.Role != null &&
                          ur.Role.RolePermissions.Any(rp => rp.PermissionId == orderPermission)))
+            .OrderBy(u => u.UserId)
             .Select(u => new SalesStaffRecord(
                 u.UserId,
                 u.FullName,
@@ -259,7 +260,6 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
                         ur.Role!.RoleName,
                         ur.Role!.RolePermissions.Any(rp => rp.PermissionId == orderPermission)))
                     .ToList()))
-            .OrderBy(u => u.UserId)
             .ToListAsync();
     }
 
@@ -268,13 +268,13 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
     {
         return dbContext.Products
             .AsNoTracking()
+            .OrderBy(p => p.ProductId)
             .Select(p => new ProductCatalogRecord(
                 p.ProductId,
                 p.ProductName,
                 p.CategoryId,
                 p.Category != null ? p.Category.CategoryName : DefaultCategoryName,
                 p.ImageUrl ?? string.Empty))
-            .OrderBy(p => p.ProductId)
             .ToListAsync();
     }
 
