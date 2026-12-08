@@ -43,7 +43,6 @@ class _FinancialPerformanceChartState extends State<FinancialPerformanceChart> {
       (r) => r.metricType == FinancialMetricType.revenue,
       orElse: () => const FinancialMatrixRow(
         metricType: FinancialMetricType.revenue,
-        metricName: 'Doanh thu bán hàng',
         q1: 0,
         q2: 0,
         q3: 0,
@@ -54,7 +53,6 @@ class _FinancialPerformanceChartState extends State<FinancialPerformanceChart> {
       (r) => r.metricType == FinancialMetricType.cogs,
       orElse: () => const FinancialMatrixRow(
         metricType: FinancialMetricType.cogs,
-        metricName: 'Giá vốn hàng bán (COGS)',
         q1: 0,
         q2: 0,
         q3: 0,
@@ -65,7 +63,6 @@ class _FinancialPerformanceChartState extends State<FinancialPerformanceChart> {
       (r) => r.metricType == FinancialMetricType.grossProfit || r.isProfit,
       orElse: () => const FinancialMatrixRow(
         metricType: FinancialMetricType.grossProfit,
-        metricName: 'Lợi nhuận gộp',
         q1: 0,
         q2: 0,
         q3: 0,

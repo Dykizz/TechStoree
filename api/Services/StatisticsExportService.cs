@@ -11,7 +11,7 @@ namespace WebBanHang.Api.Services;
 
 /// <summary>
 /// Dịch vụ tạo và xuất báo cáo thống kê Excel (.xlsx) và PDF tiếng Việt trực tiếp tại Backend.
-/// Đảm bảo Single Source of Truth từ <see cref="IStatisticsService.GetOverviewAsync"/>.
+/// Đảm bảo Single Source of Truth từ <see cref="IStatisticsService.GetExportSnapshotAsync"/>.
 /// </summary>
 public class StatisticsExportService(IStatisticsService statisticsService) : IStatisticsExportService
 {
@@ -82,7 +82,7 @@ public class StatisticsExportService(IStatisticsService statisticsService) : ISt
         string format,
         string exportedBy)
     {
-        var overview = await statisticsService.GetOverviewAsync(year, compareEndYear);
+        var overview = await statisticsService.GetExportSnapshotAsync(year, compareEndYear);
         var exportedAtVn = DateTimeHelper.ToVietnamTime(DateTime.UtcNow);
         var safeExporter = string.IsNullOrWhiteSpace(exportedBy) ? "Quản trị viên" : exportedBy.Trim();
         var isPdf = string.Equals(format, "pdf", StringComparison.OrdinalIgnoreCase);
@@ -104,8 +104,17 @@ public class StatisticsExportService(IStatisticsService statisticsService) : ISt
             $"BaoCao_ThongKe_TongHop_{overview.Year}.xlsx");
     }
 
+    private static string ResolveFinancialMetricLabel(string? metricType) =>
+        (metricType ?? string.Empty).Trim() switch
+        {
+            "cogs" => "Giá vốn hàng bán (COGS)",
+            "grossProfit" => "Lợi nhuận gộp",
+            "importCost" => "Chi phí nhập kho (PO)",
+            _ => "Doanh thu bán hàng",
+        };
+
     private static ExportReport BuildTabReport(
-        StatisticsOverviewDto overview,
+        StatisticsExportSnapshot overview,
         int tabIndex,
         string exportedBy,
         DateTime exportedAtVn)
@@ -123,7 +132,7 @@ public class StatisticsExportService(IStatisticsService statisticsService) : ISt
                 if (r.IsProfit) highlight.Add(i);
                 exportRows.Add(
                 [
-                    ExportCell.Text(r.MetricName),
+                    ExportCell.Text(ResolveFinancialMetricLabel(r.MetricType)),
                     ExportCell.Currency(r.Q1),
                     ExportCell.Currency(r.Q2),
                     ExportCell.Currency(r.Q3),

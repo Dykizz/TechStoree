@@ -20,10 +20,25 @@ enum FinancialMetricType {
   importCost,
 }
 
+extension FinancialMetricTypeLabels on FinancialMetricType {
+  String get displayName => switch (this) {
+        FinancialMetricType.revenue => 'Doanh thu bán hàng',
+        FinancialMetricType.cogs => 'Giá vốn hàng bán (COGS)',
+        FinancialMetricType.grossProfit => 'Lợi nhuận gộp',
+        FinancialMetricType.importCost => 'Chi phí nhập kho (PO)',
+      };
+
+  String get description => switch (this) {
+        FinancialMetricType.revenue => 'Doanh thu đơn hàng hợp lệ (sau KM & Voucher)',
+        FinancialMetricType.cogs => 'Giá vốn hàng bán snapshot lúc khách đặt đơn',
+        FinancialMetricType.grossProfit => 'Lãi gộp kinh doanh (Doanh thu - COGS)',
+        FinancialMetricType.importCost => 'Tổng tiền chi nhập kho từ phiếu PO COMPLETED',
+      };
+}
+
 /// Dòng số liệu thống kê tài chính (Bảng a - Hoạt động kinh doanh)
 class FinancialMatrixRow {
   final FinancialMetricType metricType;
-  final String metricName;
   final double q1;
   final double q2;
   final double q3;
@@ -32,7 +47,6 @@ class FinancialMatrixRow {
 
   const FinancialMatrixRow({
     this.metricType = FinancialMetricType.revenue,
-    required this.metricName,
     required this.q1,
     required this.q2,
     required this.q3,
@@ -40,6 +54,7 @@ class FinancialMatrixRow {
     this.isProfit = false,
   });
 
+  String get metricName => metricType.displayName;
   double get total => q1 + q2 + q3 + q4;
 }
 
@@ -201,37 +216,35 @@ class TopQuarterlyProductItem {
   });
 }
 
-/// Dữ liệu tổng hợp đầy đủ từ Backend API (`GET /api/statistics/overview`)
-class StatisticsOverviewData {
-  final int year;
-  final List<int> compareYears;
+/// Dữ liệu danh sách năm thống kê từ `GET /api/statistics/years`
+class AvailableYearsData {
   final List<int> availableYears;
-  final FinancialSummaryKpi financialKpi;
-  final List<FinancialMatrixRow> financialRows;
-  final List<StaffSalesMatrixRow> staffSales;
-  final List<ProductQuarterlySalesMatrixRow> productQuarterlySales;
-  final List<ProductSalesMatrixRow> productThreeYearSales;
-  final List<CategorySalesMatrixRow> categorySales;
 
-  const StatisticsOverviewData({
+  const AvailableYearsData({required this.availableYears});
+
+  factory AvailableYearsData.fromJson(Map<String, dynamic> json) {
+    final years = _parseIntList(json['availableYears']);
+    return AvailableYearsData(availableYears: years);
+  }
+}
+
+/// Dữ liệu thống kê tài chính từ `GET /api/statistics/financial`
+class FinancialStatisticsData {
+  final int year;
+  final FinancialSummaryKpi kpi;
+  final List<FinancialMatrixRow> rows;
+
+  const FinancialStatisticsData({
     required this.year,
-    required this.compareYears,
-    required this.availableYears,
-    required this.financialKpi,
-    required this.financialRows,
-    required this.staffSales,
-    required this.productQuarterlySales,
-    required this.productThreeYearSales,
-    required this.categorySales,
+    required this.kpi,
+    required this.rows,
   });
 
-  factory StatisticsOverviewData.empty({int? year}) {
+  factory FinancialStatisticsData.empty({int? year}) {
     final y = year ?? DateTime.now().year;
-    return StatisticsOverviewData(
+    return FinancialStatisticsData(
       year: y,
-      compareYears: [y - 2, y - 1, y],
-      availableYears: [y, y - 1, y - 2],
-      financialKpi: const FinancialSummaryKpi(
+      kpi: const FinancialSummaryKpi(
         totalRevenue: 0,
         totalExpense: 0,
         totalImportCost: 0,
@@ -240,148 +253,208 @@ class StatisticsOverviewData {
         peakQuarter: 'Q1',
         peakQuarterRevenue: 0,
       ),
-      financialRows: const [],
-      staffSales: const [],
-      productQuarterlySales: const [],
-      productThreeYearSales: const [],
-      categorySales: const [],
+      rows: const [],
     );
   }
 
-  static FinancialMetricType _parseMetricType(String? raw) {
-    switch ((raw ?? '').trim()) {
-      case 'cogs':
-        return FinancialMetricType.cogs;
-      case 'grossProfit':
-        return FinancialMetricType.grossProfit;
-      case 'importCost':
-        return FinancialMetricType.importCost;
-      case 'revenue':
-      default:
-        return FinancialMetricType.revenue;
-    }
-  }
-
-  factory StatisticsOverviewData.fromJson(Map<String, dynamic> json) {
-    final currentYear = DateTime.now().year;
-    final parsedYear = JsonParseHelper.parseInt(json['year'], currentYear);
-
-    final compareYears = (json['compareYears'] is List)
-        ? (json['compareYears'] as List)
-            .map((e) => JsonParseHelper.parseInt(e))
-            .where((y) => y > 0)
-            .toList()
-        : <int>[parsedYear - 2, parsedYear - 1, parsedYear];
-
-    final availableYears = (json['availableYears'] is List)
-        ? (json['availableYears'] as List)
-            .map((e) => JsonParseHelper.parseInt(e))
-            .where((y) => y > 0)
-            .toList()
-        : <int>[parsedYear, parsedYear - 1, parsedYear - 2];
-
-    final kpiMap = json['financialKpi'] is Map<String, dynamic>
-        ? json['financialKpi'] as Map<String, dynamic>
+  factory FinancialStatisticsData.fromJson(Map<String, dynamic> json) {
+    final parsedYear = JsonParseHelper.parseInt(json['year'], DateTime.now().year);
+    final kpiMap = json['kpi'] is Map<String, dynamic>
+        ? json['kpi'] as Map<String, dynamic>
         : const <String, dynamic>{};
 
-    final kpi = FinancialSummaryKpi(
-      totalRevenue: JsonParseHelper.parseDouble(kpiMap['totalRevenue']),
-      totalExpense: JsonParseHelper.parseDouble(kpiMap['totalExpense']),
-      totalImportCost: JsonParseHelper.parseDouble(kpiMap['totalImportCost']),
-      netProfit: JsonParseHelper.parseDouble(kpiMap['netProfit']),
-      profitMargin: JsonParseHelper.parseDouble(kpiMap['profitMargin']),
-      prevYearRevenue: JsonParseHelper.parseNullableDouble(kpiMap['prevYearRevenue']),
-      revenueGrowthRate: JsonParseHelper.parseNullableDouble(kpiMap['revenueGrowthRate']),
-      peakQuarter: kpiMap['peakQuarter']?.toString() ?? 'Q1',
-      peakQuarterRevenue: JsonParseHelper.parseDouble(kpiMap['peakQuarterRevenue']),
-    );
-
-    final financialRows = JsonParseHelper.parseJsonList(
-      json['financialRows'],
-      (m) => FinancialMatrixRow(
-        metricType: _parseMetricType(m['metricType']?.toString()),
-        metricName: m['metricName']?.toString() ?? '',
-        q1: JsonParseHelper.parseDouble(m['q1']),
-        q2: JsonParseHelper.parseDouble(m['q2']),
-        q3: JsonParseHelper.parseDouble(m['q3']),
-        q4: JsonParseHelper.parseDouble(m['q4']),
-        isProfit: JsonParseHelper.parseBool(m['isProfit']),
-      ),
-    );
-
-    final staffSales = JsonParseHelper.parseJsonList(
-      json['staffSales'],
-      (m) => StaffSalesMatrixRow(
-        staffCode: m['staffCode']?.toString() ?? '',
-        staffName: m['staffName']?.toString() ?? '',
-        roleTitle: m['roleTitle']?.toString() ?? '',
-        email: m['email']?.toString(),
-        q1: JsonParseHelper.parseDouble(m['q1']),
-        q2: JsonParseHelper.parseDouble(m['q2']),
-        q3: JsonParseHelper.parseDouble(m['q3']),
-        q4: JsonParseHelper.parseDouble(m['q4']),
-      ),
-    );
-
-    final productQuarterlySales = JsonParseHelper.parseJsonList(
-      json['productQuarterlySales'],
-      (m) => ProductQuarterlySalesMatrixRow(
-        productCode: m['productCode']?.toString() ?? '',
-        sku: m['sku']?.toString() ?? '',
-        productName: m['productName']?.toString() ?? '',
-        categoryName: m['categoryName']?.toString() ?? '',
-        imageUrl: m['imageUrl']?.toString() ?? '',
-        q1: JsonParseHelper.parseDouble(m['q1']),
-        q2: JsonParseHelper.parseDouble(m['q2']),
-        q3: JsonParseHelper.parseDouble(m['q3']),
-        q4: JsonParseHelper.parseDouble(m['q4']),
-      ),
-    );
-
-    final productThreeYearSales = JsonParseHelper.parseJsonList(
-      json['productThreeYearSales'],
-      (m) => ProductSalesMatrixRow(
-        productCode: m['productCode']?.toString() ?? '',
-        sku: m['sku']?.toString() ?? '',
-        productName: m['productName']?.toString() ?? '',
-        categoryName: m['categoryName']?.toString() ?? '',
-        imageUrl: m['imageUrl']?.toString() ?? '',
-        y2024: JsonParseHelper.parseDouble(m['y1']),
-        y2025: JsonParseHelper.parseDouble(m['y2']),
-        y2026: JsonParseHelper.parseDouble(m['y3']),
-      ),
-    );
-
-    final categorySales = JsonParseHelper.parseJsonList(
-      json['categorySales'],
-      (m) => CategorySalesMatrixRow(
-        categoryId: JsonParseHelper.parseInt(m['categoryId']),
-        categoryCode: m['categoryCode']?.toString() ?? '',
-        categoryName: m['categoryName']?.toString() ?? '',
-        productCount: JsonParseHelper.parseInt(m['productCount']),
-        q1: JsonParseHelper.parseDouble(m['q1']),
-        q2: JsonParseHelper.parseDouble(m['q2']),
-        q3: JsonParseHelper.parseDouble(m['q3']),
-        q4: JsonParseHelper.parseDouble(m['q4']),
-        y2024: JsonParseHelper.parseDouble(m['y1']),
-        y2025: JsonParseHelper.parseDouble(m['y2']),
-        y2026: JsonParseHelper.parseDouble(m['y3']),
-        totalQuarterly: JsonParseHelper.parseDouble(m['totalQuarterly']),
-        total3Years: JsonParseHelper.parseDouble(m['total3Years']),
-        sharePercentage: JsonParseHelper.parseDouble(m['sharePercentage']),
-      ),
-    );
-
-    return StatisticsOverviewData(
+    return FinancialStatisticsData(
       year: parsedYear,
-      compareYears: compareYears.length == 3 ? compareYears : [parsedYear - 2, parsedYear - 1, parsedYear],
-      availableYears: availableYears.isNotEmpty ? availableYears : [parsedYear, parsedYear - 1, parsedYear - 2],
-      financialKpi: kpi,
-      financialRows: financialRows,
-      staffSales: staffSales,
-      productQuarterlySales: productQuarterlySales,
-      productThreeYearSales: productThreeYearSales,
-      categorySales: categorySales,
+      kpi: _parseFinancialKpi(kpiMap),
+      rows: _parseFinancialRows(json['rows']),
     );
   }
+}
+
+/// Dữ liệu thống kê doanh số nhân viên từ `GET /api/statistics/staff-sales`
+class StaffSalesStatisticsData {
+  final int year;
+  final List<StaffSalesMatrixRow> rows;
+
+  const StaffSalesStatisticsData({required this.year, required this.rows});
+
+  factory StaffSalesStatisticsData.fromJson(Map<String, dynamic> json) {
+    return StaffSalesStatisticsData(
+      year: JsonParseHelper.parseInt(json['year'], DateTime.now().year),
+      rows: _parseStaffRows(json['rows']),
+    );
+  }
+}
+
+/// Dữ liệu thống kê doanh số sản phẩm từ `GET /api/statistics/products`
+class ProductStatisticsData {
+  final int year;
+  final List<int> compareYears;
+  final List<ProductQuarterlySalesMatrixRow> quarterlySales;
+  final List<ProductSalesMatrixRow> threeYearSales;
+
+  const ProductStatisticsData({
+    required this.year,
+    required this.compareYears,
+    required this.quarterlySales,
+    required this.threeYearSales,
+  });
+
+  factory ProductStatisticsData.fromJson(Map<String, dynamic> json) {
+    final parsedYear = JsonParseHelper.parseInt(json['year'], DateTime.now().year);
+    final compareYears = _parseIntList(json['compareYears']);
+
+    return ProductStatisticsData(
+      year: parsedYear,
+      compareYears: compareYears.length == 3
+          ? compareYears
+          : [parsedYear - 2, parsedYear - 1, parsedYear],
+      quarterlySales: _parseProductQuarterlyRows(json['quarterlySales']),
+      threeYearSales: _parseProductThreeYearRows(json['threeYearSales']),
+    );
+  }
+}
+
+/// Dữ liệu thống kê doanh số danh mục từ `GET /api/statistics/categories`
+class CategorySalesStatisticsData {
+  final int year;
+  final List<int> compareYears;
+  final List<CategorySalesMatrixRow> rows;
+
+  const CategorySalesStatisticsData({
+    required this.year,
+    required this.compareYears,
+    required this.rows,
+  });
+
+  factory CategorySalesStatisticsData.fromJson(Map<String, dynamic> json) {
+    final parsedYear = JsonParseHelper.parseInt(json['year'], DateTime.now().year);
+    final compareYears = _parseIntList(json['compareYears']);
+
+    return CategorySalesStatisticsData(
+      year: parsedYear,
+      compareYears: compareYears.length == 3
+          ? compareYears
+          : [parsedYear - 2, parsedYear - 1, parsedYear],
+      rows: _parseCategoryRows(json['rows']),
+    );
+  }
+}
+
+List<int> _parseIntList(dynamic raw) {
+  if (raw is! List) return const [];
+  return raw.map((e) => JsonParseHelper.parseInt(e)).where((y) => y > 0).toList();
+}
+
+FinancialMetricType _parseMetricType(String? raw) {
+  switch ((raw ?? '').trim()) {
+    case 'cogs':
+      return FinancialMetricType.cogs;
+    case 'grossProfit':
+      return FinancialMetricType.grossProfit;
+    case 'importCost':
+      return FinancialMetricType.importCost;
+    case 'revenue':
+    default:
+      return FinancialMetricType.revenue;
+  }
+}
+
+FinancialSummaryKpi _parseFinancialKpi(Map<String, dynamic> kpiMap) {
+  return FinancialSummaryKpi(
+    totalRevenue: JsonParseHelper.parseDouble(kpiMap['totalRevenue']),
+    totalExpense: JsonParseHelper.parseDouble(kpiMap['totalExpense']),
+    totalImportCost: JsonParseHelper.parseDouble(kpiMap['totalImportCost']),
+    netProfit: JsonParseHelper.parseDouble(kpiMap['netProfit']),
+    profitMargin: JsonParseHelper.parseDouble(kpiMap['profitMargin']),
+    prevYearRevenue: JsonParseHelper.parseNullableDouble(kpiMap['prevYearRevenue']),
+    revenueGrowthRate: JsonParseHelper.parseNullableDouble(kpiMap['revenueGrowthRate']),
+    peakQuarter: kpiMap['peakQuarter']?.toString() ?? 'Q1',
+    peakQuarterRevenue: JsonParseHelper.parseDouble(kpiMap['peakQuarterRevenue']),
+  );
+}
+
+List<FinancialMatrixRow> _parseFinancialRows(dynamic raw) {
+  return JsonParseHelper.parseJsonList(
+    raw,
+    (m) => FinancialMatrixRow(
+      metricType: _parseMetricType(m['metricType']?.toString()),
+      q1: JsonParseHelper.parseDouble(m['q1']),
+      q2: JsonParseHelper.parseDouble(m['q2']),
+      q3: JsonParseHelper.parseDouble(m['q3']),
+      q4: JsonParseHelper.parseDouble(m['q4']),
+      isProfit: JsonParseHelper.parseBool(m['isProfit']),
+    ),
+  );
+}
+
+List<StaffSalesMatrixRow> _parseStaffRows(dynamic raw) {
+  return JsonParseHelper.parseJsonList(
+    raw,
+    (m) => StaffSalesMatrixRow(
+      staffCode: m['staffCode']?.toString() ?? '',
+      staffName: m['staffName']?.toString() ?? '',
+      roleTitle: m['roleTitle']?.toString() ?? '',
+      email: m['email']?.toString(),
+      q1: JsonParseHelper.parseDouble(m['q1']),
+      q2: JsonParseHelper.parseDouble(m['q2']),
+      q3: JsonParseHelper.parseDouble(m['q3']),
+      q4: JsonParseHelper.parseDouble(m['q4']),
+    ),
+  );
+}
+
+List<ProductQuarterlySalesMatrixRow> _parseProductQuarterlyRows(dynamic raw) {
+  return JsonParseHelper.parseJsonList(
+    raw,
+    (m) => ProductQuarterlySalesMatrixRow(
+      productCode: m['productCode']?.toString() ?? '',
+      sku: m['sku']?.toString() ?? '',
+      productName: m['productName']?.toString() ?? '',
+      categoryName: m['categoryName']?.toString() ?? '',
+      imageUrl: m['imageUrl']?.toString() ?? '',
+      q1: JsonParseHelper.parseDouble(m['q1']),
+      q2: JsonParseHelper.parseDouble(m['q2']),
+      q3: JsonParseHelper.parseDouble(m['q3']),
+      q4: JsonParseHelper.parseDouble(m['q4']),
+    ),
+  );
+}
+
+List<ProductSalesMatrixRow> _parseProductThreeYearRows(dynamic raw) {
+  return JsonParseHelper.parseJsonList(
+    raw,
+    (m) => ProductSalesMatrixRow(
+      productCode: m['productCode']?.toString() ?? '',
+      sku: m['sku']?.toString() ?? '',
+      productName: m['productName']?.toString() ?? '',
+      categoryName: m['categoryName']?.toString() ?? '',
+      imageUrl: m['imageUrl']?.toString() ?? '',
+      y2024: JsonParseHelper.parseDouble(m['y1']),
+      y2025: JsonParseHelper.parseDouble(m['y2']),
+      y2026: JsonParseHelper.parseDouble(m['y3']),
+    ),
+  );
+}
+
+List<CategorySalesMatrixRow> _parseCategoryRows(dynamic raw) {
+  return JsonParseHelper.parseJsonList(
+    raw,
+    (m) => CategorySalesMatrixRow(
+      categoryId: JsonParseHelper.parseInt(m['categoryId']),
+      categoryCode: m['categoryCode']?.toString() ?? '',
+      categoryName: m['categoryName']?.toString() ?? '',
+      productCount: JsonParseHelper.parseInt(m['productCount']),
+      q1: JsonParseHelper.parseDouble(m['q1']),
+      q2: JsonParseHelper.parseDouble(m['q2']),
+      q3: JsonParseHelper.parseDouble(m['q3']),
+      q4: JsonParseHelper.parseDouble(m['q4']),
+      y2024: JsonParseHelper.parseDouble(m['y1']),
+      y2025: JsonParseHelper.parseDouble(m['y2']),
+      y2026: JsonParseHelper.parseDouble(m['y3']),
+      totalQuarterly: JsonParseHelper.parseDouble(m['totalQuarterly']),
+      total3Years: JsonParseHelper.parseDouble(m['total3Years']),
+      sharePercentage: JsonParseHelper.parseDouble(m['sharePercentage']),
+    ),
+  );
 }

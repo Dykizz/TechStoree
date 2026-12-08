@@ -77,16 +77,49 @@ void main() {
       expect(xlsxBytes.length, greaterThan(3000));
     });
 
-    test('all 4 tabs produce synchronized .xlsx and PDF reports from StatisticsOverviewData even when empty', () async {
-      final emptyOverview = StatisticsOverviewData.empty(year: 2026);
-      for (var tabIndex = 0; tabIndex < 4; tabIndex++) {
-        final report = StatisticsService.buildExportReportFromOverview(
-          overview: emptyOverview,
-          tabIndex: tabIndex,
-          exportedBy: 'Admin Test',
-          exportedAt: DateTime(2026, 12, 1, 16, 30),
-        );
+    test('all 4 domain models produce synchronized .xlsx and PDF reports even when empty', () async {
+      final emptyFinancial = FinancialStatisticsData.empty(year: 2026);
+      const emptyStaff = StaffSalesStatisticsData(year: 2026, rows: []);
+      const emptyProducts = ProductStatisticsData(
+        year: 2026,
+        compareYears: [2024, 2025, 2026],
+        quarterlySales: [],
+        threeYearSales: [],
+      );
+      const emptyCategories = CategorySalesStatisticsData(
+        year: 2026,
+        compareYears: [2024, 2025, 2026],
+        rows: [],
+      );
 
+      final now = DateTime(2026, 12, 1, 16, 30);
+      final reports = [
+        StatisticsService.buildFinancialExportReport(
+          data: emptyFinancial,
+          exportedBy: 'Admin Test',
+          exportedAt: now,
+        ),
+        StatisticsService.buildStaffSalesExportReport(
+          data: emptyStaff,
+          kpi: emptyFinancial.kpi,
+          exportedBy: 'Admin Test',
+          exportedAt: now,
+        ),
+        StatisticsService.buildProductExportReport(
+          data: emptyProducts,
+          kpi: emptyFinancial.kpi,
+          exportedBy: 'Admin Test',
+          exportedAt: now,
+        ),
+        StatisticsService.buildCategoryExportReport(
+          data: emptyCategories,
+          kpi: emptyFinancial.kpi,
+          exportedBy: 'Admin Test',
+          exportedAt: now,
+        ),
+      ];
+
+      for (final report in reports) {
         expect(report.xlsxFileName, equals('${report.fileBaseName}.xlsx'));
         expect(report.pdfFileName, equals('${report.fileBaseName}.pdf'));
         expect(report.columnWidthWeights.length, equals(report.headers.length));
@@ -100,17 +133,42 @@ void main() {
     });
 
     test('full consolidated export generates 4-sheet XLSX and 4-section PDF', () async {
-      final emptyOverview = StatisticsOverviewData.empty(year: 2026);
+      final emptyFinancial = FinancialStatisticsData.empty(year: 2026);
       final now = DateTime(2026, 12, 7, 23, 45);
-      final reports = List.generate(
-        4,
-        (i) => StatisticsService.buildExportReportFromOverview(
-          overview: emptyOverview,
-          tabIndex: i,
+      final reports = [
+        StatisticsService.buildFinancialExportReport(
+          data: emptyFinancial,
           exportedBy: 'Admin Test',
           exportedAt: now,
         ),
-      );
+        StatisticsService.buildStaffSalesExportReport(
+          data: const StaffSalesStatisticsData(year: 2026, rows: []),
+          kpi: emptyFinancial.kpi,
+          exportedBy: 'Admin Test',
+          exportedAt: now,
+        ),
+        StatisticsService.buildProductExportReport(
+          data: const ProductStatisticsData(
+            year: 2026,
+            compareYears: [2024, 2025, 2026],
+            quarterlySales: [],
+            threeYearSales: [],
+          ),
+          kpi: emptyFinancial.kpi,
+          exportedBy: 'Admin Test',
+          exportedAt: now,
+        ),
+        StatisticsService.buildCategoryExportReport(
+          data: const CategorySalesStatisticsData(
+            year: 2026,
+            compareYears: [2024, 2025, 2026],
+            rows: [],
+          ),
+          kpi: emptyFinancial.kpi,
+          exportedBy: 'Admin Test',
+          exportedAt: now,
+        ),
+      ];
 
       final multiXlsxBytes = await StatisticsExcelExporter.buildMultiSheetReportBytes(
         sections: [
@@ -124,7 +182,7 @@ void main() {
 
       final fullPdfBytes = await StatisticsPdfExporter.buildFullReportBytes(
         year: 2026,
-        kpi: emptyOverview.financialKpi,
+        kpi: emptyFinancial.kpi,
         exportedAt: now,
         exportedBy: 'Admin Test',
         sections: [

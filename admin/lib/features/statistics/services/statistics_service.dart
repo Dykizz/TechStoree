@@ -7,178 +7,189 @@ import '../models/statistics_export_report.dart';
 import '../models/statistics_models.dart';
 
 class StatisticsService {
-  /// Xây dựng nguồn dữ liệu báo cáo thống nhất trực tiếp từ `StatisticsOverviewData` của Backend API.
-  static StatisticsExportReport buildExportReportFromOverview({
-    required StatisticsOverviewData overview,
-    required int tabIndex,
+  static StatisticsExportReport buildFinancialExportReport({
+    required FinancialStatisticsData data,
     String? exportedBy,
     DateTime? exportedAt,
   }) {
-    final year = overview.year;
-    final kpi = overview.financialKpi;
-    final timestamp = exportedAt ?? DateTime.now();
-    final exporter = exportedBy ?? '';
-
-    if (tabIndex == 0) {
-      final rows = overview.financialRows;
-      final highlightIndices = <int>{};
-      final exportRows = <List<StatisticsExportCell>>[];
-      for (var i = 0; i < rows.length; i++) {
-        final r = rows[i];
-        if (r.isProfit) highlightIndices.add(i);
-        exportRows.add([
-          StatisticsExportCell.text(r.metricName),
-          StatisticsExportCell.currency(r.q1),
-          StatisticsExportCell.currency(r.q2),
-          StatisticsExportCell.currency(r.q3),
-          StatisticsExportCell.currency(r.q4),
-          StatisticsExportCell.currency(r.total),
-        ]);
-      }
-
-      return StatisticsExportReport(
-        fileBaseName: 'BaoCao_TaiChinh_$year',
-        reportTitle: 'Báo cáo hoạt động kinh doanh năm $year',
-        reportSubtitle:
-            'Phân tích doanh thu, giá vốn hàng bán, lợi nhuận gộp và chi phí nhập kho theo 4 quý',
-        year: year,
-        kpi: kpi,
-        exportedAt: timestamp,
-        exportedBy: exporter,
-        headers: [
-          'Chỉ tiêu ($year)',
-          'Quý 1',
-          'Quý 2',
-          'Quý 3',
-          'Quý 4',
-          'Tổng cộng',
-        ],
-        rows: exportRows,
-        rightAlignedColumns: const {1, 2, 3, 4, 5},
-        highlightRowIndices: highlightIndices,
-        columnWidthWeights: const [2.6, 1.3, 1.3, 1.3, 1.3, 1.5],
-      );
+    final year = data.year;
+    final highlightIndices = <int>{};
+    final exportRows = <List<StatisticsExportCell>>[];
+    for (var i = 0; i < data.rows.length; i++) {
+      final r = data.rows[i];
+      if (r.isProfit) highlightIndices.add(i);
+      exportRows.add([
+        StatisticsExportCell.text(r.metricName),
+        StatisticsExportCell.currency(r.q1),
+        StatisticsExportCell.currency(r.q2),
+        StatisticsExportCell.currency(r.q3),
+        StatisticsExportCell.currency(r.q4),
+        StatisticsExportCell.currency(r.total),
+      ]);
     }
 
-    if (tabIndex == 1) {
-      final rows = overview.staffSales;
-      double sumQ1 = 0, sumQ2 = 0, sumQ3 = 0, sumQ4 = 0, sumTotal = 0;
-      final exportRows = rows.map((r) {
-        sumQ1 += r.q1;
-        sumQ2 += r.q2;
-        sumQ3 += r.q3;
-        sumQ4 += r.q4;
-        sumTotal += r.total;
-        return [
-          StatisticsExportCell.text(r.staffCode),
-          StatisticsExportCell.text(r.staffName),
-          StatisticsExportCell.text(r.roleTitle),
-          StatisticsExportCell.currency(r.q1),
-          StatisticsExportCell.currency(r.q2),
-          StatisticsExportCell.currency(r.q3),
-          StatisticsExportCell.currency(r.q4),
-          StatisticsExportCell.currency(r.total),
-        ];
-      }).toList();
+    return StatisticsExportReport(
+      fileBaseName: 'BaoCao_TaiChinh_$year',
+      reportTitle: 'Báo cáo hoạt động kinh doanh năm $year',
+      reportSubtitle:
+          'Phân tích doanh thu, giá vốn hàng bán, lợi nhuận gộp và chi phí nhập kho theo 4 quý',
+      year: year,
+      kpi: data.kpi,
+      exportedAt: exportedAt ?? DateTime.now(),
+      exportedBy: exportedBy ?? '',
+      headers: [
+        'Chỉ tiêu ($year)',
+        'Quý 1',
+        'Quý 2',
+        'Quý 3',
+        'Quý 4',
+        'Tổng cộng',
+      ],
+      rows: exportRows,
+      rightAlignedColumns: const {1, 2, 3, 4, 5},
+      highlightRowIndices: highlightIndices,
+      columnWidthWeights: const [2.6, 1.3, 1.3, 1.3, 1.3, 1.5],
+    );
+  }
 
-      final summaryRow = rows.isEmpty
-          ? null
-          : [
-              StatisticsExportCell.text(''),
-              StatisticsExportCell.text('Tổng cộng (${rows.length} nhân viên)'),
-              StatisticsExportCell.text(''),
-              StatisticsExportCell.currency(sumQ1),
-              StatisticsExportCell.currency(sumQ2),
-              StatisticsExportCell.currency(sumQ3),
-              StatisticsExportCell.currency(sumQ4),
-              StatisticsExportCell.currency(sumTotal),
-            ];
+  static StatisticsExportReport buildStaffSalesExportReport({
+    required StaffSalesStatisticsData data,
+    required FinancialSummaryKpi kpi,
+    String? exportedBy,
+    DateTime? exportedAt,
+  }) {
+    final year = data.year;
+    final rows = data.rows;
+    double sumQ1 = 0, sumQ2 = 0, sumQ3 = 0, sumQ4 = 0, sumTotal = 0;
+    final exportRows = rows.map((r) {
+      sumQ1 += r.q1;
+      sumQ2 += r.q2;
+      sumQ3 += r.q3;
+      sumQ4 += r.q4;
+      sumTotal += r.total;
+      return [
+        StatisticsExportCell.text(r.staffCode),
+        StatisticsExportCell.text(r.staffName),
+        StatisticsExportCell.text(r.roleTitle),
+        StatisticsExportCell.currency(r.q1),
+        StatisticsExportCell.currency(r.q2),
+        StatisticsExportCell.currency(r.q3),
+        StatisticsExportCell.currency(r.q4),
+        StatisticsExportCell.currency(r.total),
+      ];
+    }).toList();
 
-      return StatisticsExportReport(
-        fileBaseName: 'BaoCao_DoanhSo_NhanVien_$year',
-        reportTitle: 'Báo cáo doanh số nhân viên năm $year',
-        reportSubtitle: 'Tổng hợp doanh số bán hàng của đội ngũ nhân viên theo 4 quý',
-        year: year,
-        kpi: kpi,
-        exportedAt: timestamp,
-        exportedBy: exporter,
-        headers: const [
-          'Mã NV',
-          'Họ và tên nhân viên',
-          'Chức vụ',
-          'Quý 1',
-          'Quý 2',
-          'Quý 3',
-          'Quý 4',
-          'Tổng cộng',
-        ],
-        rows: exportRows,
-        summaryRow: summaryRow,
-        rightAlignedColumns: const {3, 4, 5, 6, 7},
-        columnWidthWeights: const [0.9, 2.0, 1.3, 1.2, 1.2, 1.2, 1.2, 1.4],
-      );
-    }
+    final summaryRow = rows.isEmpty
+        ? null
+        : [
+            StatisticsExportCell.text(''),
+            StatisticsExportCell.text('Tổng cộng (${rows.length} nhân viên)'),
+            StatisticsExportCell.text(''),
+            StatisticsExportCell.currency(sumQ1),
+            StatisticsExportCell.currency(sumQ2),
+            StatisticsExportCell.currency(sumQ3),
+            StatisticsExportCell.currency(sumQ4),
+            StatisticsExportCell.currency(sumTotal),
+          ];
 
-    if (tabIndex == 2) {
-      final rows = overview.productQuarterlySales;
-      double sumQ1 = 0, sumQ2 = 0, sumQ3 = 0, sumQ4 = 0, sumTotal = 0;
-      final exportRows = rows.map((r) {
-        sumQ1 += r.q1;
-        sumQ2 += r.q2;
-        sumQ3 += r.q3;
-        sumQ4 += r.q4;
-        sumTotal += r.total;
-        return [
-          StatisticsExportCell.text(r.productCode),
-          StatisticsExportCell.text(r.productName),
-          StatisticsExportCell.text(r.categoryName),
-          StatisticsExportCell.currency(r.q1),
-          StatisticsExportCell.currency(r.q2),
-          StatisticsExportCell.currency(r.q3),
-          StatisticsExportCell.currency(r.q4),
-          StatisticsExportCell.currency(r.total),
-        ];
-      }).toList();
+    return StatisticsExportReport(
+      fileBaseName: 'BaoCao_DoanhSo_NhanVien_$year',
+      reportTitle: 'Báo cáo doanh số nhân viên năm $year',
+      reportSubtitle: 'Tổng hợp doanh số bán hàng của đội ngũ nhân viên theo 4 quý',
+      year: year,
+      kpi: kpi,
+      exportedAt: exportedAt ?? DateTime.now(),
+      exportedBy: exportedBy ?? '',
+      headers: const [
+        'Mã NV',
+        'Họ và tên nhân viên',
+        'Chức vụ',
+        'Quý 1',
+        'Quý 2',
+        'Quý 3',
+        'Quý 4',
+        'Tổng cộng',
+      ],
+      rows: exportRows,
+      summaryRow: summaryRow,
+      rightAlignedColumns: const {3, 4, 5, 6, 7},
+      columnWidthWeights: const [0.9, 2.0, 1.3, 1.2, 1.2, 1.2, 1.2, 1.4],
+    );
+  }
 
-      final summaryRow = rows.isEmpty
-          ? null
-          : [
-              StatisticsExportCell.text(''),
-              StatisticsExportCell.text('Tổng cộng (${rows.length} sản phẩm)'),
-              StatisticsExportCell.text(''),
-              StatisticsExportCell.currency(sumQ1),
-              StatisticsExportCell.currency(sumQ2),
-              StatisticsExportCell.currency(sumQ3),
-              StatisticsExportCell.currency(sumQ4),
-              StatisticsExportCell.currency(sumTotal),
-            ];
+  static StatisticsExportReport buildProductExportReport({
+    required ProductStatisticsData data,
+    required FinancialSummaryKpi kpi,
+    String? exportedBy,
+    DateTime? exportedAt,
+  }) {
+    final year = data.year;
+    final rows = data.quarterlySales;
+    double sumQ1 = 0, sumQ2 = 0, sumQ3 = 0, sumQ4 = 0, sumTotal = 0;
+    final exportRows = rows.map((r) {
+      sumQ1 += r.q1;
+      sumQ2 += r.q2;
+      sumQ3 += r.q3;
+      sumQ4 += r.q4;
+      sumTotal += r.total;
+      return [
+        StatisticsExportCell.text(r.productCode),
+        StatisticsExportCell.text(r.productName),
+        StatisticsExportCell.text(r.categoryName),
+        StatisticsExportCell.currency(r.q1),
+        StatisticsExportCell.currency(r.q2),
+        StatisticsExportCell.currency(r.q3),
+        StatisticsExportCell.currency(r.q4),
+        StatisticsExportCell.currency(r.total),
+      ];
+    }).toList();
 
-      return StatisticsExportReport(
-        fileBaseName: 'BaoCao_DoanhSo_SanPham_$year',
-        reportTitle: 'Báo cáo doanh số sản phẩm năm $year',
-        reportSubtitle: 'Chi tiết doanh thu từng dòng sản phẩm theo 4 quý',
-        year: year,
-        kpi: kpi,
-        exportedAt: timestamp,
-        exportedBy: exporter,
-        headers: const [
-          'Mã SP',
-          'Tên sản phẩm',
-          'Ngành hàng',
-          'Quý 1',
-          'Quý 2',
-          'Quý 3',
-          'Quý 4',
-          'Tổng cộng',
-        ],
-        rows: exportRows,
-        summaryRow: summaryRow,
-        rightAlignedColumns: const {3, 4, 5, 6, 7},
-        columnWidthWeights: const [0.9, 2.4, 1.3, 1.15, 1.15, 1.15, 1.15, 1.35],
-      );
-    }
+    final summaryRow = rows.isEmpty
+        ? null
+        : [
+            StatisticsExportCell.text(''),
+            StatisticsExportCell.text('Tổng cộng (${rows.length} sản phẩm)'),
+            StatisticsExportCell.text(''),
+            StatisticsExportCell.currency(sumQ1),
+            StatisticsExportCell.currency(sumQ2),
+            StatisticsExportCell.currency(sumQ3),
+            StatisticsExportCell.currency(sumQ4),
+            StatisticsExportCell.currency(sumTotal),
+          ];
 
-    final rows = overview.categorySales;
+    return StatisticsExportReport(
+      fileBaseName: 'BaoCao_DoanhSo_SanPham_$year',
+      reportTitle: 'Báo cáo doanh số sản phẩm năm $year',
+      reportSubtitle: 'Chi tiết doanh thu từng dòng sản phẩm theo 4 quý',
+      year: year,
+      kpi: kpi,
+      exportedAt: exportedAt ?? DateTime.now(),
+      exportedBy: exportedBy ?? '',
+      headers: const [
+        'Mã SP',
+        'Tên sản phẩm',
+        'Ngành hàng',
+        'Quý 1',
+        'Quý 2',
+        'Quý 3',
+        'Quý 4',
+        'Tổng cộng',
+      ],
+      rows: exportRows,
+      summaryRow: summaryRow,
+      rightAlignedColumns: const {3, 4, 5, 6, 7},
+      columnWidthWeights: const [0.9, 2.4, 1.3, 1.15, 1.15, 1.15, 1.15, 1.35],
+    );
+  }
+
+  static StatisticsExportReport buildCategoryExportReport({
+    required CategorySalesStatisticsData data,
+    required FinancialSummaryKpi kpi,
+    String? exportedBy,
+    DateTime? exportedAt,
+  }) {
+    final year = data.year;
+    final rows = data.rows;
     double sumQ1 = 0, sumQ2 = 0, sumQ3 = 0, sumQ4 = 0, sumTotal = 0;
     final exportRows = rows.map((r) {
       sumQ1 += r.q1;
@@ -217,8 +228,8 @@ class StatisticsService {
       reportSubtitle: 'Phân bổ doanh thu và tỷ trọng đóng góp theo từng loại sản phẩm',
       year: year,
       kpi: kpi,
-      exportedAt: timestamp,
-      exportedBy: exporter,
+      exportedAt: exportedAt ?? DateTime.now(),
+      exportedBy: exportedBy ?? '',
       headers: const [
         'Mã loại',
         'Tên loại sản phẩm',

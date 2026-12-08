@@ -1,13 +1,45 @@
 namespace WebBanHang.Api.DTOs.Statistics;
 
-/// <summary>
-/// Phản hồi tổng hợp toàn bộ số liệu cho trang Thống kê (Backend-aggregated, không giới hạn số lượng đơn hàng)
-/// </summary>
-public class StatisticsOverviewDto
+public class AvailableYearsDto
+{
+    public List<int> AvailableYears { get; set; } = new();
+}
+
+public class FinancialStatisticsDto
+{
+    public int Year { get; set; }
+    public FinancialSummaryKpiDto Kpi { get; set; } = new();
+    public List<FinancialMatrixRowDto> Rows { get; set; } = new();
+}
+
+public class StaffSalesStatisticsDto
+{
+    public int Year { get; set; }
+    public List<StaffSalesMatrixRowDto> Rows { get; set; } = new();
+}
+
+public class ProductStatisticsDto
 {
     public int Year { get; set; }
     public List<int> CompareYears { get; set; } = new();
-    public List<int> AvailableYears { get; set; } = new();
+    public List<ProductQuarterlySalesRowDto> QuarterlySales { get; set; } = new();
+    public List<ProductThreeYearSalesRowDto> ThreeYearSales { get; set; } = new();
+}
+
+public class CategorySalesStatisticsDto
+{
+    public int Year { get; set; }
+    public List<int> CompareYears { get; set; } = new();
+    public List<CategorySalesMatrixRowDto> Rows { get; set; } = new();
+}
+
+/// <summary>
+/// Snapshot nội bộ dùng riêng cho StatisticsExportService để tổng hợp 4 báo cáo trong 1 lần truy vấn.
+/// </summary>
+public class StatisticsExportSnapshot
+{
+    public int Year { get; set; }
+    public List<int> CompareYears { get; set; } = new();
     public FinancialSummaryKpiDto FinancialKpi { get; set; } = new();
     public List<FinancialMatrixRowDto> FinancialRows { get; set; } = new();
     public List<StaffSalesMatrixRowDto> StaffSales { get; set; } = new();
@@ -35,7 +67,6 @@ public class FinancialMatrixRowDto
     /// revenue | cogs | grossProfit | importCost
     /// </summary>
     public string MetricType { get; set; } = "revenue";
-    public string MetricName { get; set; } = string.Empty;
     public decimal Q1 { get; set; }
     public decimal Q2 { get; set; }
     public decimal Q3 { get; set; }

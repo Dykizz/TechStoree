@@ -32,7 +32,6 @@ class FinancialMatrixView extends StatelessWidget {
       (r) => r.metricType == FinancialMetricType.revenue,
       orElse: () => const FinancialMatrixRow(
         metricType: FinancialMetricType.revenue,
-        metricName: 'Doanh thu bán hàng',
         q1: 0,
         q2: 0,
         q3: 0,
@@ -43,7 +42,6 @@ class FinancialMatrixView extends StatelessWidget {
       (r) => r.metricType == FinancialMetricType.grossProfit || r.isProfit,
       orElse: () => const FinancialMatrixRow(
         metricType: FinancialMetricType.grossProfit,
-        metricName: 'Lợi nhuận gộp',
         q1: 0,
         q2: 0,
         q3: 0,
@@ -150,12 +148,7 @@ class FinancialMatrixView extends StatelessWidget {
                     ? (isPositive ? const Color(0xFF15803D) : const Color(0xFFB91C1C))
                     : textPrimary;
 
-                final subtitleText = switch (row.metricType) {
-                  FinancialMetricType.revenue => 'Doanh thu đơn hàng hợp lệ (sau KM & Voucher)',
-                  FinancialMetricType.cogs => 'Giá vốn hàng bán snapshot lúc khách đặt đơn',
-                  FinancialMetricType.grossProfit => 'Lãi gộp kinh doanh (Doanh thu - COGS)',
-                  FinancialMetricType.importCost => 'Tổng tiền chi nhập kho từ phiếu PO COMPLETED',
-                };
+                final subtitleText = row.metricType.description;
 
                 final rowBg = isProfit
                     ? (isDark

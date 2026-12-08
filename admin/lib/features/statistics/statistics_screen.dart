@@ -12,6 +12,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_dropdown.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/page_header.dart';
+import 'controllers/statistics_controller.dart';
 import 'models/statistics_models.dart';
 import 'widgets/category_sales_matrix_view.dart';
 import 'widgets/financial_matrix_view.dart';
@@ -30,80 +31,41 @@ class StatisticsScreen extends StatefulWidget {
 }
 
 class _StatisticsScreenState extends State<StatisticsScreen> {
-  int _selectedTabIndex = 0;
-  bool _isLoading = true;
+  late final StatisticsController _controller;
   bool _isExportingExcel = false;
   bool _isExportingPdf = false;
-  String? _errorMessage;
-
-  StatisticsOverviewData _overview = StatisticsOverviewData.empty();
-
-  int _selectedYear = DateTime.now().year;
-  List<int> _selectedProductYears = [
-    DateTime.now().year - 2,
-    DateTime.now().year - 1,
-    DateTime.now().year,
-  ];
+  bool _hasInitialized = false;
 
   @override
   void initState() {
     super.initState();
-    _selectedTabIndex =
+    final initialTab =
         widget.initialTabIndex == 4 ? 2 : widget.initialTabIndex.clamp(0, 3);
-    _loadData();
+    _controller = StatisticsController(apiService: ApiService());
+    _controller.addListener(_onControllerChanged);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      if (authProvider.isAdmin && !_hasInitialized) {
+        _hasInitialized = true;
+        _controller.initialize(
+          initialTabIndex: initialTab,
+          token: authProvider.token,
+        );
+      }
+    });
   }
 
-  Future<void> _loadData({int? yearOverride, List<int>? compareYearsOverride}) async {
-    final targetYear = yearOverride ?? _selectedYear;
-    final targetCompareYears = compareYearsOverride ?? _selectedProductYears;
-    final compareEndYear =
-        targetCompareYears.isNotEmpty ? targetCompareYears.last : targetYear;
+  @override
+  void dispose() {
+    _controller.removeListener(_onControllerChanged);
+    _controller.dispose();
+    super.dispose();
+  }
 
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-      _selectedYear = targetYear;
-      _selectedProductYears = targetCompareYears;
-    });
-
-    final apiService = Provider.of<ApiService>(context, listen: false);
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-
-    // Chốt chặn an toàn: Chỉ Quản trị viên (Admin) mới có quyền truy cập dữ liệu Thống kê
-    if (!authProvider.isAdmin) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _errorMessage = 'Bạn không có quyền truy cập trang Thống kê (Chỉ dành cho Quản trị viên).';
-        });
-      }
-      return;
-    }
-
-    final token = authProvider.token;
-
-    try {
-      final overview = await apiService.getStatisticsOverview(
-        year: targetYear,
-        compareEndYear: compareEndYear,
-        token: token,
-      );
-      if (mounted) {
-        setState(() {
-          _overview = overview;
-          _selectedYear = overview.year;
-          _selectedProductYears = overview.compareYears;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = 'Lỗi kết nối máy chủ khi tải dữ liệu thống kê: $e';
-          _isLoading = false;
-        });
-      }
-    }
+  void _onControllerChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<String?> _saveExportBytes(
@@ -152,12 +114,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
     try {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      final compareEndYear = _selectedProductYears.isNotEmpty
-          ? _selectedProductYears.last
-          : _selectedYear;
       final downloaded = await ApiService().downloadStatisticsExport(
-        year: _selectedYear,
-        compareEndYear: compareEndYear,
+        year: _controller.selectedYear,
+        compareEndYear: _controller.compareEndYear,
         format: format,
         token: authProvider.token,
       );
@@ -276,9 +235,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     required Color textPrimary,
     required Color textSecondary,
   }) {
-    final isSelected = _selectedTabIndex == index;
+    final isSelected = _controller.selectedTabIndex == index;
     return InkWell(
-      onTap: () => setState(() => _selectedTabIndex = index),
+      onTap: () {
+        final token = Provider.of<AuthProvider>(context, listen: false).token;
+        _controller.selectTab(index, token: token);
+      },
       borderRadius: BorderRadius.circular(999),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
@@ -448,35 +410,20 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final borderColor = isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder;
     final tabBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
 
-    if (_errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline_rounded, size: 48, color: AppColors.danger),
-              const SizedBox(height: 12),
-              Text(_errorMessage!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14)),
-              const SizedBox(height: 16),
-              AppButton(
-                label: 'Thử lại',
-                icon: Icons.refresh_rounded,
-                onPressed: _loadData,
-              ),
-            ],
-          ),
-        ),
-      );
-    }
+    final selectedTabIndex = _controller.selectedTabIndex;
+    final selectedYear = _controller.selectedYear;
+    final selectedCompareYears = _controller.selectedCompareYears;
+    final availableYears = _controller.availableYears;
+    final isCurrentLoading = _controller.isCurrentTabLoading;
+    final currentTabError = _controller.tabError(selectedTabIndex);
 
-    // Dữ liệu đã được tổng hợp trực tiếp trên Backend PostgreSQL (GET /api/statistics/overview)
-    final financialRows = _overview.financialRows;
-    final financialKpi = _overview.financialKpi;
-    final staffRows = _overview.staffSales;
-    final productQuarterlyRows = _overview.productQuarterlySales;
-    final productRows = _overview.productThreeYearSales;
-    final categoryRows = _overview.categorySales;
+    final financialRows = _controller.financialRows;
+    final financialKpi = _controller.financialKpi;
+    final staffRows = _controller.staffRows;
+    final productQuarterlyRows = _controller.productQuarterlyRows;
+    final productRows = _controller.productThreeYearRows;
+    final categoryRows = _controller.categoryRows;
+    final token = authProvider.token;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppTokens.space16),
@@ -495,19 +442,19 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 SizedBox(
                   width: 140,
                   child: AppDropdown<int>(
-                    value: _selectedYear,
+                    value: selectedYear,
                     labelText: 'Năm thống kê',
-                    items: (_overview.availableYears.contains(_selectedYear)
-                            ? _overview.availableYears
-                            : [_selectedYear, ..._overview.availableYears])
+                    items: (availableYears.contains(selectedYear)
+                            ? availableYears
+                            : [selectedYear, ...availableYears])
                         .map((y) => DropdownMenuItem<int>(
                               value: y,
                               child: Text('Năm $y'),
                             ))
                         .toList(),
                     onChanged: (val) {
-                      if (val != null && val != _selectedYear) {
-                        _loadData(yearOverride: val);
+                      if (val != null && val != selectedYear) {
+                        _controller.changeYear(val, token: token);
                       }
                     },
                   ),
@@ -518,7 +465,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   icon: Icons.table_chart_outlined,
                   isPrimary: false,
                   isLoading: _isExportingExcel,
-                  isDisabled: _isLoading || _isExportingPdf,
+                  isDisabled: isCurrentLoading || _isExportingPdf,
                   isDark: isDark,
                   onPressed: _exportFullAnnualExcel,
                 ),
@@ -528,7 +475,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   icon: Icons.picture_as_pdf_outlined,
                   isPrimary: true,
                   isLoading: _isExportingPdf,
-                  isDisabled: _isLoading || _isExportingExcel,
+                  isDisabled: isCurrentLoading || _isExportingExcel,
                   isDark: isDark,
                   onPressed: _exportFullAnnualPdf,
                 ),
@@ -540,7 +487,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           // 4 Thẻ KPI điều hành luôn nằm phía trên các Tab thống kê
           _buildExecutiveKpiSection(
             kpi: financialKpi,
-            selectedYear: _selectedYear,
+            selectedYear: selectedYear,
             isDark: isDark,
             cardBg: isDark ? AppColors.darkCard : Colors.white,
             borderColor: borderColor,
@@ -600,35 +547,55 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           ),
           const SizedBox(height: AppTokens.space16),
 
-          // Khối nội dung tương ứng của từng Tab
-          if (_selectedTabIndex == 0)
+          // Khối nội dung tương ứng của từng Tab (hỗ trợ lỗi & retry độc lập từng tab)
+          if (currentTabError != null)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.error_outline_rounded, size: 42, color: AppColors.danger),
+                    const SizedBox(height: 10),
+                    Text(currentTabError, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13.5)),
+                    const SizedBox(height: 14),
+                    AppButton(
+                      label: 'Thử lại',
+                      icon: Icons.refresh_rounded,
+                      onPressed: () => _controller.retryCurrentTab(token: token),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (selectedTabIndex == 0)
             FinancialMatrixView(
-              selectedYear: _selectedYear,
+              selectedYear: selectedYear,
               rows: financialRows,
-              isLoading: _isLoading,
+              isLoading: _controller.isTabLoading(0),
             )
-          else if (_selectedTabIndex == 1)
+          else if (selectedTabIndex == 1)
             StaffSalesMatrixView(
-              selectedYear: _selectedYear,
+              selectedYear: selectedYear,
               staffList: staffRows,
-              isLoading: _isLoading,
+              isLoading: _controller.isTabLoading(1),
             )
-          else if (_selectedTabIndex == 2)
+          else if (selectedTabIndex == 2)
             ProductSalesMatrixView(
-              selectedYear: _selectedYear,
-              years: _selectedProductYears,
+              selectedYear: selectedYear,
+              years: selectedCompareYears,
               quarterlyProducts: productQuarterlyRows,
               productList: productRows,
-              isLoading: _isLoading,
-              onPeriodChanged: (yrs) => _loadData(compareYearsOverride: yrs),
+              isLoading: _controller.isTabLoading(2),
+              onPeriodChanged: (yrs) => _controller.changeCompareYears(yrs, token: token),
             )
           else
             CategorySalesMatrixView(
-              selectedYear: _selectedYear,
-              threeYears: _selectedProductYears,
+              selectedYear: selectedYear,
+              threeYears: selectedCompareYears,
               categoryList: categoryRows,
-              isLoading: _isLoading,
-              onPeriodChanged: (yrs) => _loadData(compareYearsOverride: yrs),
+              isLoading: _controller.isTabLoading(3),
+              onPeriodChanged: (yrs) => _controller.changeCompareYears(yrs, token: token),
             ),
         ],
       ),

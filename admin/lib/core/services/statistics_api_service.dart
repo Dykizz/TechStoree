@@ -66,22 +66,88 @@ mixin StatisticsApiService on BaseApiService {
     final y = year ?? DateTime.now().year;
     return 'BaoCao_ThongKe_TongHop_$y.$fallbackExtension';
   }
-  /// GET /api/statistics/overview?year={year}&compareEndYear={compareEndYear}
-  Future<StatisticsOverviewData> getStatisticsOverview({
+  /// GET /api/statistics/years
+  Future<AvailableYearsData> getAvailableStatisticsYears({String? token}) async {
+    final data = await _getStatisticsJsonData('/statistics/years', token: token);
+    return AvailableYearsData.fromJson(data);
+  }
+
+  /// GET /api/statistics/financial?year={year}
+  Future<FinancialStatisticsData> getFinancialStatistics({
+    int? year,
+    String? token,
+  }) async {
+    final params = <String, String>{};
+    if (year != null) params['year'] = '$year';
+
+    final data = await _getStatisticsJsonData(
+      '/statistics/financial',
+      queryParams: params,
+      token: token,
+    );
+    return FinancialStatisticsData.fromJson(data);
+  }
+
+  /// GET /api/statistics/staff-sales?year={year}
+  Future<StaffSalesStatisticsData> getStaffSalesStatistics({
+    int? year,
+    String? token,
+  }) async {
+    final params = <String, String>{};
+    if (year != null) params['year'] = '$year';
+
+    final data = await _getStatisticsJsonData(
+      '/statistics/staff-sales',
+      queryParams: params,
+      token: token,
+    );
+    return StaffSalesStatisticsData.fromJson(data);
+  }
+
+  /// GET /api/statistics/products?year={year}&compareEndYear={compareEndYear}
+  Future<ProductStatisticsData> getProductStatistics({
     int? year,
     int? compareEndYear,
     String? token,
   }) async {
-    final queryParams = <String, String>{};
-    if (year != null) {
-      queryParams['year'] = year.toString();
-    }
-    if (compareEndYear != null) {
-      queryParams['compareEndYear'] = compareEndYear.toString();
-    }
+    final params = _buildPeriodParams(year: year, compareEndYear: compareEndYear);
+    final data = await _getStatisticsJsonData(
+      '/statistics/products',
+      queryParams: params,
+      token: token,
+    );
+    return ProductStatisticsData.fromJson(data);
+  }
 
-    final uri = Uri.parse('$baseUrl/statistics/overview').replace(
-      queryParameters: queryParams.isEmpty ? null : queryParams,
+  /// GET /api/statistics/categories?year={year}&compareEndYear={compareEndYear}
+  Future<CategorySalesStatisticsData> getCategoryStatistics({
+    int? year,
+    int? compareEndYear,
+    String? token,
+  }) async {
+    final params = _buildPeriodParams(year: year, compareEndYear: compareEndYear);
+    final data = await _getStatisticsJsonData(
+      '/statistics/categories',
+      queryParams: params,
+      token: token,
+    );
+    return CategorySalesStatisticsData.fromJson(data);
+  }
+
+  Map<String, String> _buildPeriodParams({int? year, int? compareEndYear}) {
+    final params = <String, String>{};
+    if (year != null) params['year'] = '$year';
+    if (compareEndYear != null) params['compareEndYear'] = '$compareEndYear';
+    return params;
+  }
+
+  Future<Map<String, dynamic>> _getStatisticsJsonData(
+    String path, {
+    Map<String, String>? queryParams,
+    String? token,
+  }) async {
+    final uri = Uri.parse('$baseUrl$path').replace(
+      queryParameters: (queryParams == null || queryParams.isEmpty) ? null : queryParams,
     );
 
     final response = await httpGet(uri, token: token);
@@ -89,7 +155,7 @@ mixin StatisticsApiService on BaseApiService {
       final decoded = json.decode(utf8.decode(response.bodyBytes));
       final data = decoded is Map<String, dynamic> ? decoded['data'] : null;
       if (data is Map<String, dynamic>) {
-        return StatisticsOverviewData.fromJson(data);
+        return data;
       }
       throw Exception('Dữ liệu thống kê trả về từ máy chủ không hợp lệ.');
     }
