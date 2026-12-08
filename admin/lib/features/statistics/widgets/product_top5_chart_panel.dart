@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_tokens.dart';
-import '../../../core/widgets/app_toggle_group.dart';
 import '../models/statistics_models.dart';
 
 class _ChartProductSeries {
@@ -26,14 +25,10 @@ class _ChartProductSeries {
 /// - Khi người dùng chọn 1 dòng trên bảng trái hoặc bấm 1 mục chú thích (Legend), biểu đồ cô lập sản phẩm đó;
 ///   bấm lại chính dòng/chú thích đó sẽ quay về xem toàn bộ Top 5.
 class ProductTop5ChartPanel extends StatelessWidget {
-  final bool isThreeYears;
-  final int selectedYear;
-  final List<int> threeYears;
+  final List<String> periodLabels;
+  final String groupBy;
   final List<ProductQuarterlySalesMatrixRow> quarterlyRows;
-  final List<ProductSalesMatrixRow> threeYearRows;
   final String? selectedProductName;
-  final int selectedQuarterScope; // 0 = 4 Quý, 1..4 = Q1..Q4
-  final ValueChanged<int> onQuarterScopeChanged;
   final ValueChanged<String?> onProductToggle;
   final bool isDark;
   final String entityLabel;
@@ -48,14 +43,10 @@ class ProductTop5ChartPanel extends StatelessWidget {
 
   const ProductTop5ChartPanel({
     super.key,
-    required this.isThreeYears,
-    required this.selectedYear,
-    required this.threeYears,
+    this.periodLabels = const ['Q1', 'Q2', 'Q3', 'Q4'],
+    this.groupBy = 'quarter',
     required this.quarterlyRows,
-    required this.threeYearRows,
     required this.selectedProductName,
-    required this.selectedQuarterScope,
-    required this.onQuarterScopeChanged,
     required this.onProductToggle,
     required this.isDark,
     this.entityLabel = 'sản phẩm',
@@ -82,21 +73,6 @@ class ProductTop5ChartPanel extends StatelessWidget {
     return '${name.substring(0, maxLen - 1)}…';
   }
 
-  double _quarterValue(ProductQuarterlySalesMatrixRow row, int q) {
-    switch (q) {
-      case 1:
-        return row.q1;
-      case 2:
-        return row.q2;
-      case 3:
-        return row.q3;
-      case 4:
-        return row.q4;
-      default:
-        return row.total;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final currencyFmt = NumberFormat.currency(
@@ -112,59 +88,36 @@ class ProductTop5ChartPanel extends StatelessWidget {
     final textSecondary =
         isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
-    final int y1 = threeYears.isNotEmpty ? threeYears[0] : 2024;
-    final int y2 = threeYears.length > 1 ? threeYears[1] : 2025;
-    final int y3 = threeYears.length > 2 ? threeYears[2] : 2026;
+    final List<String> activeGroupLabels = periodLabels.isNotEmpty
+        ? periodLabels
+        : const ['Q1', 'Q2', 'Q3', 'Q4'];
+
+    List<double> rowValues(ProductQuarterlySalesMatrixRow r) {
+      if (r.periodValues.length == activeGroupLabels.length) {
+        return r.periodValues;
+      }
+      return [r.q1, r.q2, r.q3, r.q4];
+    }
 
     // 1. Tính tổng doanh thu của toàn bộ danh sách đang lọc
-    final double totalFilteredRevenue = isThreeYears
-        ? threeYearRows.fold<double>(0.0, (s, r) => s + r.total)
-        : quarterlyRows.fold<double>(
-            0.0,
-            (s, r) => s + _quarterValue(r, selectedQuarterScope),
-          );
+    final double totalFilteredRevenue =
+        quarterlyRows.fold<double>(0.0, (s, r) => s + r.total);
 
     // 2. Xác định danh sách Top 5 (hoặc mục đơn đang chọn)
-    final bool isSingleQuarterView =
-        !isThreeYears && selectedQuarterScope >= 1 && selectedQuarterScope <= 4;
-
-    List<_ChartProductSeries> top5Series = [];
-    if (isThreeYears) {
-      final sorted = List<ProductSalesMatrixRow>.from(threeYearRows)
-        ..sort((a, b) => b.total.compareTo(a.total));
-      final top = sorted.where((r) => r.total > 0).take(5).toList();
-      for (int i = 0; i < top.length; i++) {
-        final r = top[i];
-        top5Series.add(
-          _ChartProductSeries(
-            name: r.productName,
-            values: [r.y2024, r.y2025, r.y2026],
-            total: r.total,
-            color: _palette[i % _palette.length],
-          ),
-        );
-      }
-    } else {
-      final sorted = List<ProductQuarterlySalesMatrixRow>.from(quarterlyRows)
-        ..sort(
-          (a, b) => _quarterValue(b, selectedQuarterScope)
-              .compareTo(_quarterValue(a, selectedQuarterScope)),
-        );
-      final top = sorted
-          .where((r) => _quarterValue(r, selectedQuarterScope) > 0)
-          .take(5)
-          .toList();
-      for (int i = 0; i < top.length; i++) {
-        final r = top[i];
-        top5Series.add(
-          _ChartProductSeries(
-            name: r.productName,
-            values: [r.q1, r.q2, r.q3, r.q4],
-            total: _quarterValue(r, selectedQuarterScope),
-            color: _palette[i % _palette.length],
-          ),
-        );
-      }
+    final List<_ChartProductSeries> top5Series = [];
+    final sorted = List<ProductQuarterlySalesMatrixRow>.from(quarterlyRows)
+      ..sort((a, b) => b.total.compareTo(a.total));
+    final top = sorted.where((r) => r.total > 0).take(5).toList();
+    for (int i = 0; i < top.length; i++) {
+      final r = top[i];
+      top5Series.add(
+        _ChartProductSeries(
+          name: r.productName,
+          values: rowValues(r),
+          total: r.total,
+          color: _palette[i % _palette.length],
+        ),
+      );
     }
 
     // Kiểm tra có đang chọn riêng 1 sản phẩm từ bảng trái hay không
@@ -173,25 +126,14 @@ class ProductTop5ChartPanel extends StatelessWidget {
       final inTop = top5Series.where((s) => s.name == selectedProductName);
       if (inTop.isNotEmpty) {
         focusedSeries = inTop.first;
-      } else if (isThreeYears) {
-        final match = threeYearRows.where((r) => r.productName == selectedProductName);
-        if (match.isNotEmpty) {
-          final r = match.first;
-          focusedSeries = _ChartProductSeries(
-            name: r.productName,
-            values: [r.y2024, r.y2025, r.y2026],
-            total: r.total,
-            color: AppColors.primary,
-          );
-        }
       } else {
         final match = quarterlyRows.where((r) => r.productName == selectedProductName);
         if (match.isNotEmpty) {
           final r = match.first;
           focusedSeries = _ChartProductSeries(
             name: r.productName,
-            values: [r.q1, r.q2, r.q3, r.q4],
-            total: _quarterValue(r, selectedQuarterScope),
+            values: rowValues(r),
+            total: r.total,
             color: AppColors.primary,
           );
         }
@@ -209,15 +151,12 @@ class ProductTop5ChartPanel extends StatelessWidget {
         ? (kpiRevenue / totalFilteredRevenue) * 100
         : 0.0;
 
-    final String headerTitle = isThreeYears
-        ? 'Doanh Thu Top 5 ($y1 – $y3)'
-        : (isSingleQuarterView
-            ? 'Doanh Thu Top 5 — Quý $selectedQuarterScope/$selectedYear'
-            : 'Doanh Thu Top 5 Theo Quý');
-
-    final String headerSubtitle = focusedSeries != null
-        ? 'Đang xem riêng: ${focusedSeries.name}'
-        : 'Tất cả $entityLabel trong Top 5';
+    final String groupLabelVi = switch (groupBy) {
+      'year' => 'Năm',
+      'month' => 'Tháng',
+      _ => 'Quý',
+    };
+    final String headerTitle = 'Doanh Thu Top 5 Theo $groupLabelVi';
 
     return Container(
       key: const ValueKey('product_top5_chart_panel'),
@@ -240,60 +179,17 @@ class ProductTop5ChartPanel extends StatelessWidget {
               color: textPrimary,
             ),
           ),
-          const SizedBox(height: 3),
-          Text(
-            headerSubtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: focusedSeries != null
-                  ? AppColors.primary
-                  : const Color(0xFFB91C1C),
-            ),
-          ),
-
-          // Pill chọn góc nhìn 4 Quý / Q1 / Q2 / Q3 / Q4 (khi ở chế độ 4 Quý)
-          if (!isThreeYears) ...[
-            const SizedBox(height: 12),
-            AppToggleGroup<int>(
-              value: selectedQuarterScope,
-              isDark: isDark,
-              compact: true,
-              items: const [
-                AppToggleGroupItem<int>(
-                  key: ValueKey('product_chart_scope_all'),
-                  value: 0,
-                  label: '4 Quý',
-                  accentColor: AppColors.primary,
-                ),
-                AppToggleGroupItem<int>(
-                  key: ValueKey('product_chart_scope_q1'),
-                  value: 1,
-                  label: 'Q1',
-                  accentColor: AppColors.primary,
-                ),
-                AppToggleGroupItem<int>(
-                  key: ValueKey('product_chart_scope_q2'),
-                  value: 2,
-                  label: 'Q2',
-                  accentColor: AppColors.primary,
-                ),
-                AppToggleGroupItem<int>(
-                  key: ValueKey('product_chart_scope_q3'),
-                  value: 3,
-                  label: 'Q3',
-                  accentColor: AppColors.primary,
-                ),
-                AppToggleGroupItem<int>(
-                  key: ValueKey('product_chart_scope_q4'),
-                  value: 4,
-                  label: 'Q4',
-                  accentColor: AppColors.primary,
-                ),
-              ],
-              onChanged: onQuarterScopeChanged,
+          if (focusedSeries != null) ...[
+            const SizedBox(height: 3),
+            Text(
+              'Đang xem riêng: ${focusedSeries.name}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primary,
+              ),
             ),
           ],
 
@@ -392,20 +288,10 @@ class ProductTop5ChartPanel extends StatelessWidget {
                 ),
               ),
             )
-          else if (isSingleQuarterView && focusedSeries == null)
-            _buildSingleQuarterBarChart(
-              series: displayedSeries,
-              quarter: selectedQuarterScope,
-              currencyFmt: currencyFmt,
-              textSecondary: textSecondary,
-              borderColor: borderColor,
-            )
           else
             _buildGroupedBarChart(
               series: displayedSeries,
-              groupLabels: isThreeYears
-                  ? ['$y1', '$y2', '$y3']
-                  : const ['Q1', 'Q2', 'Q3', 'Q4'],
+              groupLabels: activeGroupLabels,
               currencyFmt: currencyFmt,
               textSecondary: textSecondary,
               borderColor: borderColor,
@@ -498,7 +384,16 @@ class ProductTop5ChartPanel extends StatelessWidget {
         ),
         SizedBox(
           height: 255,
-          child: BarChart(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final minChartWidth = groupLabels.length > 5
+                  ? math.max(constraints.maxWidth, groupLabels.length * 74.0)
+                  : constraints.maxWidth;
+
+              final barChart = SizedBox(
+                width: minChartWidth,
+                height: 255,
+                child: BarChart(
             BarChartData(
               alignment: BarChartAlignment.spaceAround,
               maxY: chartMaxY,
@@ -608,152 +503,17 @@ class ProductTop5ChartPanel extends StatelessWidget {
                 );
               }),
             ),
-          ),
-        ),
-      ],
-    );
-  }
+                ),
+              );
 
-  /// Biểu đồ cột đơn 5 sản phẩm cho 1 quý cụ thể (Q1 / Q2 / Q3 / Q4).
-  Widget _buildSingleQuarterBarChart({
-    required List<_ChartProductSeries> series,
-    required int quarter,
-    required NumberFormat currencyFmt,
-    required Color textSecondary,
-    required Color borderColor,
-  }) {
-    final double rawMax = series.fold<double>(
-      0.0,
-      (m, s) => s.total > m ? s.total : m,
-    );
-    final scale = _resolveScale(rawMax);
-    final scaledMax = rawMax > 0 ? (rawMax / scale.divisor) : 1.0;
-    final chartMaxY = (scaledMax * 1.18).ceilToDouble().clamp(1.0, double.infinity);
-    final interval = math.max(1.0, (chartMaxY / 4).ceilToDouble());
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Text(
-            'Đơn vị: ${scale.unitLabel}',
-            style: TextStyle(fontSize: 10.5, color: textSecondary),
-          ),
-        ),
-        SizedBox(
-          height: 255,
-          child: BarChart(
-            BarChartData(
-              alignment: BarChartAlignment.spaceAround,
-              maxY: chartMaxY,
-              gridData: FlGridData(
-                show: true,
-                drawVerticalLine: false,
-                horizontalInterval: interval,
-                getDrawingHorizontalLine: (_) => FlLine(
-                  color: borderColor.withValues(alpha: isDark ? 0.4 : 0.7),
-                  strokeWidth: 1,
-                ),
-              ),
-              borderData: FlBorderData(show: false),
-              barTouchData: BarTouchData(
-                enabled: true,
-                touchTooltipData: BarTouchTooltipData(
-                  tooltipBorderRadius: BorderRadius.circular(8),
-                  tooltipPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  getTooltipColor: (_) =>
-                      isDark ? const Color(0xFF0F172A) : const Color(0xFF1E293B),
-                  getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                    if (groupIndex < 0 || groupIndex >= series.length) return null;
-                    final s = series[groupIndex];
-                    return BarTooltipItem(
-                      '${s.name}\n',
-                      const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 11.5,
-                      ),
-                      children: [
-                        TextSpan(
-                          text: 'Q$quarter: ${currencyFmt.format(s.total)}',
-                          style: const TextStyle(
-                            color: Color(0xFF93C5FD),
-                            fontWeight: FontWeight.w600,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-              titlesData: FlTitlesData(
-                topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                leftTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 38,
-                    interval: interval,
-                    getTitlesWidget: (val, meta) {
-                      if (val > chartMaxY) return const SizedBox.shrink();
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: Text(
-                          _formatAxisTick(val),
-                          textAlign: TextAlign.right,
-                          style: TextStyle(fontSize: 10.5, color: textSecondary),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                bottomTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 32,
-                    getTitlesWidget: (val, meta) {
-                      final idx = val.toInt();
-                      if (idx < 0 || idx >= series.length) {
-                        return const SizedBox.shrink();
-                      }
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: SizedBox(
-                          width: 68,
-                          child: Text(
-                            _shortName(series[idx].name, maxLen: 11),
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              color: textSecondary,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-              barGroups: List.generate(series.length, (idx) {
-                final s = series[idx];
-                return BarChartGroupData(
-                  x: idx,
-                  barRods: [
-                    BarChartRodData(
-                      toY: s.total / scale.divisor,
-                      color: s.color,
-                      width: 24,
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-                    ),
-                  ],
+              if (minChartWidth > constraints.maxWidth) {
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: barChart,
                 );
-              }),
-            ),
+              }
+              return barChart;
+            },
           ),
         ),
       ],

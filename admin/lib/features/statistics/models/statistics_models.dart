@@ -43,6 +43,7 @@ class FinancialMatrixRow {
   final double q2;
   final double q3;
   final double q4;
+  final List<double> periodValues;
   final bool isProfit;
 
   const FinancialMatrixRow({
@@ -51,11 +52,14 @@ class FinancialMatrixRow {
     required this.q2,
     required this.q3,
     required this.q4,
+    this.periodValues = const [],
     this.isProfit = false,
   });
 
   String get metricName => metricType.displayName;
-  double get total => q1 + q2 + q3 + q4;
+  double get total => periodValues.isNotEmpty
+      ? periodValues.fold(0.0, (a, b) => a + b)
+      : (q1 + q2 + q3 + q4);
 }
 
 /// Dòng số liệu thống kê doanh số nhân viên (Bảng b)
@@ -67,6 +71,7 @@ class StaffSalesMatrixRow {
   final double q2;
   final double q3;
   final double q4;
+  final List<double> periodValues;
 
   const StaffSalesMatrixRow({
     required this.staffCode,
@@ -76,9 +81,12 @@ class StaffSalesMatrixRow {
     required this.q2,
     required this.q3,
     required this.q4,
+    this.periodValues = const [],
   });
 
-  double get total => q1 + q2 + q3 + q4;
+  double get total => periodValues.isNotEmpty
+      ? periodValues.fold(0.0, (a, b) => a + b)
+      : (q1 + q2 + q3 + q4);
 }
 
 /// Dòng số liệu thống kê doanh số sản phẩm qua các năm (Bảng c)
@@ -142,6 +150,7 @@ class ProductQuarterlySalesMatrixRow {
   final double q2;
   final double q3;
   final double q4;
+  final List<double> periodValues;
 
   const ProductQuarterlySalesMatrixRow({
     required this.productCode,
@@ -153,9 +162,12 @@ class ProductQuarterlySalesMatrixRow {
     required this.q2,
     required this.q3,
     required this.q4,
+    this.periodValues = const [],
   });
 
-  double get total => q1 + q2 + q3 + q4;
+  double get total => periodValues.isNotEmpty
+      ? periodValues.fold(0.0, (a, b) => a + b)
+      : (q1 + q2 + q3 + q4);
 }
 
 /// Dòng số liệu thống kê doanh số theo Loại sản phẩm (Tab 4 - Danh mục)
@@ -173,6 +185,7 @@ class CategorySalesMatrixRow {
   final double y2026;
   final double totalQuarterly;
   final double total3Years;
+  final List<double> periodValues;
   final double sharePercentage; // % Đóng góp doanh thu
 
   const CategorySalesMatrixRow({
@@ -189,8 +202,13 @@ class CategorySalesMatrixRow {
     required this.y2026,
     required this.totalQuarterly,
     required this.total3Years,
+    this.periodValues = const [],
     required this.sharePercentage,
   });
+
+  double get periodTotal => periodValues.isNotEmpty
+      ? periodValues.fold(0.0, (a, b) => a + b)
+      : totalQuarterly;
 }
 
 /// Một sản phẩm trong Top 5 bán chạy nhất theo từng quý (Tab 5 - Top 5 SP theo quý)
@@ -229,11 +247,19 @@ class AvailableYearsData {
 /// Dữ liệu thống kê tài chính từ `GET /api/statistics/financial`
 class FinancialStatisticsData {
   final int year;
+  final int fromYear;
+  final int toYear;
+  final String groupBy;
+  final List<String> periodLabels;
   final FinancialSummaryKpi kpi;
   final List<FinancialMatrixRow> rows;
 
   const FinancialStatisticsData({
     required this.year,
+    this.fromYear = 2026,
+    this.toYear = 2026,
+    this.groupBy = 'quarter',
+    this.periodLabels = const ['Q1', 'Q2', 'Q3', 'Q4'],
     required this.kpi,
     required this.rows,
   });
@@ -242,6 +268,10 @@ class FinancialStatisticsData {
     final y = year ?? DateTime.now().year;
     return FinancialStatisticsData(
       year: y,
+      fromYear: y,
+      toYear: y,
+      groupBy: 'quarter',
+      periodLabels: const ['Q1', 'Q2', 'Q3', 'Q4'],
       kpi: const FinancialSummaryKpi(
         totalRevenue: 0,
         totalExpense: 0,
@@ -260,9 +290,14 @@ class FinancialStatisticsData {
     final kpiMap = json['kpi'] is Map<String, dynamic>
         ? json['kpi'] as Map<String, dynamic>
         : const <String, dynamic>{};
+    final labels = _parseStringList(json['periodLabels']);
 
     return FinancialStatisticsData(
       year: parsedYear,
+      fromYear: JsonParseHelper.parseInt(json['fromYear'], parsedYear),
+      toYear: JsonParseHelper.parseInt(json['toYear'], parsedYear),
+      groupBy: json['groupBy']?.toString() ?? 'quarter',
+      periodLabels: labels.isNotEmpty ? labels : const ['Q1', 'Q2', 'Q3', 'Q4'],
       kpi: _parseFinancialKpi(kpiMap),
       rows: _parseFinancialRows(json['rows']),
     );
@@ -272,13 +307,30 @@ class FinancialStatisticsData {
 /// Dữ liệu thống kê doanh số nhân viên từ `GET /api/statistics/staff-sales`
 class StaffSalesStatisticsData {
   final int year;
+  final int fromYear;
+  final int toYear;
+  final String groupBy;
+  final List<String> periodLabels;
   final List<StaffSalesMatrixRow> rows;
 
-  const StaffSalesStatisticsData({required this.year, required this.rows});
+  const StaffSalesStatisticsData({
+    required this.year,
+    this.fromYear = 2026,
+    this.toYear = 2026,
+    this.groupBy = 'quarter',
+    this.periodLabels = const ['Q1', 'Q2', 'Q3', 'Q4'],
+    required this.rows,
+  });
 
   factory StaffSalesStatisticsData.fromJson(Map<String, dynamic> json) {
+    final parsedYear = JsonParseHelper.parseInt(json['year'], DateTime.now().year);
+    final labels = _parseStringList(json['periodLabels']);
     return StaffSalesStatisticsData(
-      year: JsonParseHelper.parseInt(json['year'], DateTime.now().year),
+      year: parsedYear,
+      fromYear: JsonParseHelper.parseInt(json['fromYear'], parsedYear),
+      toYear: JsonParseHelper.parseInt(json['toYear'], parsedYear),
+      groupBy: json['groupBy']?.toString() ?? 'quarter',
+      periodLabels: labels.isNotEmpty ? labels : const ['Q1', 'Q2', 'Q3', 'Q4'],
       rows: _parseStaffRows(json['rows']),
     );
   }
@@ -287,12 +339,22 @@ class StaffSalesStatisticsData {
 /// Dữ liệu thống kê doanh số sản phẩm từ `GET /api/statistics/products`
 class ProductStatisticsData {
   final int year;
+  final int fromYear;
+  final int toYear;
+  final String groupBy;
+  final List<String> periodLabels;
+  final List<String> availableCategories;
   final List<int> compareYears;
   final List<ProductQuarterlySalesMatrixRow> quarterlySales;
   final List<ProductSalesMatrixRow> threeYearSales;
 
   const ProductStatisticsData({
     required this.year,
+    this.fromYear = 2026,
+    this.toYear = 2026,
+    this.groupBy = 'quarter',
+    this.periodLabels = const ['Q1', 'Q2', 'Q3', 'Q4'],
+    this.availableCategories = const [],
     required this.compareYears,
     required this.quarterlySales,
     required this.threeYearSales,
@@ -301,9 +363,16 @@ class ProductStatisticsData {
   factory ProductStatisticsData.fromJson(Map<String, dynamic> json) {
     final parsedYear = JsonParseHelper.parseInt(json['year'], DateTime.now().year);
     final compareYears = _parseIntList(json['compareYears']);
+    final labels = _parseStringList(json['periodLabels']);
+    final categories = _parseStringList(json['availableCategories']);
 
     return ProductStatisticsData(
       year: parsedYear,
+      fromYear: JsonParseHelper.parseInt(json['fromYear'], parsedYear),
+      toYear: JsonParseHelper.parseInt(json['toYear'], parsedYear),
+      groupBy: json['groupBy']?.toString() ?? 'quarter',
+      periodLabels: labels.isNotEmpty ? labels : const ['Q1', 'Q2', 'Q3', 'Q4'],
+      availableCategories: categories,
       compareYears: compareYears.length == 3
           ? compareYears
           : [parsedYear - 2, parsedYear - 1, parsedYear],
@@ -316,11 +385,19 @@ class ProductStatisticsData {
 /// Dữ liệu thống kê doanh số danh mục từ `GET /api/statistics/categories`
 class CategorySalesStatisticsData {
   final int year;
+  final int fromYear;
+  final int toYear;
+  final String groupBy;
+  final List<String> periodLabels;
   final List<int> compareYears;
   final List<CategorySalesMatrixRow> rows;
 
   const CategorySalesStatisticsData({
     required this.year,
+    this.fromYear = 2026,
+    this.toYear = 2026,
+    this.groupBy = 'quarter',
+    this.periodLabels = const ['Q1', 'Q2', 'Q3', 'Q4'],
     required this.compareYears,
     required this.rows,
   });
@@ -328,9 +405,14 @@ class CategorySalesStatisticsData {
   factory CategorySalesStatisticsData.fromJson(Map<String, dynamic> json) {
     final parsedYear = JsonParseHelper.parseInt(json['year'], DateTime.now().year);
     final compareYears = _parseIntList(json['compareYears']);
+    final labels = _parseStringList(json['periodLabels']);
 
     return CategorySalesStatisticsData(
       year: parsedYear,
+      fromYear: JsonParseHelper.parseInt(json['fromYear'], parsedYear),
+      toYear: JsonParseHelper.parseInt(json['toYear'], parsedYear),
+      groupBy: json['groupBy']?.toString() ?? 'quarter',
+      periodLabels: labels.isNotEmpty ? labels : const ['Q1', 'Q2', 'Q3', 'Q4'],
       compareYears: compareYears.length == 3
           ? compareYears
           : [parsedYear - 2, parsedYear - 1, parsedYear],
@@ -342,6 +424,16 @@ class CategorySalesStatisticsData {
 List<int> _parseIntList(dynamic raw) {
   if (raw is! List) return const [];
   return raw.map((e) => JsonParseHelper.parseInt(e)).where((y) => y > 0).toList();
+}
+
+List<String> _parseStringList(dynamic raw) {
+  if (raw is! List) return const [];
+  return raw.map((e) => e.toString()).toList();
+}
+
+List<double> _parseDoubleList(dynamic raw) {
+  if (raw is! List) return const [];
+  return raw.map((e) => JsonParseHelper.parseDouble(e)).toList();
 }
 
 FinancialMetricType _parseMetricType(String? raw) {
@@ -381,6 +473,7 @@ List<FinancialMatrixRow> _parseFinancialRows(dynamic raw) {
       q2: JsonParseHelper.parseDouble(m['q2']),
       q3: JsonParseHelper.parseDouble(m['q3']),
       q4: JsonParseHelper.parseDouble(m['q4']),
+      periodValues: _parseDoubleList(m['periodValues']),
       isProfit: JsonParseHelper.parseBool(m['isProfit']),
     ),
   );
@@ -397,6 +490,7 @@ List<StaffSalesMatrixRow> _parseStaffRows(dynamic raw) {
       q2: JsonParseHelper.parseDouble(m['q2']),
       q3: JsonParseHelper.parseDouble(m['q3']),
       q4: JsonParseHelper.parseDouble(m['q4']),
+      periodValues: _parseDoubleList(m['periodValues']),
     ),
   );
 }
@@ -414,6 +508,7 @@ List<ProductQuarterlySalesMatrixRow> _parseProductQuarterlyRows(dynamic raw) {
       q2: JsonParseHelper.parseDouble(m['q2']),
       q3: JsonParseHelper.parseDouble(m['q3']),
       q4: JsonParseHelper.parseDouble(m['q4']),
+      periodValues: _parseDoubleList(m['periodValues']),
     ),
   );
 }
@@ -451,6 +546,7 @@ List<CategorySalesMatrixRow> _parseCategoryRows(dynamic raw) {
       y2026: JsonParseHelper.parseDouble(m['y3']),
       totalQuarterly: JsonParseHelper.parseDouble(m['totalQuarterly']),
       total3Years: JsonParseHelper.parseDouble(m['total3Years']),
+      periodValues: _parseDoubleList(m['periodValues']),
       sharePercentage: JsonParseHelper.parseDouble(m['sharePercentage']),
     ),
   );

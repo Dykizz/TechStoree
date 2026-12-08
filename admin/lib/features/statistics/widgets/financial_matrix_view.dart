@@ -9,13 +9,19 @@ import '../models/statistics_models.dart';
 import 'financial_performance_chart.dart';
 
 class FinancialMatrixView extends StatelessWidget {
-  final int selectedYear;
+  final int fromYear;
+  final int toYear;
+  final String groupBy;
+  final List<String> periodLabels;
   final List<FinancialMatrixRow> rows;
   final bool isLoading;
 
   const FinancialMatrixView({
     super.key,
-    required this.selectedYear,
+    required this.fromYear,
+    required this.toYear,
+    this.groupBy = 'quarter',
+    this.periodLabels = const ['Q1', 'Q2', 'Q3', 'Q4'],
     required this.rows,
     this.isLoading = false,
   });
@@ -50,38 +56,26 @@ class FinancialMatrixView extends StatelessWidget {
       ),
     );
 
+    final activeLabels = periodLabels.isNotEmpty
+        ? periodLabels
+        : const ['Quý 1', 'Quý 2', 'Quý 3', 'Quý 4'];
+
+    List<double> rowValues(FinancialMatrixRow r) {
+      if (r.periodValues.length == activeLabels.length) {
+        return r.periodValues;
+      }
+      return [r.q1, r.q2, r.q3, r.q4];
+    }
+
+    final revValues = rowValues(revRow);
+    final profitValues = rowValues(profitRow);
     final totalRev = revRow.total;
     final netProfit = profitRow.total;
-
-    final marginQ1 = revRow.q1 > 0 ? (profitRow.q1 / revRow.q1) * 100 : 0.0;
-    final marginQ2 = revRow.q2 > 0 ? (profitRow.q2 / revRow.q2) * 100 : 0.0;
-    final marginQ3 = revRow.q3 > 0 ? (profitRow.q3 / revRow.q3) * 100 : 0.0;
-    final marginQ4 = revRow.q4 > 0 ? (profitRow.q4 / revRow.q4) * 100 : 0.0;
     final marginTotal = totalRev > 0 ? (netProfit / totalRev) * 100 : 0.0;
 
-    return SmoothLoadingWrapper(
-      isLoading: isLoading,
-      hasData: rows.isNotEmpty,
-      initialMinHeight: 420,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-        // 1. Biểu đồ cột nhóm Hoạt động kinh doanh 4 Quý (Thu - Chi - Lãi)
-        FinancialPerformanceChart(
-          rows: rows,
-          selectedYear: selectedYear,
-          isDark: isDark,
-          cardBg: cardBg,
-          borderColor: cardBorder,
-          textPrimary: textPrimary,
-          textSecondary: textSecondary,
-        ),
-        const SizedBox(height: AppTokens.space16),
-
-        // 2. Bảng Ma trận Kế toán Doanh thu - Chi phí - Lợi nhuận (Bảng a)
-        DataTableContainer(
-          isScrollableTable: true,
-          child: DataTable(
+    final Widget leftTablePanel = DataTableContainer(
+      isScrollableTable: true,
+      child: DataTable(
             showCheckboxColumn: false,
             headingRowHeight: 46,
             dataRowMinHeight: 52,
@@ -93,36 +87,19 @@ class FinancialMatrixView extends StatelessWidget {
             columns: [
               DataColumn(
                 label: Text(
-                  'Chỉ tiêu tài chính (Năm $selectedYear)',
+                  fromYear == toYear
+                      ? 'Chỉ tiêu tài chính (Năm $toYear)'
+                      : 'Chỉ tiêu tài chính ($fromYear – $toYear)',
                   style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13),
                 ),
               ),
-              DataColumn(
-                numeric: true,
-                label: Text(
-                  'Quý 1',
-                  style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13),
-                ),
-              ),
-              DataColumn(
-                numeric: true,
-                label: Text(
-                  'Quý 2',
-                  style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13),
-                ),
-              ),
-              DataColumn(
-                numeric: true,
-                label: Text(
-                  'Quý 3',
-                  style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13),
-                ),
-              ),
-              DataColumn(
-                numeric: true,
-                label: Text(
-                  'Quý 4',
-                  style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13),
+              ...activeLabels.map(
+                (label) => DataColumn(
+                  numeric: true,
+                  label: Text(
+                    label,
+                    style: TextStyle(fontWeight: FontWeight.bold, color: textPrimary, fontSize: 13),
+                  ),
                 ),
               ),
               DataColumn(
@@ -201,43 +178,15 @@ class FinancialMatrixView extends StatelessWidget {
                         ),
                       ),
                     ),
-                    DataCell(
-                      Text(
-                        NumberDisplayFormatter.format(row.q1),
-                        style: TextStyle(
-                          fontWeight: isProfit ? FontWeight.bold : FontWeight.normal,
-                          color: profitColor,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                    DataCell(
-                      Text(
-                        NumberDisplayFormatter.format(row.q2),
-                        style: TextStyle(
-                          fontWeight: isProfit ? FontWeight.bold : FontWeight.normal,
-                          color: profitColor,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                    DataCell(
-                      Text(
-                        NumberDisplayFormatter.format(row.q3),
-                        style: TextStyle(
-                          fontWeight: isProfit ? FontWeight.bold : FontWeight.normal,
-                          color: profitColor,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                    DataCell(
-                      Text(
-                        NumberDisplayFormatter.format(row.q4),
-                        style: TextStyle(
-                          fontWeight: isProfit ? FontWeight.bold : FontWeight.normal,
-                          color: profitColor,
-                          fontSize: 13,
+                    ...rowValues(row).map(
+                      (val) => DataCell(
+                        Text(
+                          NumberDisplayFormatter.format(val),
+                          style: TextStyle(
+                            fontWeight: isProfit ? FontWeight.bold : FontWeight.normal,
+                            color: profitColor,
+                            fontSize: 13,
+                          ),
                         ),
                       ),
                     ),
@@ -299,10 +248,17 @@ class FinancialMatrixView extends StatelessWidget {
                       ),
                     ),
                   ),
-                  DataCell(Text('${marginQ1.toStringAsFixed(1)}%', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: textSecondary))),
-                  DataCell(Text('${marginQ2.toStringAsFixed(1)}%', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: textSecondary))),
-                  DataCell(Text('${marginQ3.toStringAsFixed(1)}%', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: textSecondary))),
-                  DataCell(Text('${marginQ4.toStringAsFixed(1)}%', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: textSecondary))),
+                  ...List.generate(activeLabels.length, (i) {
+                    final rv = i < revValues.length ? revValues[i] : 0.0;
+                    final pv = i < profitValues.length ? profitValues[i] : 0.0;
+                    final m = rv > 0 ? (pv / rv) * 100 : 0.0;
+                    return DataCell(
+                      Text(
+                        '${m.toStringAsFixed(1)}%',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: textSecondary),
+                      ),
+                    );
+                  }),
                   DataCell(
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -321,16 +277,46 @@ class FinancialMatrixView extends StatelessWidget {
               ),
             ],
           ),
+        );
+
+    final Widget rightChartPanel = FinancialPerformanceChart(
+      rows: rows,
+      periodLabels: activeLabels,
+      fromYear: fromYear,
+      toYear: toYear,
+      groupBy: groupBy,
+      isDark: isDark,
+      cardBg: cardBg,
+      borderColor: cardBorder,
+      textPrimary: textPrimary,
+      textSecondary: textSecondary,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Nội dung chính chia đôi 2 cột ngang (55% Bảng ma trận | 45% Biểu đồ)
+        SmoothLoadingWrapper(
+          isLoading: isLoading,
+          hasData: rows.isNotEmpty,
+          initialMinHeight: 420,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 11, child: leftTablePanel),
+              const SizedBox(width: AppTokens.space16),
+              Expanded(flex: 9, child: rightChartPanel),
+            ],
+          ),
         ),
         const SizedBox(height: AppTokens.space16),
 
-        // 3. Chú thích kế toán
+        // Chú thích kế toán
         Text(
           '* Ghi chú: Lợi nhuận gộp = Doanh thu bán hàng (loại CANCELLED/RETURNED) - Giá vốn hàng bán COGS (tính theo giá vốn bình quân gia quyền snapshot trên OrderItem lúc bán). Chi phí nhập kho (PO) phản ánh dòng tiền chi nhập hàng thực tế theo phiếu COMPLETED.',
           style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: textSecondary),
         ),
       ],
-      ),
     );
   }
 }

@@ -7,7 +7,10 @@ import '../models/statistics_models.dart';
 
 class FinancialPerformanceChart extends StatefulWidget {
   final List<FinancialMatrixRow> rows;
-  final int selectedYear;
+  final List<String> periodLabels;
+  final int fromYear;
+  final int toYear;
+  final String groupBy;
   final bool isDark;
   final Color cardBg;
   final Color borderColor;
@@ -17,7 +20,10 @@ class FinancialPerformanceChart extends StatefulWidget {
   const FinancialPerformanceChart({
     super.key,
     required this.rows,
-    required this.selectedYear,
+    this.periodLabels = const ['Q1', 'Q2', 'Q3', 'Q4'],
+    required this.fromYear,
+    required this.toYear,
+    this.groupBy = 'quarter',
     required this.isDark,
     required this.cardBg,
     required this.borderColor,
@@ -71,16 +77,31 @@ class _FinancialPerformanceChartState extends State<FinancialPerformanceChart> {
       ),
     );
 
+    final activeLabels = widget.periodLabels.isNotEmpty
+        ? widget.periodLabels
+        : const ['Q1', 'Q2', 'Q3', 'Q4'];
+    final periodCount = activeLabels.length;
+
+    List<double> toMillions(FinancialMatrixRow row) {
+      final raw = row.periodValues.length == periodCount
+          ? row.periodValues
+          : [row.q1, row.q2, row.q3, row.q4];
+      return List<double>.generate(
+        periodCount,
+        (i) => (i < raw.length ? raw[i] : 0.0) / 1000000,
+      );
+    }
+
     // Chuyển đổi sang đơn vị Triệu VNĐ (M)
-    final qRevs = [revRow.q1 / 1000000, revRow.q2 / 1000000, revRow.q3 / 1000000, revRow.q4 / 1000000];
-    final qExps = [expRow.q1 / 1000000, expRow.q2 / 1000000, expRow.q3 / 1000000, expRow.q4 / 1000000];
-    final qProfits = [profitRow.q1 / 1000000, profitRow.q2 / 1000000, profitRow.q3 / 1000000, profitRow.q4 / 1000000];
+    final qRevs = toMillions(revRow);
+    final qExps = toMillions(expRow);
+    final qProfits = toMillions(profitRow);
 
     // Xác định giá trị cực đại dương và cực đại âm
     double maxPositive = 1.0;
     double maxNegative = 0.0;
 
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < periodCount; i++) {
       if (qRevs[i] > maxPositive) maxPositive = qRevs[i];
       if (qExps[i] > maxPositive) maxPositive = qExps[i];
       if (qProfits[i] > maxPositive) maxPositive = qProfits[i];
@@ -90,7 +111,14 @@ class _FinancialPerformanceChartState extends State<FinancialPerformanceChart> {
     }
 
     final scale = _calculateYAxisScale(maxPositive, maxNegative);
-    final quarterLabels = ['Quý 1', 'Quý 2', 'Quý 3', 'Quý 4'];
+    final rangeText = widget.fromYear == widget.toYear
+        ? 'Năm ${widget.toYear}'
+        : '${widget.fromYear} – ${widget.toYear}';
+    final groupText = switch (widget.groupBy) {
+      'year' => 'Theo năm',
+      'month' => 'Theo tháng',
+      _ => 'Theo quý',
+    };
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -118,7 +146,7 @@ class _FinancialPerformanceChartState extends State<FinancialPerformanceChart> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Biểu đồ Hoạt động kinh doanh 4 Quý (Năm ${widget.selectedYear})',
+                      'Biểu đồ Hoạt động kinh doanh ($groupText • $rangeText)',
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: widget.textPrimary),
                     ),
                     const SizedBox(height: 6),
@@ -159,163 +187,179 @@ class _FinancialPerformanceChartState extends State<FinancialPerformanceChart> {
           const SizedBox(height: 18),
 
           // Bar Chart kết hợp cả 3 cột (Thu, Chi, Lợi nhuận) và hỗ trợ giá trị âm
-          SizedBox(
-            height: 250,
-            child: BarChart(
-              BarChartData(
-                minY: scale.minY,
-                maxY: scale.maxY,
-                barTouchData: BarTouchData(
-                  touchTooltipData: BarTouchTooltipData(
-                    getTooltipColor: (_) => widget.isDark ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
-                    tooltipBorder: BorderSide(color: widget.borderColor.withValues(alpha: 0.5), width: 1),
-                    getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                      final qName = quarterLabels[group.x.toInt()];
-                      String label;
-                      double rawVal;
-                      Color itemColor;
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final chartContent = SizedBox(
+                height: 250,
+                width: periodCount > 6
+                    ? math.max(constraints.maxWidth, periodCount * 74.0)
+                    : constraints.maxWidth,
+                child: BarChart(
+                  BarChartData(
+                    minY: scale.minY,
+                    maxY: scale.maxY,
+                    barTouchData: BarTouchData(
+                      touchTooltipData: BarTouchTooltipData(
+                        getTooltipColor: (_) => widget.isDark ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
+                        tooltipBorder: BorderSide(color: widget.borderColor.withValues(alpha: 0.5), width: 1),
+                        getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                          final qName = activeLabels[group.x.toInt()];
+                          String label;
+                          double rawVal;
+                          Color itemColor;
 
-                      if (rodIndex == 0) {
-                        label = 'Doanh thu';
-                        rawVal = qRevs[groupIndex] * 1000000;
-                        itemColor = const Color(0xFF93C5FD);
-                      } else if (rodIndex == 1) {
-                        label = 'Giá vốn (COGS)';
-                        rawVal = qExps[groupIndex] * 1000000;
-                        itemColor = const Color(0xFFFDBA74);
-                      } else {
-                        label = 'Lợi nhuận gộp';
-                        rawVal = qProfits[groupIndex] * 1000000;
-                        itemColor = rawVal >= 0 ? const Color(0xFF86EFAC) : const Color(0xFFFCA5A5);
-                      }
+                          if (rodIndex == 0) {
+                            label = 'Doanh thu';
+                            rawVal = qRevs[groupIndex] * 1000000;
+                            itemColor = const Color(0xFF93C5FD);
+                          } else if (rodIndex == 1) {
+                            label = 'Giá vốn (COGS)';
+                            rawVal = qExps[groupIndex] * 1000000;
+                            itemColor = const Color(0xFFFDBA74);
+                          } else {
+                            label = 'Lợi nhuận gộp';
+                            rawVal = qProfits[groupIndex] * 1000000;
+                            itemColor = rawVal >= 0 ? const Color(0xFF86EFAC) : const Color(0xFFFCA5A5);
+                          }
 
-                      final prefix = (rodIndex == 2 && rawVal > 0) ? '+' : '';
-                      final note = (rodIndex == 2 && rawVal < 0) ? ' (Lỗ)' : '';
+                          final prefix = (rodIndex == 2 && rawVal > 0) ? '+' : '';
+                          final note = (rodIndex == 2 && rawVal < 0) ? ' (Lỗ)' : '';
 
-                      return BarTooltipItem(
-                        '$qName (${widget.selectedYear})\n$label: $prefix${currencyFormat.format(rawVal)}$note',
-                        TextStyle(color: itemColor, fontSize: 11, fontWeight: FontWeight.w600),
-                      );
-                    },
-                  ),
-                  touchCallback: (event, response) {
-                    setState(() {
-                      if (!event.isInterestedForInteractions || response == null || response.spot == null) {
-                        _touchedGroupIndex = -1;
-                      } else {
-                        _touchedGroupIndex = response.spot!.touchedBarGroupIndex;
-                      }
-                    });
-                  },
-                ),
-                gridData: FlGridData(
-                  show: true,
-                  drawVerticalLine: false,
-                  horizontalInterval: scale.interval,
-                  getDrawingHorizontalLine: (val) {
-                    final isZero = val.abs() < 0.01;
-                    return FlLine(
-                      color: isZero
-                          ? (widget.isDark ? Colors.white60 : const Color(0xFF475569))
-                          : widget.borderColor.withValues(alpha: 0.4),
-                      strokeWidth: isZero ? 1.5 : 1.0,
-                    );
-                  },
-                ),
-                titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 44,
-                      interval: scale.interval,
-                      getTitlesWidget: (val, meta) {
-                        final remainder = (val / scale.interval).roundToDouble() * scale.interval - val;
-                        if (remainder.abs() > 0.05 || val < scale.minY || val > scale.maxY) {
-                          return const SizedBox.shrink();
-                        }
+                          return BarTooltipItem(
+                            '$qName\n$label: $prefix${currencyFormat.format(rawVal)}$note',
+                            TextStyle(color: itemColor, fontSize: 11, fontWeight: FontWeight.w600),
+                          );
+                        },
+                      ),
+                      touchCallback: (event, response) {
+                        setState(() {
+                          if (!event.isInterestedForInteractions || response == null || response.spot == null) {
+                            _touchedGroupIndex = -1;
+                          } else {
+                            _touchedGroupIndex = response.spot!.touchedBarGroupIndex;
+                          }
+                        });
+                      },
+                    ),
+                    gridData: FlGridData(
+                      show: true,
+                      drawVerticalLine: false,
+                      horizontalInterval: scale.interval,
+                      getDrawingHorizontalLine: (val) {
                         final isZero = val.abs() < 0.01;
-                        return Align(
-                          alignment: Alignment.centerRight,
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: Text(
-                              '${val.toInt()}', // CHỈ ĐỂ SỐ, KHÔNG KÈM 'M'
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: isZero ? FontWeight.bold : FontWeight.normal,
-                                color: isZero ? widget.textPrimary : widget.textSecondary,
-                              ),
-                            ),
-                          ),
+                        return FlLine(
+                          color: isZero
+                              ? (widget.isDark ? Colors.white60 : const Color(0xFF475569))
+                              : widget.borderColor.withValues(alpha: 0.4),
+                          strokeWidth: isZero ? 1.5 : 1.0,
                         );
                       },
                     ),
-                  ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 28,
-                      getTitlesWidget: (val, meta) {
-                        final idx = val.toInt();
-                        if (idx >= 0 && idx < quarterLabels.length) {
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                              quarterLabels[idx],
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: _touchedGroupIndex == idx ? FontWeight.bold : FontWeight.w600,
-                                color: _touchedGroupIndex == idx ? AppColors.primary : widget.textSecondary,
+                    titlesData: FlTitlesData(
+                      topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      leftTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          reservedSize: 44,
+                          interval: scale.interval,
+                          getTitlesWidget: (val, meta) {
+                            final remainder = (val / scale.interval).roundToDouble() * scale.interval - val;
+                            if (remainder.abs() > 0.05 || val < scale.minY || val > scale.maxY) {
+                              return const SizedBox.shrink();
+                            }
+                            final isZero = val.abs() < 0.01;
+                            return Align(
+                              alignment: Alignment.centerRight,
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: Text(
+                                  '${val.toInt()}',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: isZero ? FontWeight.bold : FontWeight.normal,
+                                    color: isZero ? widget.textPrimary : widget.textSecondary,
+                                  ),
+                                ),
                               ),
-                            ),
-                          );
-                        }
-                        return const SizedBox.shrink();
-                      },
+                            );
+                          },
+                        ),
+                      ),
+                      bottomTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          reservedSize: 28,
+                          getTitlesWidget: (val, meta) {
+                            final idx = val.toInt();
+                            if (idx >= 0 && idx < activeLabels.length) {
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  activeLabels[idx],
+                                  style: TextStyle(
+                                    fontSize: periodCount > 8 ? 10.5 : 12,
+                                    fontWeight: _touchedGroupIndex == idx ? FontWeight.bold : FontWeight.w600,
+                                    color: _touchedGroupIndex == idx ? AppColors.primary : widget.textSecondary,
+                                  ),
+                                ),
+                              );
+                            }
+                            return const SizedBox.shrink();
+                          },
+                        ),
+                      ),
                     ),
+                    borderData: FlBorderData(show: false),
+                    barGroups: List.generate(periodCount, (i) {
+                      final revM = qRevs[i];
+                      final expM = qExps[i];
+                      final profitM = qProfits[i];
+                      final isProfitPositive = profitM >= 0;
+                      final rodWidth = periodCount > 8 ? 11.0 : 15.0;
+
+                      return BarChartGroupData(
+                        x: i,
+                        barsSpace: periodCount > 8 ? 4 : 6,
+                        barRods: [
+                          BarChartRodData(
+                            toY: revM,
+                            color: AppColors.chartRevenue,
+                            width: rodWidth,
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                          ),
+                          BarChartRodData(
+                            toY: expM,
+                            color: AppColors.chartCost,
+                            width: rodWidth,
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                          ),
+                          BarChartRodData(
+                            toY: profitM,
+                            color: isProfitPositive ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                            width: rodWidth,
+                            borderRadius: isProfitPositive
+                                ? const BorderRadius.vertical(top: Radius.circular(4))
+                                : const BorderRadius.vertical(bottom: Radius.circular(4)),
+                          ),
+                        ],
+                      );
+                    }),
                   ),
                 ),
-                borderData: FlBorderData(show: false),
-                barGroups: List.generate(4, (i) {
-                  final revM = qRevs[i];
-                  final expM = qExps[i];
-                  final profitM = qProfits[i];
-                  final isProfitPositive = profitM >= 0;
+              );
 
-                  return BarChartGroupData(
-                    x: i,
-                    barsSpace: 6,
-                    barRods: [
-                      // Cột 1: Tổng thu
-                      BarChartRodData(
-                        toY: revM,
-                        color: AppColors.chartRevenue,
-                        width: 15,
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-                      ),
-                      // Cột 2: Tổng chi
-                      BarChartRodData(
-                        toY: expM,
-                        color: AppColors.chartCost,
-                        width: 15,
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-                      ),
-                      // Cột 3: Lợi nhuận (Lãi đi lên từ 0, Lỗ đi xuống âm dưới vạch 0)
-                      BarChartRodData(
-                        toY: profitM,
-                        color: isProfitPositive ? const Color(0xFF10B981) : const Color(0xFFEF4444),
-                        width: 15,
-                        borderRadius: isProfitPositive
-                            ? const BorderRadius.vertical(top: Radius.circular(4))
-                            : const BorderRadius.vertical(bottom: Radius.circular(4)),
-                      ),
-                    ],
-                  );
-                }),
-              ),
-            ),
+              if (periodCount > 6) {
+                return Scrollbar(
+                  thumbVisibility: true,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: chartContent,
+                  ),
+                );
+              }
+              return chartContent;
+            },
           ),
         ],
       ),

@@ -28,9 +28,13 @@ public class StatisticsController(
     [ProducesResponseType(typeof(ApiResponse<FinancialStatisticsDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> GetFinancial([FromQuery] int? year = null)
+    public async Task<IActionResult> GetFinancial(
+        [FromQuery] int? year = null,
+        [FromQuery] int? fromYear = null,
+        [FromQuery] int? toYear = null,
+        [FromQuery] string? groupBy = null)
     {
-        var result = await statisticsService.GetFinancialAsync(year);
+        var result = await statisticsService.GetFinancialAsync(year, fromYear, toYear, groupBy);
         return Success(result, "Lấy báo cáo tài chính thành công.");
     }
 
@@ -38,9 +42,9 @@ public class StatisticsController(
     [ProducesResponseType(typeof(ApiResponse<StaffSalesStatisticsDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> GetStaffSales([FromQuery] int? year = null)
+    public async Task<IActionResult> SearchStaffSales([FromQuery] StatisticsSearchFilter filter)
     {
-        var result = await statisticsService.GetStaffSalesAsync(year);
+        var result = await statisticsService.SearchStaffSalesAsync(filter);
         return Success(result, "Lấy báo cáo doanh số nhân viên thành công.");
     }
 
@@ -48,11 +52,9 @@ public class StatisticsController(
     [ProducesResponseType(typeof(ApiResponse<ProductStatisticsDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> GetProducts(
-        [FromQuery] int? year = null,
-        [FromQuery] int? compareEndYear = null)
+    public async Task<IActionResult> SearchProducts([FromQuery] StatisticsSearchFilter filter)
     {
-        var result = await statisticsService.GetProductsAsync(year, compareEndYear);
+        var result = await statisticsService.SearchProductsAsync(filter);
         return Success(result, "Lấy báo cáo doanh số sản phẩm thành công.");
     }
 
@@ -60,11 +62,9 @@ public class StatisticsController(
     [ProducesResponseType(typeof(ApiResponse<CategorySalesStatisticsDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> GetCategories(
-        [FromQuery] int? year = null,
-        [FromQuery] int? compareEndYear = null)
+    public async Task<IActionResult> SearchCategories([FromQuery] StatisticsSearchFilter filter)
     {
-        var result = await statisticsService.GetCategoriesAsync(year, compareEndYear);
+        var result = await statisticsService.SearchCategoriesAsync(filter);
         return Success(result, "Lấy báo cáo doanh số loại sản phẩm thành công.");
     }
 

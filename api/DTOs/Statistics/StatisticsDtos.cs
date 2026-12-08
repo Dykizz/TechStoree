@@ -5,9 +5,26 @@ public class AvailableYearsDto
     public List<int> AvailableYears { get; set; } = new();
 }
 
+public class StatisticsSearchFilter
+{
+    public int? Year { get; set; }
+    public int? CompareEndYear { get; set; }
+    public int? FromYear { get; set; }
+    public int? ToYear { get; set; }
+    public string? GroupBy { get; set; }
+    public string? Search { get; set; }
+    public string? Category { get; set; }
+    public decimal? MinAmount { get; set; }
+    public decimal? MaxAmount { get; set; }
+}
+
 public class FinancialStatisticsDto
 {
     public int Year { get; set; }
+    public int FromYear { get; set; }
+    public int ToYear { get; set; }
+    public string GroupBy { get; set; } = "quarter";
+    public List<string> PeriodLabels { get; set; } = new();
     public FinancialSummaryKpiDto Kpi { get; set; } = new();
     public List<FinancialMatrixRowDto> Rows { get; set; } = new();
 }
@@ -15,12 +32,21 @@ public class FinancialStatisticsDto
 public class StaffSalesStatisticsDto
 {
     public int Year { get; set; }
+    public int FromYear { get; set; }
+    public int ToYear { get; set; }
+    public string GroupBy { get; set; } = "quarter";
+    public List<string> PeriodLabels { get; set; } = new();
     public List<StaffSalesMatrixRowDto> Rows { get; set; } = new();
 }
 
 public class ProductStatisticsDto
 {
     public int Year { get; set; }
+    public int FromYear { get; set; }
+    public int ToYear { get; set; }
+    public string GroupBy { get; set; } = "quarter";
+    public List<string> PeriodLabels { get; set; } = new();
+    public List<string> AvailableCategories { get; set; } = new();
     public List<int> CompareYears { get; set; } = new();
     public List<ProductQuarterlySalesRowDto> QuarterlySales { get; set; } = new();
     public List<ProductThreeYearSalesRowDto> ThreeYearSales { get; set; } = new();
@@ -29,6 +55,10 @@ public class ProductStatisticsDto
 public class CategorySalesStatisticsDto
 {
     public int Year { get; set; }
+    public int FromYear { get; set; }
+    public int ToYear { get; set; }
+    public string GroupBy { get; set; } = "quarter";
+    public List<string> PeriodLabels { get; set; } = new();
     public List<int> CompareYears { get; set; } = new();
     public List<CategorySalesMatrixRowDto> Rows { get; set; } = new();
 }
@@ -71,6 +101,7 @@ public class FinancialMatrixRowDto
     public decimal Q2 { get; set; }
     public decimal Q3 { get; set; }
     public decimal Q4 { get; set; }
+    public List<decimal> PeriodValues { get; set; } = new();
     public bool IsProfit { get; set; }
 }
 
@@ -83,6 +114,7 @@ public class StaffSalesMatrixRowDto
     public decimal Q2 { get; set; }
     public decimal Q3 { get; set; }
     public decimal Q4 { get; set; }
+    public List<decimal> PeriodValues { get; set; } = new();
 }
 
 public class ProductQuarterlySalesRowDto
@@ -96,6 +128,7 @@ public class ProductQuarterlySalesRowDto
     public decimal Q2 { get; set; }
     public decimal Q3 { get; set; }
     public decimal Q4 { get; set; }
+    public List<decimal> PeriodValues { get; set; } = new();
 }
 
 public class ProductThreeYearSalesRowDto
@@ -125,5 +158,6 @@ public class CategorySalesMatrixRowDto
     public decimal Y3 { get; set; }
     public decimal TotalQuarterly { get; set; }
     public decimal Total3Years { get; set; }
+    public List<decimal> PeriodValues { get; set; } = new();
     public double SharePercentage { get; set; }
 }
