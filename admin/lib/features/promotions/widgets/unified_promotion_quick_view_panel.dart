@@ -143,8 +143,9 @@ class UnifiedPromotionQuickViewPanel extends StatelessWidget {
     required Color textPrimary,
     required Color textSecondary,
   }) {
-    final accent =
-        item.isProduct ? AppColors.primary : const Color(0xFF7C3AED);
+    final accent = item.isOrder
+        ? const Color(0xFF059669)
+        : (item.isProduct ? AppColors.primary : const Color(0xFF7C3AED));
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
@@ -166,9 +167,11 @@ class UnifiedPromotionQuickViewPanel extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
-              item.isProduct
-                  ? Icons.local_offer_rounded
-                  : Icons.confirmation_number_rounded,
+              item.isOrder
+                  ? Icons.receipt_long_rounded
+                  : (item.isProduct
+                      ? Icons.local_offer_rounded
+                      : Icons.confirmation_number_rounded),
               color: accent,
               size: 18,
             ),
@@ -196,20 +199,28 @@ class UnifiedPromotionQuickViewPanel extends StatelessWidget {
                   children: [
                     StatusBadge(
                       label: item.kindLabel,
-                      color: item.isProduct
+                      color: item.isOrder
                           ? (isDark
-                              ? const Color(0xFF93C5FD)
-                              : AppColors.primary)
-                          : (isDark
-                              ? const Color(0xFFC4B5FD)
-                              : const Color(0xFF7C3AED)),
-                      backgroundColor: item.isProduct
+                              ? const Color(0xFF34D399)
+                              : const Color(0xFF059669))
+                          : item.isProduct
+                              ? (isDark
+                                  ? const Color(0xFF93C5FD)
+                                  : AppColors.primary)
+                              : (isDark
+                                  ? const Color(0xFFC4B5FD)
+                                  : const Color(0xFF7C3AED)),
+                      backgroundColor: item.isOrder
                           ? (isDark
-                              ? AppColors.primary.withValues(alpha: 0.20)
-                              : AppColors.infoBg)
-                          : (isDark
-                              ? const Color(0xFF7C3AED).withValues(alpha: 0.22)
-                              : const Color(0xFFF5F3FF)),
+                              ? const Color(0xFF059669).withValues(alpha: 0.20)
+                              : const Color(0xFFECFDF5))
+                          : item.isProduct
+                              ? (isDark
+                                  ? AppColors.primary.withValues(alpha: 0.20)
+                                  : AppColors.infoBg)
+                              : (isDark
+                                  ? const Color(0xFF7C3AED).withValues(alpha: 0.22)
+                                  : const Color(0xFFF5F3FF)),
                     ),
                     _buildStatusBadge(isDark, textSecondary),
                   ],
@@ -236,7 +247,6 @@ class UnifiedPromotionQuickViewPanel extends StatelessWidget {
     required Color textPrimary,
     required Color textSecondary,
   }) {
-    final voucher = item.voucher;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -303,22 +313,20 @@ class UnifiedPromotionQuickViewPanel extends StatelessWidget {
             textSecondary,
             valueColor: AppColors.primary,
           ),
-          if (voucher != null && voucher.minOrderValue > 0) ...[
+          if ((item.minOrderValue ?? 0) > 0) ...[
             const SizedBox(height: 8),
             _infoRow(
               'Đơn tối thiểu',
-              _currencyFormat.format(voucher.minOrderValue),
+              _currencyFormat.format(item.minOrderValue),
               textPrimary,
               textSecondary,
             ),
           ],
-          if (voucher != null &&
-              voucher.maxDiscountAmount != null &&
-              voucher.maxDiscountAmount! > 0) ...[
+          if ((item.maxDiscountAmount ?? 0) > 0) ...[
             const SizedBox(height: 8),
             _infoRow(
               'Giảm tối đa',
-              _currencyFormat.format(voucher.maxDiscountAmount),
+              _currencyFormat.format(item.maxDiscountAmount),
               textPrimary,
               textSecondary,
             ),

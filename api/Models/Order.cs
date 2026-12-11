@@ -95,7 +95,23 @@ public class Order
     public decimal VoucherDiscountAmount { get; set; } = 0;
 
     /// <summary>
-    /// Tổng số tiền thực tế khách phải trả = SubtotalAmount - VoucherDiscountAmount
+    /// Mã ID Khuyến mãi tự động theo mức hóa đơn (null nếu không có hoặc đã bị xóa)
+    /// </summary>
+    [Column("order_promotion_id")]
+    public int? OrderPromotionId { get; set; }
+
+    [ForeignKey("OrderPromotionId")]
+    public Promotion? OrderPromotion { get; set; }
+
+    [Column("order_promotion_name")]
+    [MaxLength(200)]
+    public string? OrderPromotionName { get; set; }
+
+    [Column("order_promotion_discount_amount")]
+    public decimal OrderPromotionDiscountAmount { get; set; } = 0;
+
+    /// <summary>
+    /// Tổng số tiền thực tế khách phải trả = max(0, SubtotalAmount - OrderPromotionDiscountAmount - VoucherDiscountAmount)
     /// </summary>
     [Column("total_amount")]
     public decimal TotalAmount { get; set; }

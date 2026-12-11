@@ -121,7 +121,7 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
 
     try {
       UnifiedPromotionItem? detailed;
-      if (item.isProduct) {
+      if (item.isPromotionRecord) {
         final full = await apiService.getPromotionById(item.id, token: token);
         if (full != null) {
           detailed = UnifiedPromotionItem.fromPromotion(full);
@@ -258,7 +258,9 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
 
     final initialKind = (_activeFilter == PromotionHubFilter.voucher && canCreateVoucher)
         ? PromotionHubKind.voucher
-        : (canCreatePromo ? PromotionHubKind.product : PromotionHubKind.voucher);
+        : (_activeFilter == PromotionHubFilter.order && canCreatePromo)
+            ? PromotionHubKind.order
+            : (canCreatePromo ? PromotionHubKind.product : PromotionHubKind.voucher);
 
     await showDialog<bool>(
       context: context,
@@ -287,7 +289,7 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
     final apiService = Provider.of<ApiService>(context, listen: false);
     final token = Provider.of<AuthProvider>(context, listen: false).token;
 
-    if (item.isProduct && item.promotion != null) {
+    if (item.isPromotionRecord && item.promotion != null) {
       Promotion target = item.promotion!;
       try {
         final full = await apiService.getPromotionById(target.promotionId, token: token);
@@ -299,7 +301,7 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
         context: context,
         barrierDismissible: false,
         builder: (_) => UnifiedPromotionFormDialog(
-          initialKind: PromotionHubKind.product,
+          initialKind: target.isOrderScope ? PromotionHubKind.order : PromotionHubKind.product,
           existingPromotion: target,
           onSaved: _loadData,
         ),
@@ -332,7 +334,7 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
     final token = Provider.of<AuthProvider>(context, listen: false).token;
 
     try {
-      final res = item.isProduct
+      final res = item.isPromotionRecord
           ? await apiService.togglePromotionActive(item.id, token: token)
           : await apiService.toggleVoucherActive(item.id, token: token);
 
@@ -397,7 +399,7 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
     final apiService = Provider.of<ApiService>(context, listen: false);
     final token = Provider.of<AuthProvider>(context, listen: false).token;
 
-    final res = item.isProduct
+    final res = item.isPromotionRecord
         ? await apiService.deletePromotion(item.id, token: token)
         : await apiService.deleteVoucher(item.id, token: token);
 
@@ -433,16 +435,18 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
         _activeFilter == PromotionHubFilter.all && canViewPromotions && canViewVouchers;
 
     final productCount = _allItems.where((i) => i.isProduct).length;
+    final orderCount = _allItems.where((i) => i.isOrder).length;
     final voucherCount = _allItems.where((i) => i.isVoucher).length;
 
     final effectiveActiveFilter = (!canViewPromotions && canViewVouchers)
         ? PromotionHubFilter.voucher
-        : (canViewPromotions && !canViewVouchers)
-            ? PromotionHubFilter.product
+        : (canViewPromotions && !canViewVouchers && _activeFilter == PromotionHubFilter.voucher)
+            ? PromotionHubFilter.all
             : _activeFilter;
 
     final filtered = _allItems.where((item) {
       if (effectiveActiveFilter == PromotionHubFilter.product && !item.isProduct) return false;
+      if (effectiveActiveFilter == PromotionHubFilter.order && !item.isOrder) return false;
       if (effectiveActiveFilter == PromotionHubFilter.voucher && !item.isVoucher) return false;
 
       if (_statusFilter != 'ALL' && item.effectiveStatus != _statusFilter) {
@@ -513,6 +517,14 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
                     label: 'Sản phẩm',
                     count: productCount,
                     accentColor: AppColors.primary,
+                  ),
+                if (canViewPromotions)
+                  AppToggleGroupItem<PromotionHubFilter>(
+                    key: const ValueKey('unified_promo_filter_order'),
+                    value: PromotionHubFilter.order,
+                    label: 'Hóa đơn',
+                    count: orderCount,
+                    accentColor: const Color(0xFF059669),
                   ),
                 if (canViewVouchers)
                   AppToggleGroupItem<PromotionHubFilter>(
@@ -849,20 +861,28 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
                                         Center(
                                           child: StatusBadge(
                                             label: item.kindLabel,
-                                            color: item.isProduct
+                                            color: item.isOrder
                                                 ? (isDark
-                                                    ? const Color(0xFF93C5FD)
-                                                    : AppColors.primary)
-                                                : (isDark
-                                                    ? const Color(0xFFC4B5FD)
-                                                    : const Color(0xFF7C3AED)),
-                                            backgroundColor: item.isProduct
+                                                    ? const Color(0xFF34D399)
+                                                    : const Color(0xFF059669))
+                                                : item.isProduct
+                                                    ? (isDark
+                                                        ? const Color(0xFF93C5FD)
+                                                        : AppColors.primary)
+                                                    : (isDark
+                                                        ? const Color(0xFFC4B5FD)
+                                                        : const Color(0xFF7C3AED)),
+                                            backgroundColor: item.isOrder
                                                 ? (isDark
-                                                    ? AppColors.primary.withValues(alpha: 0.20)
-                                                    : AppColors.infoBg)
-                                                : (isDark
-                                                    ? const Color(0xFF7C3AED).withValues(alpha: 0.22)
-                                                    : const Color(0xFFF5F3FF)),
+                                                    ? const Color(0xFF059669).withValues(alpha: 0.20)
+                                                    : const Color(0xFFECFDF5))
+                                                : item.isProduct
+                                                    ? (isDark
+                                                        ? AppColors.primary.withValues(alpha: 0.20)
+                                                        : AppColors.infoBg)
+                                                    : (isDark
+                                                        ? const Color(0xFF7C3AED).withValues(alpha: 0.22)
+                                                        : const Color(0xFFF5F3FF)),
                                           ),
                                         ),
                                       ),

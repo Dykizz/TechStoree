@@ -972,6 +972,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               const Divider(height: 20),
 
               _buildSummaryRow('Tạm tính tiền hàng (Subtotal):', currencyFormat.format(_currentOrder.subtotalAmount), textPrimary, textSecondary),
+              if (_currentOrder.orderPromotionDiscountAmount > 0)
+                _buildSummaryRow(
+                  'KM tự động (${_currentOrder.orderPromotionName ?? 'Hóa đơn'}):',
+                  '-${currencyFormat.format(_currentOrder.orderPromotionDiscountAmount)}',
+                  AppColors.success,
+                  textSecondary,
+                ),
               if (_currentOrder.voucherDiscountAmount > 0)
                 _buildSummaryRow('Giảm giá từ Voucher:', '-${currencyFormat.format(_currentOrder.voucherDiscountAmount)}', AppColors.success, textSecondary),
               const Divider(height: 20),

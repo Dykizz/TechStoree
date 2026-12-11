@@ -382,11 +382,18 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Promotion>(entity =>
         {
             entity.ToTable("promotions", t =>
-                t.HasCheckConstraint("chk_promotions_discount_value", "discount_value >= 0"));
+            {
+                t.HasCheckConstraint("chk_promotions_discount_value", "discount_value >= 0");
+                t.HasCheckConstraint("chk_promotions_min_order_value", "min_order_value >= 0");
+                t.HasCheckConstraint("chk_promotions_scope", "scope IN ('PRODUCT', 'ORDER')");
+            });
             entity.HasKey(p => p.PromotionId);
             entity.Property(p => p.PromotionId).HasColumnName("promotion_id");
             entity.Property(p => p.Name).HasColumnName("name").IsRequired().HasMaxLength(200);
             entity.Property(p => p.Description).HasColumnName("description");
+            entity.Property(p => p.Scope).HasColumnName("scope").IsRequired().HasMaxLength(20).HasDefaultValue("PRODUCT");
+            entity.Property(p => p.MinOrderValue).HasColumnName("min_order_value").HasPrecision(18, 2).HasDefaultValue(0m);
+            entity.Property(p => p.MaxDiscountAmount).HasColumnName("max_discount_amount").HasPrecision(18, 2);
             entity.Property(p => p.DiscountType).HasColumnName("discount_type").IsRequired().HasMaxLength(20);
             entity.Property(p => p.DiscountValue).HasColumnName("discount_value").HasPrecision(18, 2);
             entity.Property(p => p.StartDate).HasColumnName("start_date");
@@ -478,6 +485,7 @@ public class AppDbContext : DbContext
             entity.ToTable("orders", t =>
             {
                 t.HasCheckConstraint("chk_orders_subtotal_amount", "subtotal_amount >= 0");
+                t.HasCheckConstraint("chk_orders_order_promo_discount_amount", "order_promotion_discount_amount >= 0");
                 t.HasCheckConstraint("chk_orders_voucher_discount_amount", "voucher_discount_amount >= 0");
                 t.HasCheckConstraint("chk_orders_total_amount", "total_amount >= 0");
             });
@@ -521,6 +529,9 @@ public class AppDbContext : DbContext
             entity.Property(o => o.VoucherCode).HasColumnName("voucher_code").HasMaxLength(50);
             entity.Property(o => o.VoucherTitle).HasColumnName("voucher_title").HasMaxLength(200);
             entity.Property(o => o.VoucherDiscountAmount).HasColumnName("voucher_discount_amount").HasPrecision(18, 2).HasDefaultValue(0);
+            entity.Property(o => o.OrderPromotionId).HasColumnName("order_promotion_id");
+            entity.Property(o => o.OrderPromotionName).HasColumnName("order_promotion_name").HasMaxLength(200);
+            entity.Property(o => o.OrderPromotionDiscountAmount).HasColumnName("order_promotion_discount_amount").HasPrecision(18, 2).HasDefaultValue(0);
             entity.Property(o => o.TotalAmount).HasColumnName("total_amount").HasPrecision(18, 2);
 
             entity.Property(o => o.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
@@ -550,6 +561,12 @@ public class AppDbContext : DbContext
             entity.HasOne(o => o.Voucher)
                   .WithMany()
                   .HasForeignKey(o => o.VoucherId)
+                  .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasOne(o => o.OrderPromotion)
+                  .WithMany()
+                  .HasForeignKey(o => o.OrderPromotionId)
+                  .IsRequired(false)
                   .OnDelete(DeleteBehavior.SetNull);
         });
 

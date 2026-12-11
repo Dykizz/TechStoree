@@ -76,17 +76,26 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
         return await query.ToPagedResultAsync(pagination, v => v.ToVoucherBaseDto(now));
     }
 
-    public async Task<IEnumerable<VoucherBaseDto>> GetAvailableVouchersAsync()
+    public async Task<IEnumerable<VoucherBaseDto>> GetAvailableVouchersAsync(int? currentUserId = null)
     {
         var now = DateTime.UtcNow;
 
-        var list = await dbContext.Vouchers
+        var query = dbContext.Vouchers
             .AsNoTracking()
-            .Where(v => v.IsActive && 
-                        v.IsPublic && 
-                        v.StartDate <= now && 
-                        v.EndDate >= now && 
-                        (!v.UsageLimit.HasValue || v.UsedCount < v.UsageLimit.Value))
+            .Where(v => v.IsActive &&
+                        v.IsPublic &&
+                        v.StartDate <= now &&
+                        v.EndDate >= now &&
+                        (!v.UsageLimit.HasValue || v.UsedCount < v.UsageLimit.Value));
+
+        if (currentUserId.HasValue)
+        {
+            var uid = currentUserId.Value;
+            query = query.Where(v =>
+                dbContext.UserVouchers.Count(uv => uv.UserId == uid && uv.VoucherId == v.VoucherId && uv.IsUsed) < v.LimitPerUser);
+        }
+
+        var list = await query
             .OrderBy(v => v.EndDate)
             .ToListAsync();
 

@@ -56,6 +56,13 @@ public class PromotionService(AppDbContext dbContext) : IPromotionService
                 query = query.Where(p => p.Name.ToLower().Contains(search) || 
                                         (p.Description != null && p.Description.ToLower().Contains(search)));
             }
+
+            // 5. Lọc theo phạm vi áp dụng (PRODUCT | ORDER)
+            if (!string.IsNullOrWhiteSpace(filter.Scope))
+            {
+                var scope = filter.Scope.Trim().ToUpperInvariant();
+                query = query.Where(p => p.Scope == scope);
+            }
         }
 
         // Tối ưu hiệu năng: Không include Product/Variant vào danh sách, chỉ đếm số lượng biến thể
@@ -85,10 +92,17 @@ public class PromotionService(AppDbContext dbContext) : IPromotionService
 
     public async Task<PromotionDetailDto> CreatePromotionAsync(PromotionUpsertRequestDto request)
     {
+        var normalizedScope = string.IsNullOrWhiteSpace(request.Scope)
+            ? "PRODUCT"
+            : request.Scope.Trim().ToUpperInvariant();
+
         var promotion = new Promotion
         {
             Name = request.Name.Trim(),
             Description = request.Description?.Trim(),
+            Scope = normalizedScope,
+            MinOrderValue = normalizedScope == "ORDER" ? request.MinOrderValue : 0m,
+            MaxDiscountAmount = normalizedScope == "ORDER" ? request.MaxDiscountAmount : null,
             DiscountType = request.DiscountType.ToUpperInvariant(),
             DiscountValue = request.DiscountValue,
             StartDate = DateTimeHelper.NormalizeToUtc(request.StartDate),
@@ -97,7 +111,7 @@ public class PromotionService(AppDbContext dbContext) : IPromotionService
             CreatedAt = DateTime.UtcNow
         };
 
-        if (request.VariantIds != null && request.VariantIds.Count > 0)
+        if (normalizedScope == "PRODUCT" && request.VariantIds != null && request.VariantIds.Count > 0)
         {
             var variants = await dbContext.ProductVariants
                 .Where(v => request.VariantIds.Contains(v.VariantId))
@@ -134,6 +148,10 @@ public class PromotionService(AppDbContext dbContext) : IPromotionService
         var newStartDate = DateTimeHelper.NormalizeToUtc(request.StartDate);
         var newEndDate = DateTimeHelper.NormalizeToUtc(request.EndDate);
 
+        var newScope = string.IsNullOrWhiteSpace(request.Scope)
+            ? promotion.Scope
+            : request.Scope.Trim().ToUpperInvariant();
+
         // 2. Nếu chiến dịch đang diễn ra (ACTIVE)
         if (promotion.StartDate <= now && promotion.EndDate >= now)
         {
@@ -145,9 +163,12 @@ public class PromotionService(AppDbContext dbContext) : IPromotionService
 
             // Không cho phép đổi loại giảm giá hoặc mức giảm giá khi chiến dịch đang chạy (tránh xung đột giá bán)
             var newDiscountType = request.DiscountType.ToUpperInvariant();
-            if (promotion.DiscountType != newDiscountType || promotion.DiscountValue != request.DiscountValue)
+            if (promotion.Scope != newScope ||
+                promotion.DiscountType != newDiscountType ||
+                promotion.DiscountValue != request.DiscountValue ||
+                (promotion.Scope == "ORDER" && (promotion.MinOrderValue != request.MinOrderValue || promotion.MaxDiscountAmount != request.MaxDiscountAmount)))
             {
-                throw new BadRequestException("Không thể thay đổi mức giảm giá khi chiến dịch đang diễn ra. Hãy tắt chiến dịch hiện tại và tạo chiến dịch mới.");
+                throw new BadRequestException("Không thể thay đổi mức giảm giá hoặc điều kiện đơn hàng khi chiến dịch đang diễn ra. Hãy tắt chiến dịch hiện tại và tạo chiến dịch mới.");
             }
         }
 
@@ -157,16 +178,23 @@ public class PromotionService(AppDbContext dbContext) : IPromotionService
         promotion.EndDate = newEndDate;
         promotion.IsActive = request.IsActive;
 
-        // Đối với chiến dịch chưa diễn ra (UPCOMING), cho phép cập nhật ngày bắt đầu và mức giảm
+        // Đối với chiến dịch chưa diễn ra (UPCOMING), cho phép cập nhật ngày bắt đầu, phạm vi và mức giảm
         if (now < promotion.StartDate)
         {
             promotion.StartDate = newStartDate;
+            promotion.Scope = newScope;
+            promotion.MinOrderValue = newScope == "ORDER" ? request.MinOrderValue : 0m;
+            promotion.MaxDiscountAmount = newScope == "ORDER" ? request.MaxDiscountAmount : null;
             promotion.DiscountType = request.DiscountType.ToUpperInvariant();
             promotion.DiscountValue = request.DiscountValue;
         }
 
-        // Cập nhật danh sách biến thể tham gia
-        if (request.VariantIds != null)
+        // Cập nhật danh sách biến thể tham gia (chỉ áp dụng cho Scope = PRODUCT)
+        if (promotion.Scope == "ORDER")
+        {
+            promotion.Variants.Clear();
+        }
+        else if (request.VariantIds != null)
         {
             promotion.Variants.Clear();
             if (request.VariantIds.Count > 0)

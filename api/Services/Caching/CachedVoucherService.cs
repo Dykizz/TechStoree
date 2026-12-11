@@ -9,13 +9,15 @@ public class CachedVoucherService(
     VoucherService inner,
     ICacheService cache) : IVoucherService
 {
-    public Task<IEnumerable<VoucherBaseDto>> GetAvailableVouchersAsync()
-        => cache.GetOrCreateAsync(
-            CacheKeys.Vouchers.Available(),
-            () => inner.GetAvailableVouchersAsync(),
-            absoluteExpiration: CacheDurations.Vouchers.AvailableAbsolute,
-            slidingExpiration: CacheDurations.Vouchers.AvailableSliding,
-            prefix: CacheKeys.Vouchers.Prefix);
+    public Task<IEnumerable<VoucherBaseDto>> GetAvailableVouchersAsync(int? currentUserId = null)
+        => currentUserId.HasValue
+            ? inner.GetAvailableVouchersAsync(currentUserId)
+            : cache.GetOrCreateAsync(
+                CacheKeys.Vouchers.Available(),
+                () => inner.GetAvailableVouchersAsync(null),
+                absoluteExpiration: CacheDurations.Vouchers.AvailableAbsolute,
+                slidingExpiration: CacheDurations.Vouchers.AvailableSliding,
+                prefix: CacheKeys.Vouchers.Prefix);
 
     public Task<VoucherDetailDto?> GetVoucherByIdAsync(int id)
         => cache.GetOrCreateAsync(

@@ -605,9 +605,11 @@ class _UnifiedPromotionDetailDialogState
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: item.isProduct
-            ? (isDark ? const Color(0xFF1E3A5F) : AppColors.infoBg)
-            : (isDark ? const Color(0xFF3B1F47) : const Color(0xFFF5F3FF)),
+        color: item.isOrder
+            ? (isDark ? const Color(0xFF064E3B) : const Color(0xFFECFDF5))
+            : item.isProduct
+                ? (isDark ? const Color(0xFF1E3A5F) : AppColors.infoBg)
+                : (isDark ? const Color(0xFF3B1F47) : const Color(0xFFF5F3FF)),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
@@ -615,7 +617,9 @@ class _UnifiedPromotionDetailDialogState
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: item.isProduct ? AppColors.primary : const Color(0xFF7C3AED),
+          color: item.isOrder
+              ? (isDark ? const Color(0xFF34D399) : const Color(0xFF059669))
+              : (item.isProduct ? AppColors.primary : const Color(0xFF7C3AED)),
         ),
       ),
     );

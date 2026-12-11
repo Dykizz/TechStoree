@@ -18,6 +18,8 @@ class Invoice {
   final String receiverPhone;
   final String shippingAddress;
   final double subtotalAmount;
+  final String? orderPromotionName;
+  final double orderPromotionDiscountAmount;
   final double voucherDiscountAmount;
   final String? voucherCode;
   final List<InvoiceItem> items;
@@ -38,6 +40,8 @@ class Invoice {
     this.receiverPhone = '',
     this.shippingAddress = '',
     this.subtotalAmount = 0.0,
+    this.orderPromotionName,
+    this.orderPromotionDiscountAmount = 0.0,
     this.voucherDiscountAmount = 0.0,
     this.voucherCode,
     this.items = const [],
@@ -102,6 +106,10 @@ class Invoice {
       shippingAddress: json['shippingAddress']?.toString() ?? '',
       subtotalAmount: JsonParseHelper.parseDouble(
         json['subtotalAmount'] ?? json['totalAmount'],
+      ),
+      orderPromotionName: json['orderPromotionName']?.toString(),
+      orderPromotionDiscountAmount: JsonParseHelper.parseDouble(
+        json['orderPromotionDiscountAmount'],
       ),
       voucherDiscountAmount: JsonParseHelper.parseDouble(json['voucherDiscountAmount']),
       voucherCode: json['voucherCode']?.toString(),

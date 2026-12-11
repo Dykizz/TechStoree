@@ -432,6 +432,26 @@ class InvoiceDetailDialog extends StatelessWidget {
                               ),
                             ],
                           ),
+                          if (invoice.orderPromotionDiscountAmount > 0) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'KM hóa đơn${invoice.orderPromotionName != null && invoice.orderPromotionName!.isNotEmpty ? " (${invoice.orderPromotionName})" : ""}:',
+                                    style: const TextStyle(fontSize: 12, color: AppColors.success),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '- ${currencyFormat.format(invoice.orderPromotionDiscountAmount)}',
+                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.success),
+                                ),
+                              ],
+                            ),
+                          ],
                           if (invoice.voucherDiscountAmount > 0) ...[
                             const SizedBox(height: 6),
                             Row(

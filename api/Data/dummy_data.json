@@ -667,6 +667,31 @@
         4,
         5
       ]
+    },
+    {
+      "name": "Ưu Đãi Đơn Hàng Từ 5 Triệu - Giảm 3% (Tối đa 300K)",
+      "description": "Tự động giảm 3% (tối đa 300.000đ) cho mọi đơn hàng đạt giá trị từ 5.000.000đ sau khuyến mãi sản phẩm.",
+      "scope": "ORDER",
+      "minOrderValue": 5000000,
+      "maxDiscountAmount": 300000,
+      "discountType": "PERCENTAGE",
+      "discountValue": 3,
+      "startDate": "2026-01-01T00:00:00Z",
+      "endDate": "2026-12-31T23:59:59Z",
+      "isActive": true,
+      "variantIds": []
+    },
+    {
+      "name": "Đặc Quyền Đơn Lớn Từ 15 Triệu - Giảm 700.000đ",
+      "description": "Tự động giảm trực tiếp 700.000đ cho đơn hàng từ 15.000.000đ sau khuyến mãi sản phẩm (có thể cộng dồn Voucher).",
+      "scope": "ORDER",
+      "minOrderValue": 15000000,
+      "discountType": "FIXED_AMOUNT",
+      "discountValue": 700000,
+      "startDate": "2026-01-01T00:00:00Z",
+      "endDate": "2026-12-31T23:59:59Z",
+      "isActive": true,
+      "variantIds": []
     }
   ],
   "vouchers": [

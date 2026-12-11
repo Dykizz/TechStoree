@@ -102,6 +102,10 @@ class Order {
   final int? voucherId;
   final String? voucherCode;
   final String? voucherTitle;
+  final int? orderPromotionId;
+  final String? orderPromotionName;
+  final double orderPromotionDiscountAmount;
+  final double amountAfterOrderPromotion;
   final double voucherDiscountAmount;
   final double totalAmount;
   final double? totalCostPrice;
@@ -133,6 +137,10 @@ class Order {
     required this.paymentMethod,
     required this.paymentStatus,
     required this.subtotalAmount,
+    this.orderPromotionId,
+    this.orderPromotionName,
+    this.orderPromotionDiscountAmount = 0.0,
+    this.amountAfterOrderPromotion = 0.0,
     this.voucherId,
     this.voucherCode,
     this.voucherTitle,
@@ -218,6 +226,14 @@ class Order {
       paymentMethod: json['paymentMethod']?.toString() ?? 'COD',
       paymentStatus: json['paymentStatus']?.toString() ?? 'PENDING',
       subtotalAmount: JsonParseHelper.parseDouble(json['subtotalAmount'] ?? json['totalAmount']),
+      orderPromotionId: JsonParseHelper.parseNullableInt(json['orderPromotionId']),
+      orderPromotionName: json['orderPromotionName']?.toString(),
+      orderPromotionDiscountAmount: JsonParseHelper.parseDouble(json['orderPromotionDiscountAmount']),
+      amountAfterOrderPromotion: JsonParseHelper.parseDouble(
+        json['amountAfterOrderPromotion'],
+        JsonParseHelper.parseDouble(json['subtotalAmount'] ?? json['totalAmount']) -
+            JsonParseHelper.parseDouble(json['orderPromotionDiscountAmount']),
+      ),
       voucherId: JsonParseHelper.parseNullableInt(json['voucherId']),
       voucherCode: json['voucherCode']?.toString(),
       voucherTitle: json['voucherTitle']?.toString(),

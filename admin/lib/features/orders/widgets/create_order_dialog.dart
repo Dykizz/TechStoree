@@ -106,6 +106,8 @@ class _CreateOrderDialogState extends State<CreateOrderDialog> {
 
   Timer? _previewDebounce;
   bool _isPreviewLoading = false;
+  String? _previewOrderPromoName;
+  double _previewOrderPromoDiscount = 0.0;
   double _previewDiscount = 0.0;
   double? _previewTotal;
   String? _previewVoucherCode;
@@ -243,6 +245,8 @@ class _CreateOrderDialogState extends State<CreateOrderDialog> {
     if (_selectedLines.isEmpty) {
       setState(() {
         _isPreviewLoading = false;
+        _previewOrderPromoName = null;
+        _previewOrderPromoDiscount = 0.0;
         _previewDiscount = 0.0;
         _previewTotal = null;
         _previewVoucherCode = null;
@@ -276,11 +280,15 @@ class _CreateOrderDialogState extends State<CreateOrderDialog> {
     setState(() {
       _isPreviewLoading = false;
       if (res.success) {
+        _previewOrderPromoName = res.orderPromotionName;
+        _previewOrderPromoDiscount = res.orderPromotionDiscountAmount;
         _previewDiscount = res.voucherDiscountAmount;
         _previewTotal = res.totalAmount;
         _previewVoucherCode = res.voucherCode;
         _previewVoucherMessage = res.voucherMessage;
       } else {
+        _previewOrderPromoName = null;
+        _previewOrderPromoDiscount = 0.0;
         _previewDiscount = 0.0;
         _previewTotal = null;
         _previewVoucherCode = null;
@@ -1252,6 +1260,18 @@ class _CreateOrderDialogState extends State<CreateOrderDialog> {
                     color: textPrimary,
                   ),
                 ),
+                if (_previewOrderPromoDiscount > 0) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'KM hóa đơn (${_previewOrderPromoName ?? 'Tự động'}): -${_currencyFormat.format(_previewOrderPromoDiscount)} đ',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.success,
+                    ),
+                  ),
+                ],
                 if (_previewDiscount > 0) ...[
                   const SizedBox(height: 4),
                   Text(

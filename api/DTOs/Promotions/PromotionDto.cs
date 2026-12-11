@@ -26,6 +26,23 @@ public class PromotionBaseDto
     public string? Description { get; set; }
 
     /// <summary>
+    /// Phạm vi áp dụng: PRODUCT (theo sản phẩm) hoặc ORDER (tự động theo mức hóa đơn)
+    /// </summary>
+    /// <example>PRODUCT</example>
+    public string Scope { get; set; } = "PRODUCT";
+
+    /// <summary>
+    /// Giá trị đơn tối thiểu (chỉ áp dụng khi Scope = ORDER)
+    /// </summary>
+    /// <example>0</example>
+    public decimal MinOrderValue { get; set; } = 0;
+
+    /// <summary>
+    /// Mức giảm tối đa (chỉ áp dụng khi Scope = ORDER và DiscountType = PERCENTAGE)
+    /// </summary>
+    public decimal? MaxDiscountAmount { get; set; }
+
+    /// <summary>
     /// Loại giảm giá: PERCENTAGE hoặc FIXED_AMOUNT
     /// </summary>
     /// <example>PERCENTAGE</example>

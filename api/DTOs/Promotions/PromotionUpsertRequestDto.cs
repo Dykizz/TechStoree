@@ -19,6 +19,23 @@ public class PromotionUpsertRequestDto : IValidatableObject
     public string? Description { get; set; }
 
     /// <summary>
+    /// Phạm vi áp dụng: "PRODUCT" (theo sản phẩm) hoặc "ORDER" (tự động theo mức hóa đơn)
+    /// </summary>
+    [RegularExpression("^(PRODUCT|ORDER)$", ErrorMessage = "Phạm vi khuyến mãi chỉ chấp nhận PRODUCT hoặc ORDER.")]
+    public string Scope { get; set; } = "PRODUCT";
+
+    /// <summary>
+    /// Giá trị đơn tối thiểu sau Product Promotion (chỉ dùng khi Scope = ORDER)
+    /// </summary>
+    [Range(0, double.MaxValue, ErrorMessage = "Giá trị đơn tối thiểu không được âm.")]
+    public decimal MinOrderValue { get; set; } = 0;
+
+    /// <summary>
+    /// Mức giảm tối đa (chỉ dùng khi Scope = ORDER và DiscountType = PERCENTAGE)
+    /// </summary>
+    public decimal? MaxDiscountAmount { get; set; }
+
+    /// <summary>
     /// Loại giảm giá: "PERCENTAGE" (theo %) hoặc "FIXED_AMOUNT" (theo số tiền cố định)
     /// </summary>
     /// <example>PERCENTAGE</example>
@@ -73,6 +90,24 @@ public class PromotionUpsertRequestDto : IValidatableObject
             yield return new ValidationResult(
                 "Mức giảm giá theo phần trăm không được vượt quá 100%.",
                 [nameof(DiscountValue)]);
+        }
+
+        // 2b. Kiểm tra MaxDiscountAmount
+        if (MaxDiscountAmount.HasValue)
+        {
+            if (MaxDiscountAmount.Value <= 0)
+            {
+                yield return new ValidationResult(
+                    "Mức giảm tối đa phải lớn hơn 0.",
+                    [nameof(MaxDiscountAmount)]);
+            }
+
+            if (string.Equals(DiscountType, "FIXED_AMOUNT", StringComparison.OrdinalIgnoreCase))
+            {
+                yield return new ValidationResult(
+                    "Không cấu hình mức giảm tối đa (MaxDiscountAmount) cho loại giảm giá cố định (FIXED_AMOUNT).",
+                    [nameof(MaxDiscountAmount)]);
+            }
         }
 
         // 3. Kiểm tra danh sách VariantIds nếu có truyền

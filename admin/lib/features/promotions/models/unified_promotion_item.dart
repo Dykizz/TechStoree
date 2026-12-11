@@ -2,9 +2,9 @@ import 'package:intl/intl.dart';
 import '../../../core/models/promotion.dart';
 import '../../../core/models/voucher.dart';
 
-enum PromotionHubFilter { all, product, voucher }
+enum PromotionHubFilter { all, product, order, voucher }
 
-enum PromotionHubKind { product, voucher }
+enum PromotionHubKind { product, order, voucher }
 
 /// Model thống nhất biểu diễn 1 dòng trên bảng Chương trình khuyến mãi
 /// (gói chung cả Promotion giảm theo sản phẩm và Voucher giảm theo đơn hàng).
@@ -46,10 +46,12 @@ class UnifiedPromotionItem {
   String get uniqueKey => '${kind.name}_$id';
 
   bool get isProduct => kind == PromotionHubKind.product;
+  bool get isOrder => kind == PromotionHubKind.order;
   bool get isVoucher => kind == PromotionHubKind.voucher;
+  bool get isPromotionRecord => isProduct || isOrder;
 
   /// Nhãn loại ngắn gọn hiển thị trong bảng
-  String get kindLabel => isProduct ? 'Sản phẩm' : 'Voucher';
+  String get kindLabel => isOrder ? 'Hóa đơn' : (isProduct ? 'Sản phẩm' : 'Voucher');
 
   /// Trạng thái hiển thị thực tế (kết hợp isActive và status thời gian)
   String get effectiveStatus {
@@ -83,12 +85,14 @@ class UnifiedPromotionItem {
 
   factory UnifiedPromotionItem.fromPromotion(Promotion p) {
     return UnifiedPromotionItem(
-      kind: PromotionHubKind.product,
+      kind: p.isOrderScope ? PromotionHubKind.order : PromotionHubKind.product,
       id: p.promotionId,
       title: p.name,
       code: null,
       discountType: p.discountType,
       discountValue: p.discountValue,
+      minOrderValue: p.isOrderScope ? p.minOrderValue : null,
+      maxDiscountAmount: p.isOrderScope ? p.maxDiscountAmount : null,
       startDate: p.startDate,
       endDate: p.endDate,
       isActive: p.isActive,
@@ -119,13 +123,16 @@ class UnifiedPromotionItem {
 
   /// Tạo bản sao cập nhật trạng thái [isActive] tại chỗ mà không làm mất vị trí dòng trên bảng.
   UnifiedPromotionItem copyWithIsActive(bool nextIsActive) {
-    if (isProduct && promotion != null) {
+    if (isPromotionRecord && promotion != null) {
       final p = promotion!;
       return UnifiedPromotionItem.fromPromotion(
         Promotion(
           promotionId: p.promotionId,
           name: p.name,
           description: p.description,
+          scope: p.scope,
+          minOrderValue: p.minOrderValue,
+          maxDiscountAmount: p.maxDiscountAmount,
           discountType: p.discountType,
           discountValue: p.discountValue,
           startDate: p.startDate,

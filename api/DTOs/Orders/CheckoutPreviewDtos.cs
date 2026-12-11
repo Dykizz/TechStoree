@@ -72,6 +72,26 @@ public class CheckoutPreviewDto
     public decimal SubtotalAmount => Items.Sum(i => i.TotalPrice);
 
     /// <summary>
+    /// ID Khuyến mãi tự động theo mức hóa đơn (nếu có)
+    /// </summary>
+    public int? OrderPromotionId { get; set; }
+
+    /// <summary>
+    /// Tên chương trình Khuyến mãi tự động theo mức hóa đơn (nếu có)
+    /// </summary>
+    public string? OrderPromotionName { get; set; }
+
+    /// <summary>
+    /// Số tiền giảm từ Khuyến mãi tự động theo mức hóa đơn
+    /// </summary>
+    public decimal OrderPromotionDiscountAmount { get; set; } = 0;
+
+    /// <summary>
+    /// Giá trị đơn hàng sau khi trừ Product Promotion và Order Promotion (làm căn cứ xét MinOrderValue của Voucher)
+    /// </summary>
+    public decimal AmountAfterOrderPromotion => Math.Max(0, SubtotalAmount - OrderPromotionDiscountAmount);
+
+    /// <summary>
     /// Mã Voucher đã áp dụng thành công (nếu có)
     /// </summary>
     /// <example>CELLPHONES100K</example>
@@ -99,7 +119,7 @@ public class CheckoutPreviewDto
     /// Tổng số tiền khách hàng tiết kiệm được (Tổng Promotion SP + Voucher bill)
     /// </summary>
     /// <example>5100000</example>
-    public decimal TotalSavings => TotalPromotionDiscount + VoucherDiscountAmount;
+    public decimal TotalSavings => TotalPromotionDiscount + OrderPromotionDiscountAmount + VoucherDiscountAmount;
 
     /// <summary>
     /// Thông báo về trạng thái voucher (nếu mã không hợp lệ hoặc hợp lệ)

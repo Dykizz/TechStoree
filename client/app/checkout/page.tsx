@@ -291,6 +291,12 @@ function CheckoutContent() {
   const effectiveSubtotal = useServerPreview
     ? (serverPreview?.subtotalAmount ?? 0)
     : totalPrice;
+  const effectiveOrderPromoDiscount = useServerPreview
+    ? (serverPreview?.orderPromotionDiscountAmount ?? 0)
+    : 0;
+  const effectiveOrderPromoName = useServerPreview
+    ? serverPreview?.orderPromotionName
+    : null;
   const effectiveDiscount = useServerPreview
     ? (serverPreview?.voucherDiscountAmount ?? 0)
     : discountAmount;
@@ -1064,10 +1070,15 @@ function CheckoutContent() {
                   <div className="flex flex-col gap-2 max-h-[190px] overflow-y-auto mb-2.5 pr-0.5">
                     {myVouchers.map((voucher) => {
                       const isApplied = effectiveAppliedVoucher?.code === voucher.code;
-                      const isEligible = effectiveSubtotal >= (voucher.minOrderValue || 0);
+                      const effectiveAmountAfterOrderPromo = Math.max(
+                        0,
+                        effectiveSubtotal - effectiveOrderPromoDiscount
+                      );
+                      const isEligible =
+                        effectiveAmountAfterOrderPromo >= (voucher.minOrderValue || 0);
                       const remainingForMin = Math.max(
                         0,
-                        (voucher.minOrderValue || 0) - effectiveSubtotal
+                        (voucher.minOrderValue || 0) - effectiveAmountAfterOrderPromo
                       );
                       const isSurveyReward = voucher.assignedType === "SURVEY_REWARD";
                       const isStorePublic = voucher.assignedType === "STORE_PUBLIC";
@@ -1183,6 +1194,15 @@ function CheckoutContent() {
                   <span>Tạm tính ({checkoutItems.length} món)</span>
                   <span className="tabular-nums text-ink font-medium">{formatPrice(effectiveSubtotal)}</span>
                 </div>
+
+                {effectiveOrderPromoDiscount > 0 && (
+                  <div className="flex justify-between items-center text-brand font-medium">
+                    <span>
+                      Khuyến mãi hóa đơn{effectiveOrderPromoName ? ` (${effectiveOrderPromoName})` : ""}
+                    </span>
+                    <span className="tabular-nums">-{formatPrice(effectiveOrderPromoDiscount)}</span>
+                  </div>
+                )}
 
                 {effectiveDiscount > 0 && (
                   <div className="flex justify-between items-center text-brand font-medium">

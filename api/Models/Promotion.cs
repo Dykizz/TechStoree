@@ -33,6 +33,26 @@ public class Promotion
     [Column("discount_value")]
     public decimal DiscountValue { get; set; }
 
+    /// <summary>
+    /// Phạm vi áp dụng: "PRODUCT" (theo sản phẩm) hoặc "ORDER" (tự động theo mức hóa đơn)
+    /// </summary>
+    [Required]
+    [Column("scope")]
+    [MaxLength(20)]
+    public string Scope { get; set; } = "PRODUCT";
+
+    /// <summary>
+    /// Giá trị đơn tối thiểu sau Product Promotion (chỉ áp dụng khi Scope == "ORDER")
+    /// </summary>
+    [Column("min_order_value")]
+    public decimal MinOrderValue { get; set; } = 0;
+
+    /// <summary>
+    /// Mức giảm tối đa (chỉ áp dụng khi Scope == "ORDER" và DiscountType == "PERCENTAGE")
+    /// </summary>
+    [Column("max_discount_amount")]
+    public decimal? MaxDiscountAmount { get; set; }
+
     [Column("start_date")]
     public DateTime StartDate { get; set; }
 
