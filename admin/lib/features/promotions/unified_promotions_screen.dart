@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
@@ -15,6 +16,7 @@ import '../../core/widgets/app_pagination.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/app_toggle_group.dart';
 import '../../core/widgets/data_table_container.dart';
+import '../../core/widgets/master_detail_quick_view_layout.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/scrollable_table_wrapper.dart';
 import '../../core/widgets/smooth_loading_wrapper.dart';
@@ -22,6 +24,7 @@ import '../../core/widgets/status_badge.dart';
 import 'models/unified_promotion_item.dart';
 import 'widgets/unified_promotion_detail_dialog.dart';
 import 'widgets/unified_promotion_form_dialog.dart';
+import 'widgets/unified_promotion_quick_view_panel.dart';
 
 /// Màn hình quản lý Khuyến mãi thống nhất (gộp Khuyến mãi sản phẩm & Voucher)
 class UnifiedPromotionsScreen extends StatefulWidget {
@@ -52,10 +55,17 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
   List<UnifiedPromotionItem> _allItems = [];
   final Set<String> _togglingKeys = {};
 
+  UnifiedPromotionItem? _selectedItem;
+  final Map<String, UnifiedPromotionItem> _detailCache = {};
+  bool _isLoadingDetail = false;
+  String? _quickViewError;
+  int _quickViewRequestId = 0;
+
   @override
   void initState() {
     super.initState();
     _activeFilter = widget.initialFilter;
+    HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     _loadData();
   }
 
@@ -72,8 +82,104 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  bool _handleKeyEvent(KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape &&
+        (_selectedItem != null || _isLoadingDetail || _quickViewError != null) &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      _closeQuickView();
+      return true;
+    }
+    return false;
+  }
+
+  void _clearQuickViewState() {
+    _quickViewRequestId++;
+    _selectedItem = null;
+    _isLoadingDetail = false;
+    _quickViewError = null;
+  }
+
+  void _closeQuickView() {
+    setState(_clearQuickViewState);
+  }
+
+  Future<void> _fetchQuickViewDetail(UnifiedPromotionItem item) async {
+    final reqId = ++_quickViewRequestId;
+    setState(() {
+      _isLoadingDetail = true;
+      _quickViewError = null;
+    });
+
+    final apiService = Provider.of<ApiService>(context, listen: false);
+    final token = Provider.of<AuthProvider>(context, listen: false).token;
+
+    try {
+      UnifiedPromotionItem? detailed;
+      if (item.isProduct) {
+        final full = await apiService.getPromotionById(item.id, token: token);
+        if (full != null) {
+          detailed = UnifiedPromotionItem.fromPromotion(full);
+        }
+      } else {
+        final full = await apiService.getVoucherById(item.id, token: token);
+        if (full != null) {
+          detailed = UnifiedPromotionItem.fromVoucher(full);
+        }
+      }
+
+      if (!mounted || reqId != _quickViewRequestId) return;
+      if (detailed != null) {
+        setState(() {
+          _detailCache[item.uniqueKey] = detailed!;
+          if (_selectedItem?.uniqueKey == item.uniqueKey) {
+            _selectedItem = detailed;
+          }
+          _isLoadingDetail = false;
+          _quickViewError = null;
+        });
+      } else {
+        setState(() {
+          _isLoadingDetail = false;
+          _quickViewError = 'Không thể tải chi tiết chương trình. Vui lòng thử lại.';
+        });
+      }
+    } catch (_) {
+      if (!mounted || reqId != _quickViewRequestId) return;
+      setState(() {
+        _isLoadingDetail = false;
+        _quickViewError = 'Lỗi kết nối khi tải chi tiết chương trình.';
+      });
+    }
+  }
+
+  Future<void> _toggleQuickView(UnifiedPromotionItem item) async {
+    if (_selectedItem?.uniqueKey == item.uniqueKey) {
+      _closeQuickView();
+      return;
+    }
+
+    final cached = _detailCache[item.uniqueKey];
+    if (cached != null) {
+      _quickViewRequestId++;
+      setState(() {
+        _selectedItem = cached;
+        _isLoadingDetail = false;
+        _quickViewError = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _selectedItem = item;
+      _quickViewError = null;
+    });
+    await _fetchQuickViewDetail(item);
   }
 
   Future<void> _loadData() async {
@@ -121,6 +227,17 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
         setState(() {
           _allItems = merged;
           _isLoading = false;
+          if (_selectedItem != null) {
+            final idx = merged.indexWhere(
+              (e) => e.uniqueKey == _selectedItem!.uniqueKey,
+            );
+            if (idx == -1) {
+              _clearQuickViewState();
+            } else {
+              _selectedItem = merged[idx];
+              _detailCache.remove(_selectedItem!.uniqueKey);
+            }
+          }
         });
       }
     } catch (e) {
@@ -225,7 +342,15 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
         setState(() {
           final idx = _allItems.indexWhere((e) => e.uniqueKey == item.uniqueKey);
           if (idx != -1) {
-            _allItems[idx] = _allItems[idx].copyWithIsActive(!item.isActive);
+            final updated = _allItems[idx].copyWithIsActive(!item.isActive);
+            _allItems[idx] = updated;
+            if (_selectedItem?.uniqueKey == item.uniqueKey) {
+              _selectedItem = _selectedItem!.copyWithIsActive(!item.isActive);
+            }
+            if (_detailCache.containsKey(item.uniqueKey)) {
+              _detailCache[item.uniqueKey] =
+                  _detailCache[item.uniqueKey]!.copyWithIsActive(!item.isActive);
+            }
           }
         });
         AppToast.success(
@@ -341,71 +466,70 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
         .take(_itemsPerPage)
         .toList();
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppTokens.space16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header trang
-          PageHeader(
-            title: 'Chương trình khuyến mãi',
-            subtitle: 'Quản lý các chương trình ưu đãi của cửa hàng',
-            action: canCreateAny
-                ? AppButton(
-                    key: const ValueKey('unified_create_promotion_btn'),
-                    label: 'Tạo chương trình',
-                    icon: Icons.add_rounded,
-                    variant: AppButtonVariant.primary,
-                    onPressed: _openCreateDialog,
-                  )
-                : null,
-          ),
-          const SizedBox(height: AppTokens.space16),
+    final headerSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Header trang
+        PageHeader(
+          title: 'Chương trình khuyến mãi',
+          subtitle: 'Quản lý các chương trình ưu đãi của cửa hàng',
+          action: canCreateAny
+              ? AppButton(
+                  key: const ValueKey('unified_create_promotion_btn'),
+                  label: 'Tạo chương trình',
+                  icon: Icons.add_rounded,
+                  variant: AppButtonVariant.primary,
+                  onPressed: _openCreateDialog,
+                )
+              : null,
+        ),
+        const SizedBox(height: AppTokens.space16),
 
-          // Thanh Toggle Group (Single Selection): Tất cả | Sản phẩm | Voucher + Tìm kiếm + Trạng thái
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              AppToggleGroup<PromotionHubFilter>(
-                key: const ValueKey('unified_promo_toggle_group'),
-                value: effectiveActiveFilter,
-                isDark: isDark,
-                items: [
-                  if (canViewPromotions && canViewVouchers)
-                    AppToggleGroupItem<PromotionHubFilter>(
-                      key: const ValueKey('unified_promo_filter_all'),
-                      value: PromotionHubFilter.all,
-                      label: 'Tất cả',
-                      count: _allItems.length,
-                      accentColor: AppColors.primary,
-                    ),
-                  if (canViewPromotions)
-                    AppToggleGroupItem<PromotionHubFilter>(
-                      key: const ValueKey('unified_promo_filter_product'),
-                      value: PromotionHubFilter.product,
-                      label: 'Sản phẩm',
-                      count: productCount,
-                      accentColor: AppColors.primary,
-                    ),
-                  if (canViewVouchers)
-                    AppToggleGroupItem<PromotionHubFilter>(
-                      key: const ValueKey('unified_promo_filter_voucher'),
-                      value: PromotionHubFilter.voucher,
-                      label: 'Voucher',
-                      count: voucherCount,
-                      accentColor: const Color(0xFF7C3AED),
-                    ),
-                ],
-                onChanged: (nextFilter) {
-                  setState(() {
-                    _activeFilter = nextFilter;
-                    _currentPage = 1;
-                  });
-                },
-              ),
+        // Thanh Toggle Group (Single Selection): Tất cả | Sản phẩm | Voucher + Tìm kiếm + Trạng thái
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            AppToggleGroup<PromotionHubFilter>(
+              key: const ValueKey('unified_promo_toggle_group'),
+              value: effectiveActiveFilter,
+              isDark: isDark,
+              items: [
+                if (canViewPromotions && canViewVouchers)
+                  AppToggleGroupItem<PromotionHubFilter>(
+                    key: const ValueKey('unified_promo_filter_all'),
+                    value: PromotionHubFilter.all,
+                    label: 'Tất cả',
+                    count: _allItems.length,
+                    accentColor: AppColors.primary,
+                  ),
+                if (canViewPromotions)
+                  AppToggleGroupItem<PromotionHubFilter>(
+                    key: const ValueKey('unified_promo_filter_product'),
+                    value: PromotionHubFilter.product,
+                    label: 'Sản phẩm',
+                    count: productCount,
+                    accentColor: AppColors.primary,
+                  ),
+                if (canViewVouchers)
+                  AppToggleGroupItem<PromotionHubFilter>(
+                    key: const ValueKey('unified_promo_filter_voucher'),
+                    value: PromotionHubFilter.voucher,
+                    label: 'Voucher',
+                    count: voucherCount,
+                    accentColor: const Color(0xFF7C3AED),
+                  ),
+              ],
+              onChanged: (nextFilter) {
+                setState(() {
+                  _activeFilter = nextFilter;
+                  _currentPage = 1;
+                });
+              },
+            ),
 
               Wrap(
                 spacing: 10,
@@ -507,83 +631,84 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
             ],
           ),
           const SizedBox(height: AppTokens.space16),
+        ],
+      );
 
-          if (_errorMessage != null)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkCard : Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: cardBorder),
-              ),
-              child: Column(
-                children: [
-                  const Icon(Icons.error_outline_rounded, size: 40, color: AppColors.danger),
-                  const SizedBox(height: 8),
-                  Text(_errorMessage!, style: TextStyle(color: textPrimary, fontSize: 13.5)),
-                  const SizedBox(height: 12),
-                  AppButton(
-                    label: 'Thử lại',
-                    icon: Icons.refresh_rounded,
-                    onPressed: _loadData,
-                  ),
-                ],
-              ),
-            )
-          else
-            SmoothLoadingWrapper(
-              isLoading: _isLoading,
-              hasData: _allItems.isNotEmpty,
-              initialMinHeight: 360,
-              child: pageItems.isEmpty
-                  ? Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
-                      decoration: BoxDecoration(
-                        color: isDark ? AppColors.darkCard : Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: cardBorder),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.local_offer_outlined,
-                            size: 44,
-                            color: textSecondary.withValues(alpha: 0.55),
+    final leftTable = _errorMessage != null
+        ? Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkCard : Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: cardBorder),
+            ),
+            child: Column(
+              children: [
+                const Icon(Icons.error_outline_rounded, size: 40, color: AppColors.danger),
+                const SizedBox(height: 8),
+                Text(_errorMessage!, style: TextStyle(color: textPrimary, fontSize: 13.5)),
+                const SizedBox(height: 12),
+                AppButton(
+                  label: 'Thử lại',
+                  icon: Icons.refresh_rounded,
+                  onPressed: _loadData,
+                ),
+              ],
+            ),
+          )
+        : SmoothLoadingWrapper(
+            isLoading: _isLoading,
+            hasData: _allItems.isNotEmpty,
+            initialMinHeight: 360,
+            child: pageItems.isEmpty
+                ? Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+                    decoration: BoxDecoration(
+                      color: isDark ? AppColors.darkCard : Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: cardBorder),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.local_offer_outlined,
+                          size: 44,
+                          color: textSecondary.withValues(alpha: 0.55),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Chưa có chương trình khuyến mãi phù hợp.',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: textPrimary,
                           ),
-                          const SizedBox(height: 10),
-                          Text(
-                            'Chưa có chương trình khuyến mãi phù hợp.',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : DataTableContainer(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ScrollableTableWrapper(
-                            child: Theme(
-                              data: Theme.of(context).copyWith(
-                                splashColor: AppColors.primary.withValues(
-                                  alpha: isDark ? 0.16 : 0.10,
-                                ),
-                                highlightColor: Colors.transparent,
+                        ),
+                      ],
+                    ),
+                  )
+                : DataTableContainer(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ScrollableTableWrapper(
+                          child: Theme(
+                            data: Theme.of(context).copyWith(
+                              splashColor: AppColors.primary.withValues(
+                                alpha: isDark ? 0.16 : 0.10,
                               ),
-                              child: DataTable(
+                              highlightColor: Colors.transparent,
+                            ),
+                            child: DataTable(
                               showCheckboxColumn: false,
                               headingRowHeight: 46,
                               dataRowMinHeight: 56,
                               dataRowMaxHeight: 58,
-                              columnSpacing: 24,
+                              columnSpacing: 20,
                               headingRowColor: WidgetStateProperty.all(
                                 isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
                               ),
@@ -661,14 +786,14 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
                                     ? authProvider.can('Promotions.Delete')
                                     : authProvider.can('Vouchers.Delete');
                                 final isToggling = _togglingKeys.contains(item.uniqueKey);
+                                final isSelected =
+                                    _selectedItem?.uniqueKey == item.uniqueKey;
 
                                 return DataRow(
-                                  onSelectChanged: (_) => _openDetailDialog(
-                                    item,
-                                    canUpdate: canUpdate,
-                                  ),
+                                  selected: isSelected,
+                                  onSelectChanged: (_) => _toggleQuickView(item),
                                   color: WidgetStateProperty.resolveWith<Color?>((states) {
-                                    if (states.contains(WidgetState.pressed)) {
+                                    if (states.contains(WidgetState.pressed) || isSelected) {
                                       return isDark
                                           ? AppColors.primary.withValues(alpha: 0.22)
                                           : const Color(0xFFDBEAFE);
@@ -861,9 +986,48 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
                         ],
                       ),
                     ),
-            ),
-        ],
-      ),
+            );
+
+    final rightPanel = _buildRightPanel(authProvider: authProvider);
+
+    return MasterDetailQuickViewLayout(
+      padding: const EdgeInsets.all(AppTokens.space16),
+      initialHeaderHeight: 148.0,
+      hasSelection: _selectedItem != null,
+      headerSection: headerSection,
+      leftTable: leftTable,
+      rightPanel: rightPanel,
+    );
+  }
+
+  Widget _buildRightPanel({required AuthProvider authProvider}) {
+    final selected = _selectedItem;
+    if (selected == null) {
+      return const UnifiedPromotionQuickViewPlaceholder(
+        key: ValueKey('unified_promotion_quick_view_placeholder'),
+      );
+    }
+
+    final displayItem = _detailCache[selected.uniqueKey] ?? selected;
+    final canUpdate = displayItem.isProduct
+        ? authProvider.can('Promotions.Update')
+        : authProvider.can('Vouchers.Update');
+    final canDelete = displayItem.isProduct
+        ? authProvider.can('Promotions.Delete')
+        : authProvider.can('Vouchers.Delete');
+
+    return UnifiedPromotionQuickViewPanel(
+      key: ValueKey('unified_promotion_panel_${displayItem.uniqueKey}'),
+      item: displayItem,
+      isLoadingDetail: _isLoadingDetail,
+      detailError: _quickViewError,
+      isTogglingActive: _togglingKeys.contains(displayItem.uniqueKey),
+      onRetryDetail: () => _fetchQuickViewDetail(displayItem),
+      onClose: _closeQuickView,
+      onViewFullDetail: () => _openDetailDialog(displayItem, canUpdate: canUpdate),
+      onEdit: canUpdate ? () => _openEditDialog(displayItem) : null,
+      onToggleActive: canUpdate ? () => _handleToggleActive(displayItem) : null,
+      onDelete: canDelete ? () => _handleDelete(displayItem) : null,
     );
   }
 
