@@ -422,6 +422,155 @@ mixin OrderApiService on BaseApiService {
     }
   }
 
+  /// [ADMIN / BÁN HÀNG] Tạo đơn hàng hộ khách hàng: POST /api/Orders/admin
+  Future<({bool success, String message, Order? order})> createAdminOrder({
+    int? customerUserId,
+    required List<({int variantId, int quantity})> items,
+    String? voucherCode,
+    required String receiverName,
+    required String receiverPhone,
+    required String shippingAddress,
+    String? notes,
+    required String paymentMethod,
+    String? token,
+  }) async {
+    try {
+      final uri = Uri.parse('$baseUrl/Orders/admin');
+      final payload = <String, dynamic>{
+        'customerUserId': ?customerUserId,
+        'items': items
+            .map((e) => {'variantId': e.variantId, 'quantity': e.quantity})
+            .toList(),
+        if (voucherCode != null && voucherCode.trim().isNotEmpty)
+          'voucherCode': voucherCode.trim(),
+        'receiverName': receiverName.trim(),
+        'receiverPhone': receiverPhone.trim(),
+        'shippingAddress': shippingAddress.trim(),
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        'paymentMethod': paymentMethod,
+      };
+
+      final response = await httpPost(
+        uri,
+        token: token,
+        body: jsonEncode(payload),
+        timeout: const Duration(seconds: 20),
+      );
+
+      final jsonRes = response.body.isNotEmpty
+          ? json.decode(utf8.decode(response.bodyBytes))
+          : null;
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        Order? createdOrder;
+        if (jsonRes is Map<String, dynamic> && jsonRes['data'] is Map<String, dynamic>) {
+          createdOrder = Order.fromJson(jsonRes['data'] as Map<String, dynamic>);
+        }
+        return (
+          success: true,
+          message: (jsonRes is Map<String, dynamic> && jsonRes['message'] != null)
+              ? jsonRes['message'].toString()
+              : 'Tạo đơn hàng thành công.',
+          order: createdOrder,
+        );
+      }
+
+      String msg = 'Không thể tạo đơn hàng.';
+      if (jsonRes is Map<String, dynamic>) {
+        if (jsonRes['message'] != null) {
+          msg = jsonRes['message'].toString();
+        } else if (jsonRes['errors'] != null) {
+          msg = jsonRes['errors'].toString();
+        }
+      }
+      return (success: false, message: msg, order: null);
+    } catch (e) {
+      debugPrint('[OrderApiService] Lỗi createAdminOrder: $e');
+      return (success: false, message: 'Lỗi kết nối máy chủ: $e', order: null);
+    }
+  }
+
+  /// [ADMIN / BÁN HÀNG] Tạm tính đơn hàng từ BE: POST /api/Orders/admin/preview
+  Future<({
+    bool success,
+    String message,
+    double voucherDiscountAmount,
+    double totalAmount,
+    String? voucherCode,
+    String? voucherTitle,
+    String? voucherMessage,
+  })> previewAdminOrder({
+    int? customerUserId,
+    required List<({int variantId, int quantity})> items,
+    String? voucherCode,
+    String? token,
+  }) async {
+    try {
+      final uri = Uri.parse('$baseUrl/Orders/admin/preview');
+      final payload = <String, dynamic>{
+        'customerUserId': ?customerUserId,
+        'items': items
+            .map((e) => {'variantId': e.variantId, 'quantity': e.quantity})
+            .toList(),
+        if (voucherCode != null && voucherCode.trim().isNotEmpty)
+          'voucherCode': voucherCode.trim(),
+      };
+
+      final response = await httpPost(
+        uri,
+        token: token,
+        body: jsonEncode(payload),
+        timeout: const Duration(seconds: 15),
+      );
+
+      final jsonRes = response.body.isNotEmpty
+          ? json.decode(utf8.decode(response.bodyBytes))
+          : null;
+
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          jsonRes is Map<String, dynamic> &&
+          jsonRes['data'] is Map<String, dynamic>) {
+        final data = jsonRes['data'] as Map<String, dynamic>;
+        return (
+          success: true,
+          message: (jsonRes['message'] ?? '').toString(),
+          voucherDiscountAmount:
+              (data['voucherDiscountAmount'] as num?)?.toDouble() ?? 0.0,
+          totalAmount: (data['totalAmount'] as num?)?.toDouble() ?? 0.0,
+          voucherCode: data['voucherCode']?.toString(),
+          voucherTitle: data['voucherTitle']?.toString(),
+          voucherMessage: data['voucherMessage']?.toString(),
+        );
+      }
+
+      String msg = 'Không thể tạm tính đơn hàng.';
+      if (jsonRes is Map<String, dynamic> && jsonRes['message'] != null) {
+        msg = jsonRes['message'].toString();
+      }
+      return (
+        success: false,
+        message: msg,
+        voucherDiscountAmount: 0.0,
+        totalAmount: 0.0,
+        voucherCode: null,
+        voucherTitle: null,
+        voucherMessage: null,
+      );
+    } catch (e) {
+      debugPrint('[OrderApiService] Lỗi previewAdminOrder: $e');
+      return (
+        success: false,
+        message: 'Lỗi kết nối máy chủ: $e',
+        voucherDiscountAmount: 0.0,
+        totalAmount: 0.0,
+        voucherCode: null,
+        voucherTitle: null,
+        voucherMessage: null,
+      );
+    }
+  }
+
   /// Backward-compatible getOrders method
   Future<List<Order>> getOrders({String? token}) async {
     final result = await getAllOrders(page: 1, pageSize: 100, token: token);

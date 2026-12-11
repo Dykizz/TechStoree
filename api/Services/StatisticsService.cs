@@ -117,7 +117,9 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
                 r.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 r.Sku.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 r.ProductCode.Contains(term, StringComparison.OrdinalIgnoreCase),
-            r => !hasCategoryFilter || string.Equals(r.CategoryName.Trim(), categoryFilter, StringComparison.OrdinalIgnoreCase));
+            hasCategoryFilter
+                ? r => string.Equals(r.CategoryName.Trim(), categoryFilter, StringComparison.OrdinalIgnoreCase)
+                : null);
 
         return new ProductStatisticsDto
         {
@@ -178,8 +180,10 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
         var hasMin = filter.MinAmount.HasValue;
         var hasMax = filter.MaxAmount.HasValue;
         var isRangeInvalid = hasMin && hasMax && filter.MinAmount!.Value > filter.MaxAmount!.Value;
+        var hasAmountRange = !isRangeInvalid && (hasMin || hasMax);
+        var isOrMode = string.Equals(filter.MatchMode?.Trim(), "OR", StringComparison.OrdinalIgnoreCase);
 
-        if (!hasKeyword && extraPredicate == null && (isRangeInvalid || (!hasMin && !hasMax)))
+        if (!hasKeyword && extraPredicate == null && !hasAmountRange)
         {
             return rows;
         }
@@ -189,15 +193,23 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
             if (hasKeyword && !keywordMatcher(row, keyword!))
                 return false;
 
-            if (extraPredicate != null && !extraPredicate(row))
-                return false;
-
-            if (!isRangeInvalid && (hasMin || hasMax))
+            bool? matchExtra = extraPredicate != null ? extraPredicate(row) : null;
+            bool? matchAmount = null;
+            if (hasAmountRange)
             {
                 var total = totalSelector(row);
-                if (hasMin && total < filter.MinAmount!.Value) return false;
-                if (hasMax && total > filter.MaxAmount!.Value) return false;
+                matchAmount = (!hasMin || total >= filter.MinAmount!.Value) &&
+                              (!hasMax || total <= filter.MaxAmount!.Value);
             }
+
+            if (matchExtra.HasValue && matchAmount.HasValue)
+            {
+                return isOrMode
+                    ? (matchExtra.Value || matchAmount.Value)
+                    : (matchExtra.Value && matchAmount.Value);
+            }
+            if (matchExtra.HasValue) return matchExtra.Value;
+            if (matchAmount.HasValue) return matchAmount.Value;
 
             return true;
         }).ToList();
@@ -262,14 +274,15 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
 
     #region Database Loaders
 
-    // Lấy tập năm duy nhất từ Orders và PurchaseOrders theo giờ VN (+07:00).
+    // Lấy tập năm duy nhất từ Hóa đơn đã thanh toán (PaidAt) và PurchaseOrders theo giờ VN (+07:00).
     private async Task<HashSet<int>> LoadAvailableYearsAsync(int currentVnYear)
     {
-        var orderYears = await dbContext.Orders
+        var invoiceYears = await dbContext.Invoices
             .AsNoTracking()
-            .Select(o => o.CreatedAt.Month == 12 && o.CreatedAt.Day == 31 && o.CreatedAt.Hour >= 17
-                ? o.CreatedAt.Year + 1
-                : o.CreatedAt.Year)
+            .Where(i => i.Status == InvoiceStatus.PAID && i.PaidAt.HasValue)
+            .Select(i => i.PaidAt!.Value.Month == 12 && i.PaidAt.Value.Day == 31 && i.PaidAt.Value.Hour >= 17
+                ? i.PaidAt.Value.Year + 1
+                : i.PaidAt.Value.Year)
             .Distinct()
             .ToListAsync();
 
@@ -282,52 +295,52 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
             .ToListAsync();
 
         var years = new HashSet<int> { currentVnYear, currentVnYear - 1, currentVnYear - 2 };
-        foreach (var y in orderYears) years.Add(y);
+        foreach (var y in invoiceYears) years.Add(y);
         foreach (var y in poYears) years.Add(y);
 
         return years;
     }
 
-    // Tải header đơn hợp lệ (không kèm OrderItems) cho Tài chính & Nhân viên.
+    // Tải header hóa đơn PAID (theo PaidAt, không fallback CreatedAt) cho Tài chính & Nhân viên.
     private Task<List<OrderHeaderRecord>> LoadOrderHeadersAsync(DateTime rangeStartUtc, DateTime rangeEndUtc)
     {
-        return dbContext.Orders
+        return dbContext.Invoices
             .AsNoTracking()
-            .Where(o => o.OrderStatus != OrderStatus.CANCELLED
-                     && o.OrderStatus != OrderStatus.RETURNED
-                     && o.CreatedAt >= rangeStartUtc
-                     && o.CreatedAt < rangeEndUtc)
-            .Select(o => new OrderHeaderRecord(
-                o.OrderId,
-                o.CreatedAt,
-                o.TotalAmount,
-                o.AssignedStaffId,
-                o.Items.Sum(i => i.CostPrice * i.Quantity)))
+            .Where(i => i.Status == InvoiceStatus.PAID
+                     && i.PaidAt.HasValue
+                     && i.PaidAt.Value >= rangeStartUtc
+                     && i.PaidAt.Value < rangeEndUtc)
+            .Select(i => new OrderHeaderRecord(
+                i.OrderId,
+                i.PaidAt!.Value,
+                i.TotalAmount,
+                i.Order.AssignedStaffId,
+                i.Order.Items.Sum(item => item.CostPrice * item.Quantity)))
             .ToListAsync();
     }
 
-    // Tải đơn hợp lệ kèm chi tiết OrderItems cho Sản phẩm & Danh mục.
+    // Tải hóa đơn PAID (theo PaidAt, không fallback CreatedAt) kèm chi tiết OrderItems cho Sản phẩm & Danh mục.
     private Task<List<OrderLineRecord>> LoadOrderLinesAsync(DateTime rangeStartUtc, DateTime rangeEndUtc)
     {
-        return dbContext.Orders
+        return dbContext.Invoices
             .AsNoTracking()
-            .Where(o => o.OrderStatus != OrderStatus.CANCELLED
-                     && o.OrderStatus != OrderStatus.RETURNED
-                     && o.CreatedAt >= rangeStartUtc
-                     && o.CreatedAt < rangeEndUtc)
-            .Select(o => new OrderLineRecord(
+            .Where(i => i.Status == InvoiceStatus.PAID
+                     && i.PaidAt.HasValue
+                     && i.PaidAt.Value >= rangeStartUtc
+                     && i.PaidAt.Value < rangeEndUtc)
+            .Select(i => new OrderLineRecord(
                 new OrderHeaderRecord(
-                    o.OrderId,
-                    o.CreatedAt,
-                    o.TotalAmount,
-                    o.AssignedStaffId,
-                    o.Items.Sum(i => i.CostPrice * i.Quantity)),
-                o.Items.Sum(i => i.TotalPrice),
-                o.Items.Select(i => new OrderItemLineRecord(
-                    i.VariantId,
-                    i.Variant != null ? i.Variant.ProductId : null,
-                    i.ProductName,
-                    i.TotalPrice)).ToList()))
+                    i.OrderId,
+                    i.PaidAt!.Value,
+                    i.TotalAmount,
+                    i.Order.AssignedStaffId,
+                    i.Order.Items.Sum(item => item.CostPrice * item.Quantity)),
+                i.Order.Items.Sum(item => item.TotalPrice),
+                i.Order.Items.Select(item => new OrderItemLineRecord(
+                    item.VariantId,
+                    item.Variant != null ? item.Variant.ProductId : null,
+                    item.ProductName,
+                    item.TotalPrice)).ToList()))
             .ToListAsync();
     }
 
@@ -343,17 +356,14 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
             .ToListAsync();
     }
 
-    // Tải danh sách nhân viên có quyền xử lý đơn hàng.
+    // Tải danh sách chỉ gồm Nhân viên bán hàng (SALES_STAFF) và Quản trị viên (ADMIN).
     private Task<List<SalesStaffRecord>> LoadSalesStaffAsync()
     {
-        var orderPermission = AppPermissions.Orders.UpdateStatus;
         return dbContext.Users
             .AsNoTracking()
-            .Where(u => u.Employee != null
-                     && u.Admin == null
-                     && u.UserRoles.Any(ur =>
-                         ur.Role != null &&
-                         ur.Role.RolePermissions.Any(rp => rp.PermissionId == orderPermission)))
+            .Where(u => u.Admin != null
+                     || (u.Employee != null
+                         && u.UserRoles.Any(ur => ur.RoleId == UserRoleTypeExtensions.SalesStaff)))
             .OrderBy(u => u.UserId)
             .Select(u => new SalesStaffRecord(
                 u.UserId,

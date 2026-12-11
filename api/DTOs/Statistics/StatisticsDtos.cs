@@ -14,6 +14,7 @@ public class StatisticsSearchFilter
     public string? GroupBy { get; set; }
     public string? Search { get; set; }
     public string? Category { get; set; }
+    public string? MatchMode { get; set; }
     public decimal? MinAmount { get; set; }
     public decimal? MaxAmount { get; set; }
 }

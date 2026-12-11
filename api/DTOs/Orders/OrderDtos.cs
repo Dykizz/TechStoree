@@ -25,7 +25,7 @@ public class OrderBaseDto
     /// Mã ID người dùng đặt đơn
     /// </summary>
     /// <example>1</example>
-    public int UserId { get; set; }
+    public int? UserId { get; set; }
 
     /// <summary>
     /// Họ và tên người nhận hàng
@@ -58,7 +58,7 @@ public class OrderBaseDto
     public OrderStatus OrderStatus { get; set; }
 
     /// <summary>
-    /// Phương thức thanh toán (COD, VNPAY, BANK_TRANSFER)
+    /// Phương thức thanh toán (COD, BANK_TRANSFER)
     /// </summary>
     /// <example>COD</example>
     public PaymentMethod PaymentMethod { get; set; }

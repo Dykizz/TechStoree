@@ -133,6 +133,7 @@ mixin StatisticsApiService on BaseApiService {
     String? groupBy,
     String? search,
     String? category,
+    String? matchMode,
     double? minAmount,
     double? maxAmount,
     String? token,
@@ -145,6 +146,7 @@ mixin StatisticsApiService on BaseApiService {
       groupBy: groupBy,
       search: search,
       category: category,
+      matchMode: matchMode,
       minAmount: minAmount,
       maxAmount: maxAmount,
     );
@@ -194,6 +196,7 @@ mixin StatisticsApiService on BaseApiService {
     String? groupBy,
     String? search,
     String? category,
+    String? matchMode,
     double? minAmount,
     double? maxAmount,
   }) {
@@ -208,6 +211,9 @@ mixin StatisticsApiService on BaseApiService {
     }
     if (category != null && category.trim().isNotEmpty && category != 'ALL') {
       params['category'] = category.trim();
+    }
+    if (matchMode != null && matchMode.trim().isNotEmpty) {
+      params['matchMode'] = matchMode.trim().toUpperCase();
     }
     if (minAmount != null) params['minAmount'] = '${minAmount.round()}';
     if (maxAmount != null) params['maxAmount'] = '${maxAmount.round()}';

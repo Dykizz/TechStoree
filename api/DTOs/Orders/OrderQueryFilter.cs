@@ -20,7 +20,7 @@ public class OrderQueryFilter : PaginationParams
     public PaymentStatus? PaymentStatus { get; set; }
 
     /// <summary>
-    /// Lọc theo phương thức thanh toán (COD, VNPAY, BANK_TRANSFER)
+    /// Lọc theo phương thức thanh toán (COD, BANK_TRANSFER)
     /// </summary>
     /// <example>COD</example>
     public PaymentMethod? PaymentMethod { get; set; }

@@ -542,6 +542,41 @@ public static class DbInitializer
             }
         }
 
+        // 8.1 Đảm bảo mọi đơn hàng mẫu đã thanh toán (PAID) và không hủy/hoàn đều có Hóa đơn PAID tương ứng (idempotent)
+        var paidOrdersWithoutInvoice = await context.Orders
+            .Where(o => o.PaymentStatus == PaymentStatus.PAID
+                     && o.OrderStatus != OrderStatus.CANCELLED
+                     && o.OrderStatus != OrderStatus.RETURNED
+                     && !context.Invoices.Any(i => i.OrderId == o.OrderId))
+            .ToListAsync();
+
+        if (paidOrdersWithoutInvoice.Count > 0)
+        {
+            foreach (var ord in paidOrdersWithoutInvoice)
+            {
+                var paidAt = ord.PaidAt ?? ord.CreatedAt;
+                if (!ord.PaidAt.HasValue)
+                {
+                    ord.PaidAt = paidAt;
+                }
+
+                context.Invoices.Add(new Invoice
+                {
+                    InvoiceCode = $"INV-{ord.OrderCode}",
+                    OrderId = ord.OrderId,
+                    UserId = ord.UserId,
+                    TotalAmount = ord.TotalAmount,
+                    Status = InvoiceStatus.PAID,
+                    PaymentMethod = ord.PaymentMethod,
+                    PaidAt = paidAt,
+                    CreatedAt = paidAt
+                });
+            }
+
+            await context.SaveChangesAsync();
+            logger.LogInformation("[DbInitializer] Đã đối soát và tạo bổ sung {Count} hóa đơn PAID cho đơn hàng mẫu.", paidOrdersWithoutInvoice.Count);
+        }
+
         // 9. Đồng bộ sequence ID trong PostgreSQL để tránh lỗi duplicate key sau này
         try
         {

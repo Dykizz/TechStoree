@@ -56,7 +56,7 @@ public class CreateOrderRequestDto
     public string? Notes { get; set; }
 
     /// <summary>
-    /// Phương thức thanh toán: COD, VNPAY, BANK_TRANSFER
+    /// Phương thức thanh toán: COD, BANK_TRANSFER
     /// </summary>
     /// <example>COD</example>
     public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.COD;

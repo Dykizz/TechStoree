@@ -19,12 +19,11 @@ public class Order
     [MaxLength(50)]
     public string OrderCode { get; set; } = string.Empty;
 
-    [Required]
     [Column("user_id")]
-    public int UserId { get; set; }
+    public int? UserId { get; set; }
 
     [ForeignKey("UserId")]
-    public User User { get; set; } = null!;
+    public User? User { get; set; }
 
     // ==========================================
     // SNAPSHOT THÔNG TIN GIAO NHẬN

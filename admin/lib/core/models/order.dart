@@ -90,13 +90,13 @@ class OrderItem {
 class Order {
   final int orderId;
   final String orderCode;
-  final int userId;
+  final int? userId;
   final String receiverName;
   final String receiverPhone;
   final String shippingAddress;
   final String? notes;
   final String orderStatus; // PENDING, CONFIRMED, SHIPPING, DELIVERED, CANCELLED, RETURNED
-  final String paymentMethod; // COD, VNPAY, BANK_TRANSFER
+  final String paymentMethod; // COD, BANK_TRANSFER
   final String paymentStatus; // PENDING, PAID, FAILED, REFUNDED
   final double subtotalAmount;
   final int? voucherId;
@@ -124,7 +124,7 @@ class Order {
   Order({
     required this.orderId,
     required this.orderCode,
-    required this.userId,
+    this.userId,
     required this.receiverName,
     required this.receiverPhone,
     required this.shippingAddress,
@@ -193,8 +193,6 @@ class Order {
     switch (paymentMethod.toUpperCase()) {
       case 'COD':
         return 'Thanh toán khi nhận hàng (COD)';
-      case 'VNPAY':
-        return 'Cổng VNPAY';
       case 'BANK_TRANSFER':
         return 'Chuyển khoản ngân hàng';
       default:
@@ -211,7 +209,7 @@ class Order {
     return Order(
       orderId: JsonParseHelper.parseInt(json['orderId'] ?? json['id']),
       orderCode: json['orderCode']?.toString() ?? json['orderNumber'] ?? '',
-      userId: JsonParseHelper.parseInt(json['userId']),
+      userId: JsonParseHelper.parseNullableInt(json['userId']),
       receiverName: json['receiverName']?.toString() ?? json['customerName'] ?? '',
       receiverPhone: json['receiverPhone']?.toString() ?? json['phone'] ?? '',
       shippingAddress: json['shippingAddress']?.toString() ?? json['address'] ?? '',

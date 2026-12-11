@@ -22,7 +22,7 @@ public class InvoiceDto
     /// </summary>
     public string OrderCode { get; set; } = string.Empty;
 
-    public int UserId { get; set; }
+    public int? UserId { get; set; }
 
     /// <summary>
     /// Tên khách hàng / người nhận
@@ -40,7 +40,7 @@ public class InvoiceDto
     public InvoiceStatus Status { get; set; }
 
     /// <summary>
-    /// Phương thức thanh toán (COD, VNPAY, BANK_TRANSFER)
+    /// Phương thức thanh toán (COD, BANK_TRANSFER)
     /// </summary>
     public PaymentMethod PaymentMethod { get; set; }
 

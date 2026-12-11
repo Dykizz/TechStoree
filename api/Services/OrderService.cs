@@ -28,9 +28,46 @@ public class OrderService(
             request.DirectItem,
             trackCartForRemoval: false);
 
-        var previewItems = new List<CheckoutItemPreviewDto>(lines.Count);
+        return await BuildCheckoutPreviewAsync(lines, request.VoucherCode, userId, now);
+    }
 
-        foreach (var (variant, quantity, cartItemId) in lines)
+    public async Task<CheckoutPreviewDto> PreviewAdminOrderAsync(StaffOrderPreviewRequestDto request)
+    {
+        if (request.Items == null || request.Items.Count == 0)
+        {
+            throw new BadRequestException("Đơn hàng phải có ít nhất một sản phẩm.");
+        }
+
+        if (request.CustomerUserId.HasValue)
+        {
+            var customerExists = await dbContext.Users
+                .AsNoTracking()
+                .AnyAsync(u => u.UserId == request.CustomerUserId.Value);
+
+            if (!customerExists)
+            {
+                throw new BadRequestException($"Không tìm thấy tài khoản khách hàng (ID = {request.CustomerUserId.Value}).");
+            }
+        }
+
+        var lines = await ResolveAdminOrderLinesAsync(request.Items);
+        return await BuildCheckoutPreviewAsync(
+            lines.Select(l => (l.Variant, l.Quantity, (int?)null)),
+            request.VoucherCode,
+            request.CustomerUserId,
+            DateTime.UtcNow);
+    }
+
+    private async Task<CheckoutPreviewDto> BuildCheckoutPreviewAsync(
+        IEnumerable<(ProductVariant Variant, int Quantity, int? CartItemId)> lines,
+        string? rawVoucherCode,
+        int? customerUserId,
+        DateTime now)
+    {
+        var lineList = lines.ToList();
+        var previewItems = new List<CheckoutItemPreviewDto>(lineList.Count);
+
+        foreach (var (variant, quantity, cartItemId) in lineList)
         {
             var (unitPrice, promoDiscount, promoId, promoName) = CalculateItemPricing(variant, now);
 
@@ -58,20 +95,27 @@ public class OrderService(
         string? voucherTitle = null;
         string? voucherMsg = null;
 
-        if (!string.IsNullOrWhiteSpace(request.VoucherCode))
+        if (!string.IsNullOrWhiteSpace(rawVoucherCode))
         {
-            var applyResult = await voucherService.ApplyVoucherAsync(new ApplyVoucherRequestDto
+            if (!customerUserId.HasValue)
             {
-                Code = request.VoucherCode,
-                SubtotalAmount = subtotal
-            }, userId);
+                voucherMsg = "Khách vãng lai (chưa chọn tài khoản) không thể áp dụng mã giảm giá.";
+            }
+            else
+            {
+                var applyResult = await voucherService.ApplyVoucherAsync(new ApplyVoucherRequestDto
+                {
+                    Code = rawVoucherCode,
+                    SubtotalAmount = subtotal
+                }, customerUserId.Value);
 
-            voucherMsg = applyResult.Message;
-            if (applyResult.IsValid)
-            {
-                voucherCode = applyResult.Code;
-                voucherTitle = applyResult.Title;
-                voucherDiscount = applyResult.DiscountAmount;
+                voucherMsg = applyResult.Message;
+                if (applyResult.IsValid)
+                {
+                    voucherCode = applyResult.Code;
+                    voucherTitle = applyResult.Title;
+                    voucherDiscount = applyResult.DiscountAmount;
+                }
             }
         }
 
@@ -88,6 +132,52 @@ public class OrderService(
         };
     }
 
+    private async Task<List<(ProductVariant Variant, int Quantity)>> ResolveAdminOrderLinesAsync(
+        IEnumerable<StaffOrderItemRequestDto> items)
+    {
+        var mergedRequests = new Dictionary<int, int>();
+        foreach (var item in items)
+        {
+            if (item.Quantity <= 0)
+            {
+                throw new BadRequestException("Số lượng sản phẩm phải lớn hơn 0.");
+            }
+
+            mergedRequests[item.VariantId] = mergedRequests.GetValueOrDefault(item.VariantId) + item.Quantity;
+        }
+
+        var variantIds = mergedRequests.Keys.ToList();
+        var variants = await dbContext.ProductVariants
+            .AsNoTracking()
+            .Include(v => v.Product)
+            .Include(v => v.Promotions)
+            .Where(v => variantIds.Contains(v.VariantId))
+            .ToDictionaryAsync(v => v.VariantId);
+
+        var lines = new List<(ProductVariant Variant, int Quantity)>(mergedRequests.Count);
+        foreach (var (variantId, quantity) in mergedRequests)
+        {
+            if (!variants.TryGetValue(variantId, out var variant))
+            {
+                throw new BadRequestException($"Không tìm thấy biến thể sản phẩm (Mã {variantId}).");
+            }
+
+            if (!variant.IsActive || (variant.Product != null && !variant.Product.IsActive))
+            {
+                throw new BadRequestException($"Sản phẩm '{variant.Product?.ProductName ?? variant.VariantName}' hiện đang tạm ngừng kinh doanh.");
+            }
+
+            if (variant.StockQuantity < quantity)
+            {
+                throw new BadRequestException($"Sản phẩm '{variant.Product?.ProductName ?? variant.VariantName}' chỉ còn {variant.StockQuantity} sản phẩm khả dụng.");
+            }
+
+            lines.Add((variant, quantity));
+        }
+
+        return lines;
+    }
+
     public async Task<OrderDetailDto> CreateOrderAsync(int userId, CreateOrderRequestDto request)
     {
         var now = DateTime.UtcNow;
@@ -102,116 +192,23 @@ public class OrderService(
             trackCartForRemoval: true);
 
         // 2. Sắp xếp theo VariantId (ngăn chặn Deadlock khi nhiều người cùng mua) & Trừ kho nguyên tử
-        var orderedLines = lines.OrderBy(l => l.Variant.VariantId).ToList();
-        var orderItems = new List<OrderItem>(orderedLines.Count);
-
-        foreach (var (variant, quantity, _) in orderedLines)
-        {
-            if (!variant.IsActive || (variant.Product != null && !variant.Product.IsActive))
-            {
-                throw new BadRequestException($"Sản phẩm '{variant.Product?.ProductName ?? variant.VariantName}' hiện đang tạm ngừng kinh doanh.");
-            }
-
-            // Trừ tồn kho nguyên tử (Atomic Update) - Khóa dòng trực tiếp ở Postgres:
-            // Nếu 2 người mua cùng lúc, ai đến trước sẽ trừ trước, người sau thấy StockQuantity không đủ sẽ fail ngay lập tức
-            var affectedRows = await dbContext.ProductVariants
-                .Where(v => v.VariantId == variant.VariantId && v.StockQuantity >= quantity)
-                .ExecuteUpdateAsync(s => s.SetProperty(v => v.StockQuantity, v => v.StockQuantity - quantity));
-
-            if (affectedRows == 0)
-            {
-                throw new BadRequestException($"Sản phẩm '{variant.Product?.ProductName ?? variant.VariantName}' vừa hết hàng hoặc không đủ số lượng tồn kho để đặt.");
-            }
-
-            // Tính giá snapshot theo Promotion đang hoạt động
-            var (unitPrice, promoDiscount, promoId, promoName) = CalculateItemPricing(variant, now);
-
-            orderItems.Add(new OrderItem
-            {
-                VariantId = variant.VariantId,
-                ProductName = variant.Product?.ProductName ?? variant.VariantName,
-                VariantName = variant.VariantName,
-                ImageUrl = variant.GetDisplayImageUrl(),
-                OriginalPrice = variant.Price,
-                UnitPrice = unitPrice,
-                CostPrice = variant.CostPrice,
-                PromotionId = promoId,
-                PromotionName = promoName,
-                PromotionDiscount = promoDiscount,
-                Quantity = quantity,
-                TotalPrice = unitPrice * quantity
-            });
-        }
+        var orderItems = await DeductStockAndBuildOrderItemsAsync(
+            lines.Select(l => (l.Variant, l.Quantity)),
+            now);
 
 
         // 3. Tính tổng tiền hàng (Subtotal)
         decimal subtotal = orderItems.Sum(oi => oi.TotalPrice);
 
         // 4. Xử lý Voucher áp dụng toàn bill
-        Voucher? voucher = null;
-        UserVoucher? userVoucher = null;
-        decimal voucherDiscount = 0;
-
-        if (!string.IsNullOrWhiteSpace(request.VoucherCode))
-        {
-            var cleanCode = request.VoucherCode.Trim().ToUpperInvariant();
-            voucher = await dbContext.Vouchers.FirstOrDefaultAsync(v => v.Code == cleanCode)
-                ?? throw new BadRequestException($"Mã giảm giá '{cleanCode}' không tồn tại trên hệ thống.");
-
-            ValidateVoucherForCheckout(voucher, subtotal, now);
-
-            // Kiểm tra số lần sử dụng của User
-            var userUsageCount = await dbContext.UserVouchers
-                .CountAsync(uv => uv.UserId == userId && uv.VoucherId == voucher.VoucherId && uv.IsUsed);
-
-            if (userUsageCount >= voucher.LimitPerUser)
-            {
-                throw new BadRequestException($"Bạn đã sử dụng hết giới hạn {voucher.LimitPerUser} lần cho mã giảm giá này.");
-            }
-
-            // Tính số tiền giảm giá bill
-            voucherDiscount = voucher.CalculateDiscount(subtotal);
-
-            // Tìm hoặc thêm vào ví để đánh dấu đã sử dụng
-            userVoucher = await dbContext.UserVouchers
-                .FirstOrDefaultAsync(uv => uv.UserId == userId && uv.VoucherId == voucher.VoucherId && !uv.IsUsed);
-
-            if (userVoucher == null)
-            {
-                // Voucher riêng tư (IsPublic = false: thưởng khảo sát / quà tặng) bắt buộc phải có sẵn trong ví của khách
-                if (!voucher.IsPublic)
-                {
-                    throw new BadRequestException("Mã giảm giá này chỉ dành riêng cho khách hàng được tặng thưởng.");
-                }
-
-                userVoucher = new UserVoucher
-                {
-                    UserId = userId,
-                    VoucherId = voucher.VoucherId,
-                    AssignedType = VoucherAssignedType.CLAIMED,
-                    AssignedAt = now
-                };
-                dbContext.UserVouchers.Add(userVoucher);
-            }
-
-            // Cập nhật lượt dùng voucher nguyên tử (Atomic Update chống Race Condition khi voucher sắp hết)
-            var voucherUpdated = await dbContext.Vouchers
-                .Where(v => v.VoucherId == voucher.VoucherId && (!v.UsageLimit.HasValue || v.UsedCount < v.UsageLimit.Value))
-                .ExecuteUpdateAsync(s => s.SetProperty(v => v.UsedCount, v => v.UsedCount + 1));
-
-            if (voucherUpdated == 0)
-            {
-                throw new BadRequestException("Mã giảm giá đã hết lượt sử dụng trên toàn hệ thống.");
-            }
-
-            userVoucher.IsUsed = true;
-            userVoucher.UsedAt = now;
-
-        }
+        var (voucher, userVoucher, voucherDiscount) = !string.IsNullOrWhiteSpace(request.VoucherCode)
+            ? await ApplyVoucherForOrderAsync(userId, request.VoucherCode, subtotal, now)
+            : (null, null, 0m);
 
         // 5. Tạo đơn hàng mới
         decimal totalAmount = Math.Max(0, subtotal - voucherDiscount);
         string orderCode = $"ORD-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+        bool isBankTransferPaid = request.PaymentMethod == PaymentMethod.BANK_TRANSFER;
 
         var order = new Order
         {
@@ -223,7 +220,8 @@ public class OrderService(
             Notes = request.Notes?.Trim(),
             OrderStatus = OrderStatus.PENDING,
             PaymentMethod = request.PaymentMethod,
-            PaymentStatus = PaymentStatus.PENDING,
+            PaymentStatus = isBankTransferPaid ? PaymentStatus.PAID : PaymentStatus.PENDING,
+            PaidAt = isBankTransferPaid ? now : null,
             SubtotalAmount = subtotal,
             VoucherId = voucher?.VoucherId,
             VoucherCode = voucher?.Code,
@@ -238,8 +236,11 @@ public class OrderService(
         dbContext.Orders.Add(order);
         await dbContext.SaveChangesAsync();
 
-        // 5 Tự động tạo Hóa đơn (Invoice) cho đơn hàng qua InvoiceService
-        await invoiceService.CreateInvoiceForOrderAsync(order, now);
+        // 5 Chỉ tự động tạo Hóa đơn (Invoice) khi đơn hàng đã thanh toán (PAID)
+        if (order.PaymentStatus == PaymentStatus.PAID)
+        {
+            await invoiceService.CreateInvoiceForOrderAsync(order, now);
+        }
 
         // Gắn order_id vào user_voucher sau khi đã sinh order.OrderId
         if (userVoucher != null)
@@ -260,6 +261,9 @@ public class OrderService(
             await dbContext.SaveChangesAsync();
         }
 
+        // Lưu Invoice (đã Add qua InvoiceService), userVoucher.OrderId và cập nhật giỏ hàng (nếu có)
+        await dbContext.SaveChangesAsync();
+
         await transaction.CommitAsync();
 
         // Xóa cache sản phẩm (và voucher nếu có dùng) để tồn kho cập nhật ngay lập tức
@@ -270,6 +274,99 @@ public class OrderService(
         }
 
         return (await GetOrderByIdAsync(order.OrderId))!;
+    }
+
+    public async Task<OrderDetailDto> CreateOrderByStaffAsync(int staffUserId, StaffCreateOrderRequestDto request)
+    {
+        if (request.PaymentMethod != PaymentMethod.COD && request.PaymentMethod != PaymentMethod.BANK_TRANSFER)
+        {
+            throw new BadRequestException("Phương thức thanh toán không hợp lệ. Chỉ hỗ trợ COD hoặc BANK_TRANSFER.");
+        }
+
+        if (request.Items == null || request.Items.Count == 0)
+        {
+            throw new BadRequestException("Đơn hàng phải có ít nhất một sản phẩm.");
+        }
+
+        if (request.CustomerUserId.HasValue)
+        {
+            var customerExists = await dbContext.Users
+                .AsNoTracking()
+                .AnyAsync(u => u.UserId == request.CustomerUserId.Value);
+
+            if (!customerExists)
+            {
+                throw new BadRequestException($"Không tìm thấy tài khoản khách hàng (ID = {request.CustomerUserId.Value}).");
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(request.VoucherCode))
+        {
+            throw new BadRequestException("Khách vãng lai (chưa chọn tài khoản) không thể áp dụng mã giảm giá.");
+        }
+
+        var lines = await ResolveAdminOrderLinesAsync(request.Items);
+
+        var now = DateTime.UtcNow;
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+
+        var orderItems = await DeductStockAndBuildOrderItemsAsync(lines, now);
+        decimal subtotal = orderItems.Sum(oi => oi.TotalPrice);
+
+        var (voucher, userVoucher, voucherDiscount) = request.CustomerUserId.HasValue && !string.IsNullOrWhiteSpace(request.VoucherCode)
+            ? await ApplyVoucherForOrderAsync(request.CustomerUserId.Value, request.VoucherCode, subtotal, now)
+            : (null, null, 0m);
+
+        decimal totalAmount = Math.Max(0, subtotal - voucherDiscount);
+        string orderCode = $"ORD-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+        bool isBankTransferPaid = request.PaymentMethod == PaymentMethod.BANK_TRANSFER;
+
+        var order = new Order
+        {
+            OrderCode = orderCode,
+            UserId = request.CustomerUserId,
+            AssignedStaffId = staffUserId,
+            ReceiverName = request.ReceiverName.Trim(),
+            ReceiverPhone = request.ReceiverPhone.Trim(),
+            ShippingAddress = request.ShippingAddress.Trim(),
+            Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
+            OrderStatus = OrderStatus.PENDING,
+            PaymentMethod = request.PaymentMethod,
+            PaymentStatus = isBankTransferPaid ? PaymentStatus.PAID : PaymentStatus.PENDING,
+            PaidAt = isBankTransferPaid ? now : null,
+            SubtotalAmount = subtotal,
+            VoucherId = voucher?.VoucherId,
+            VoucherCode = voucher?.Code,
+            VoucherTitle = voucher?.Title,
+            VoucherDiscountAmount = voucherDiscount,
+            TotalAmount = totalAmount,
+            CreatedAt = now,
+            UpdatedAt = now,
+            Items = orderItems
+        };
+
+        dbContext.Orders.Add(order);
+        await dbContext.SaveChangesAsync();
+
+        if (order.PaymentStatus == PaymentStatus.PAID)
+        {
+            await invoiceService.CreateInvoiceForOrderAsync(order, now);
+        }
+
+        if (userVoucher != null)
+        {
+            userVoucher.OrderId = order.OrderId;
+        }
+
+        await dbContext.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        cache.RemoveByPrefix(CacheKeys.Products.Prefix);
+        if (order.VoucherId.HasValue)
+        {
+            cache.RemoveByPrefix(CacheKeys.Vouchers.Prefix);
+        }
+
+        return (await GetOrderByIdAsync(order.OrderId, includeCostInfo: true))!;
     }
 
     public async Task<PagedResult<OrderBaseDto>> GetMyOrdersAsync(int userId, OrderQueryFilter? filter = null)
@@ -566,16 +663,17 @@ public class OrderService(
             order.UpdatedByUserId = updatedByUserId.Value;
 
             // Write-Once Sales Ownership: gắn cố định cho nhân viên đầu tiên duyệt/xử lý đơn
-            // (chỉ áp dụng cho nhân viên thuộc bảng employees, loại trừ Admin; không bao giờ ghi đè khi đã có người phụ trách)
+            // (chỉ áp dụng cho nhân viên bán hàng SALES_STAFF và Admin; không ghi đè khi đã có người phụ trách)
             if (!order.AssignedStaffId.HasValue)
             {
-                var isSalesEmployee = await dbContext.Users
+                var isSalesOrAdmin = await dbContext.Users
                     .AsNoTracking()
                     .AnyAsync(u => u.UserId == updatedByUserId.Value
-                                && u.Employee != null
-                                && u.Admin == null);
+                                && (u.Admin != null
+                                    || (u.Employee != null
+                                        && u.UserRoles.Any(ur => ur.RoleId == UserRoleTypeExtensions.SalesStaff))));
 
-                if (isSalesEmployee)
+                if (isSalesOrAdmin)
                 {
                     order.AssignedStaffId = updatedByUserId.Value;
                 }
@@ -583,7 +681,7 @@ public class OrderService(
         }
 
         // Tách trạng thái đối soát thanh toán COD độc lập với giao hàng:
-        // - Nếu là phương thức thanh toán Online (VNPAY, Chuyển khoản): Đánh dấu đã thanh toán khi giao thành công
+        // - Nếu là phương thức thanh toán chuyển khoản (BANK_TRANSFER): Đánh dấu đã thanh toán khi giao thành công (nếu chưa PAID)
         // - Nếu là COD: Giữ nguyên PaymentStatus (PENDING - Chờ đối soát tiền mặt từ bên giao vận)
         if (request.Status == OrderStatus.DELIVERED)
         {
@@ -606,16 +704,52 @@ public class OrderService(
 
     public async Task<OrderDetailDto> UpdateOrderPaymentStatusAsync(int orderId, UpdateOrderPaymentStatusDto request, int? updatedByUserId = null)
     {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+
         var order = await dbContext.Orders
             .FirstOrDefaultAsync(o => o.OrderId == orderId)
             ?? throw new NotFoundException($"Không tìm thấy đơn hàng ID = {orderId}.");
 
         var now = DateTime.UtcNow;
-        order.PaymentStatus = request.PaymentStatus;
-        if (request.PaymentStatus == PaymentStatus.PAID && !order.PaidAt.HasValue)
+
+        if (request.PaymentStatus == PaymentStatus.PAID)
         {
+            if (order.OrderStatus == OrderStatus.CANCELLED || order.OrderStatus == OrderStatus.RETURNED)
+            {
+                throw new BadRequestException("Không thể xác nhận thanh toán cho đơn hàng đã hủy hoặc đã hoàn trả.");
+            }
+
+            // Idempotent: nếu đã PAID trước đó, đảm bảo tồn tại duy nhất 1 hóa đơn PAID và giữ nguyên PaidAt cũ
+            if (order.PaymentStatus == PaymentStatus.PAID)
+            {
+                order.PaidAt ??= now;
+                await invoiceService.CreateInvoiceForOrderAsync(order, order.PaidAt.Value);
+                await dbContext.SaveChangesAsync();
+                await transaction.CommitAsync();
+                return (await GetOrderByIdAsync(order.OrderId, includeCostInfo: true))!;
+            }
+
+            if (order.OrderStatus != OrderStatus.DELIVERED)
+            {
+                throw new BadRequestException("Chỉ có thể xác nhận thanh toán khi đơn hàng đã giao thành công (DELIVERED).");
+            }
+
+            order.PaymentStatus = PaymentStatus.PAID;
             order.PaidAt = now;
+            order.UpdatedAt = now;
+            if (updatedByUserId.HasValue)
+            {
+                order.UpdatedByUserId = updatedByUserId.Value;
+            }
+
+            await invoiceService.CreateInvoiceForOrderAsync(order, now);
+            await dbContext.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            return (await GetOrderByIdAsync(order.OrderId, includeCostInfo: true))!;
         }
+
+        order.PaymentStatus = request.PaymentStatus;
         order.UpdatedAt = now;
         if (updatedByUserId.HasValue)
         {
@@ -624,6 +758,7 @@ public class OrderService(
 
         await invoiceService.SyncInvoiceStatusWithOrderAsync(order, now);
         await dbContext.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return (await GetOrderByIdAsync(order.OrderId, includeCostInfo: true))!;
     }
@@ -680,6 +815,110 @@ public class OrderService(
             enumerable = enumerable.Where(i => selectedIds.Contains(i.CartItemId));
         }
         return enumerable.ToList();
+    }
+
+    // Trừ kho nguyên tử theo thứ tự VariantId và tạo danh sách OrderItem snapshot giá khuyến mãi
+    private async Task<List<OrderItem>> DeductStockAndBuildOrderItemsAsync(
+        IEnumerable<(ProductVariant Variant, int Quantity)> lines,
+        DateTime now)
+    {
+        var orderedLines = lines.OrderBy(l => l.Variant.VariantId).ToList();
+        var orderItems = new List<OrderItem>(orderedLines.Count);
+
+        foreach (var (variant, quantity) in orderedLines)
+        {
+            if (!variant.IsActive || (variant.Product != null && !variant.Product.IsActive))
+            {
+                throw new BadRequestException($"Sản phẩm '{variant.Product?.ProductName ?? variant.VariantName}' hiện đang tạm ngừng kinh doanh.");
+            }
+
+            var affectedRows = await dbContext.ProductVariants
+                .Where(v => v.VariantId == variant.VariantId && v.StockQuantity >= quantity)
+                .ExecuteUpdateAsync(s => s.SetProperty(v => v.StockQuantity, v => v.StockQuantity - quantity));
+
+            if (affectedRows == 0)
+            {
+                throw new BadRequestException($"Sản phẩm '{variant.Product?.ProductName ?? variant.VariantName}' vừa hết hàng hoặc không đủ số lượng tồn kho để đặt.");
+            }
+
+            var (unitPrice, promoDiscount, promoId, promoName) = CalculateItemPricing(variant, now);
+
+            orderItems.Add(new OrderItem
+            {
+                VariantId = variant.VariantId,
+                ProductName = variant.Product?.ProductName ?? variant.VariantName,
+                VariantName = variant.VariantName,
+                ImageUrl = variant.GetDisplayImageUrl(),
+                OriginalPrice = variant.Price,
+                UnitPrice = unitPrice,
+                CostPrice = variant.CostPrice,
+                PromotionId = promoId,
+                PromotionName = promoName,
+                PromotionDiscount = promoDiscount,
+                Quantity = quantity,
+                TotalPrice = unitPrice * quantity
+            });
+        }
+
+        return orderItems;
+    }
+
+    // Kiểm tra và áp dụng Voucher cho khách hàng có tài khoản
+    private async Task<(Voucher Voucher, UserVoucher UserVoucher, decimal DiscountAmount)> ApplyVoucherForOrderAsync(
+        int userId,
+        string voucherCode,
+        decimal subtotal,
+        DateTime now)
+    {
+        var cleanCode = voucherCode.Trim().ToUpperInvariant();
+        var voucher = await dbContext.Vouchers.FirstOrDefaultAsync(v => v.Code == cleanCode)
+            ?? throw new BadRequestException($"Mã giảm giá '{cleanCode}' không tồn tại trên hệ thống.");
+
+        ValidateVoucherForCheckout(voucher, subtotal, now);
+
+        var userUsageCount = await dbContext.UserVouchers
+            .CountAsync(uv => uv.UserId == userId && uv.VoucherId == voucher.VoucherId && uv.IsUsed);
+
+        if (userUsageCount >= voucher.LimitPerUser)
+        {
+            throw new BadRequestException($"Khách hàng đã sử dụng hết giới hạn {voucher.LimitPerUser} lần cho mã giảm giá này.");
+        }
+
+        decimal voucherDiscount = voucher.CalculateDiscount(subtotal);
+
+        var userVoucher = await dbContext.UserVouchers
+            .FirstOrDefaultAsync(uv => uv.UserId == userId && uv.VoucherId == voucher.VoucherId && !uv.IsUsed);
+
+        if (userVoucher == null)
+        {
+            if (!voucher.IsPublic)
+            {
+                throw new BadRequestException("Mã giảm giá này chỉ dành riêng cho khách hàng được tặng thưởng.");
+            }
+
+            userVoucher = new UserVoucher
+            {
+                UserId = userId,
+                VoucherId = voucher.VoucherId,
+                AssignedType = VoucherAssignedType.CLAIMED,
+                AssignedAt = now
+            };
+            dbContext.UserVouchers.Add(userVoucher);
+        }
+
+        var voucherUpdated = await dbContext.Vouchers
+            .Where(v => v.VoucherId == voucher.VoucherId && (!v.UsageLimit.HasValue || v.UsedCount < v.UsageLimit.Value))
+            .ExecuteUpdateAsync(s => s.SetProperty(v => v.UsedCount, v => v.UsedCount + 1));
+
+        if (voucherUpdated == 0)
+        {
+            throw new BadRequestException("Mã giảm giá đã hết lượt sử dụng trên toàn hệ thống.");
+        }
+
+        userVoucher.IsUsed = true;
+        userVoucher.UsedAt = now;
+
+        return (voucher, userVoucher, voucherDiscount);
     }
 
     // Tính toán giá bán sau khuyến mãi (Promotion) tại thời điểm chỉ định

@@ -6,13 +6,12 @@ import '../../../core/models/invoice.dart';
 import '../../../core/providers/theme_provider.dart';
 import '../../../core/utils/app_date_formatter.dart';
 import '../../../core/widgets/app_pagination.dart';
-import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/data_table_container.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/scrollable_table_wrapper.dart';
 import '../../../core/widgets/status_badge.dart';
 
-/// Bảng dữ liệu danh sách hóa đơn (5 cột chuẩn, hiệu ứng chọn dòng và phân trang)
+/// Bảng dữ liệu danh sách hóa đơn (4 cột chuẩn, hiệu ứng chọn dòng và phân trang)
 class InvoiceDataTable extends StatelessWidget {
   final List<Invoice> invoices;
   final Invoice? selectedInvoice;
@@ -75,7 +74,6 @@ class InvoiceDataTable extends StatelessWidget {
                 DataColumn(label: Text('Tổng tiền', style: TextStyle(fontWeight: FontWeight.w800, color: textPrimary, fontSize: 12))),
                 DataColumn(label: Text('Trạng thái', style: TextStyle(fontWeight: FontWeight.w800, color: textPrimary, fontSize: 12))),
                 DataColumn(label: Text('Ngày lập', style: TextStyle(fontWeight: FontWeight.w800, color: textPrimary, fontSize: 12))),
-                DataColumn(label: Text('Thao tác', style: TextStyle(fontWeight: FontWeight.w800, color: textPrimary, fontSize: 12))),
               ],
               rows: invoices.map((inv) {
                 final isSelected = selectedInvoice?.invoiceId == inv.invoiceId;
@@ -171,18 +169,6 @@ class InvoiceDataTable extends StatelessWidget {
                             style: TextStyle(fontSize: 10, color: textSecondary),
                           ),
                         ],
-                      ),
-                    ),
-                    // Thao tác in nhanh
-                    DataCell(
-                      IconButton(
-                        tooltip: 'In hóa đơn',
-                        icon: const Icon(Icons.print_outlined, size: 18),
-                        color: textSecondary,
-                        onPressed: () {
-                          AppToast.info(context, 'Đang chuẩn bị lệnh in cho ${inv.invoiceCode}...');
-                        },
-                        splashRadius: 18,
                       ),
                     ),
                   ],

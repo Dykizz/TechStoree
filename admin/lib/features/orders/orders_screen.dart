@@ -12,10 +12,12 @@ import '../../core/utils/amount_helper.dart';
 import '../../core/utils/date_preset_helper.dart';
 import '../../core/utils/search_debounce.dart';
 import '../../core/widgets/advanced_filter_widgets.dart';
+import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_date_range_picker.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/page_header.dart';
 import 'order_detail_screen.dart';
+import 'widgets/create_order_dialog.dart';
 import 'widgets/order_data_table.dart';
 import 'widgets/order_filter_panel.dart';
 import 'widgets/order_status_tabs.dart';
@@ -402,6 +404,17 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
   }
 
+  Future<void> _openCreateOrderDialog() async {
+    final createdOrder = await showDialog<Order?>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => const CreateOrderDialog(),
+    );
+    if (createdOrder != null && mounted) {
+      await _loadOrders();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_selectedOrderForDetail != null) {
@@ -412,14 +425,23 @@ class _OrdersScreenState extends State<OrdersScreen> {
       );
     }
 
+    final canCreateOrder = context.watch<AuthProvider>().can('Orders.Create');
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppTokens.space16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const PageHeader(
+          PageHeader(
             title: 'Quản lý đơn hàng',
             subtitle: 'Theo dõi, xử lý và cập nhật tiến trình đơn hàng của hệ thống TechStoree',
+            action: canCreateOrder
+                ? AppButton(
+                    label: 'Tạo đơn hàng',
+                    icon: Icons.add_rounded,
+                    onPressed: _openCreateOrderDialog,
+                  )
+                : null,
           ),
           const SizedBox(height: AppTokens.space12),
 
