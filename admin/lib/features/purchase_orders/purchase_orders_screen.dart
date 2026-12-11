@@ -879,6 +879,14 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                 existingPoId: selectedPo.purchaseOrderId,
               )
           : null,
+      onDelete: (selectedPo.isDraft && canUpdate)
+          ? () => _confirmDeleteDraft(
+                context,
+                apiService,
+                authProvider.token,
+                selectedPo,
+              )
+          : null,
     );
   }
 }

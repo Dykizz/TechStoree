@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_tokens.dart';
@@ -14,11 +15,13 @@ import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/data_table_container.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/filter_bar.dart';
+import '../../core/widgets/master_detail_quick_view_layout.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/scrollable_table_wrapper.dart';
 import '../../core/widgets/smooth_loading_wrapper.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/app_toggle_group.dart';
+import 'widgets/supplier_quick_view_panel.dart';
 
 class SuppliersScreen extends StatefulWidget {
   const SuppliersScreen({super.key});
@@ -34,17 +37,41 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   String _selectedStatus = 'all'; // 'all', 'active', 'deleted'
   int _currentPage = 1;
   int _itemsPerPage = 10;
+  Supplier? _selectedSupplier;
   late Future<List<Supplier>> _suppliersFuture;
 
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     _loadSuppliers();
+  }
+
+  bool _handleKeyEvent(KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape &&
+        _selectedSupplier != null &&
+        (ModalRoute.of(context)?.isCurrent ?? false)) {
+      setState(() => _selectedSupplier = null);
+      return true;
+    }
+    return false;
+  }
+
+  void _toggleQuickView(Supplier sup) {
+    setState(() {
+      if (_selectedSupplier?.id == sup.id) {
+        _selectedSupplier = null;
+      } else {
+        _selectedSupplier = sup;
+      }
+    });
   }
 
   void _loadSuppliers() {
     final apiService = Provider.of<ApiService>(context, listen: false);
     final token = Provider.of<AuthProvider>(context, listen: false).token;
+    _selectedSupplier = null;
     _suppliersFuture = apiService.getSuppliers(
       token: token,
       status: 'all',
@@ -63,6 +90,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _searchDebounce.dispose();
     _searchCtrl.dispose();
     super.dispose();
@@ -105,82 +133,83 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
             ? <Supplier>[]
             : suppliers.skip(startIndex).take(_itemsPerPage).toList();
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(AppTokens.space16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PageHeader(
-                title: 'Quản lý nhà cung cấp',
-                subtitle: 'Quản lý thông tin các nhà đối tác phân phối thiết bị và linh kiện',
-                action: authProvider.can('Suppliers.Create')
-                    ? AppButton(
-                        label: 'Tạo nhà cung cấp mới',
-                        icon: Icons.add_rounded,
-                        onPressed: () => _showFormDialog(context, apiService, authProvider.token, null),
-                      )
-                    : null,
-              ),
+        final headerSection = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PageHeader(
+              title: 'Quản lý nhà cung cấp',
+              subtitle: 'Quản lý thông tin các nhà đối tác phân phối thiết bị và linh kiện',
+              action: authProvider.can('Suppliers.Create')
+                  ? AppButton(
+                      label: 'Tạo nhà cung cấp mới',
+                      icon: Icons.add_rounded,
+                      onPressed: () => _showFormDialog(context, apiService, authProvider.token, null),
+                    )
+                  : null,
+            ),
 
-              // Thanh Tabs lọc trạng thái (Tất cả / Đang hợp tác / Ngừng hợp tác)
-              _buildStatusTabBar(allCount, activeCount, inactiveCount, isDark, textPrimary, textSecondary),
+            // Thanh Tabs lọc trạng thái (Tất cả / Đang hợp tác / Ngừng hợp tác)
+            _buildStatusTabBar(allCount, activeCount, inactiveCount, isDark, textPrimary, textSecondary),
 
-              FilterBar(
-                showResetButton: _searchQuery.isNotEmpty || _selectedStatus != 'all',
-                onResetFilters: () {
-                  _searchDebounce.cancel();
-                  final hadSearch = _searchQuery.isNotEmpty;
-                  setState(() {
-                    _searchCtrl.clear();
-                    _searchQuery = '';
-                    _selectedStatus = 'all';
-                    _currentPage = 1;
-                    if (hadSearch) _loadSuppliers();
-                  });
-                },
-                searchField: AppFilterSearchField(
-                  controller: _searchCtrl,
-                  hintText: 'Tìm theo tên nhà cung cấp, sđt, email...',
-                  onChanged: (val) => _searchDebounce.onChanged(
-                    val,
-                    currentQuery: _searchQuery,
-                    onSearch: _applySearchQuery,
-                  ),
-                  onSubmitted: (val) => _searchDebounce.submit(
-                    val,
-                    currentQuery: _searchQuery,
-                    onSearch: _applySearchQuery,
-                  ),
-                  onCleared: () => _searchDebounce.submit(
-                    '',
-                    currentQuery: _searchQuery,
-                    onSearch: _applySearchQuery,
-                  ),
+            FilterBar(
+              showResetButton: _searchQuery.isNotEmpty || _selectedStatus != 'all',
+              onResetFilters: () {
+                _searchDebounce.cancel();
+                final hadSearch = _searchQuery.isNotEmpty;
+                setState(() {
+                  _searchCtrl.clear();
+                  _searchQuery = '';
+                  _selectedStatus = 'all';
+                  _currentPage = 1;
+                  _selectedSupplier = null;
+                  if (hadSearch) _loadSuppliers();
+                });
+              },
+              searchField: AppFilterSearchField(
+                controller: _searchCtrl,
+                hintText: 'Tìm theo tên nhà cung cấp, sđt, email...',
+                onChanged: (val) => _searchDebounce.onChanged(
+                  val,
+                  currentQuery: _searchQuery,
+                  onSearch: _applySearchQuery,
+                ),
+                onSubmitted: (val) => _searchDebounce.submit(
+                  val,
+                  currentQuery: _searchQuery,
+                  onSearch: _applySearchQuery,
+                ),
+                onCleared: () => _searchDebounce.submit(
+                  '',
+                  currentQuery: _searchQuery,
+                  onSearch: _applySearchQuery,
                 ),
               ),
+            ),
 
-              // Dòng thống kê nhanh
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
-                child: Row(
-                  children: [
-                    Icon(Icons.domain_rounded, size: 13, color: textSecondary),
-                    const SizedBox(width: 5),
-                    Text(
-                      _searchQuery.isNotEmpty
-                          ? '$totalItems kết quả tìm kiếm'
-                          : (_selectedStatus == 'active'
-                              ? 'Tổng $totalItems nhà cung cấp đang hợp tác'
-                              : (_selectedStatus == 'inactive' || _selectedStatus == 'deleted'
-                                  ? 'Tổng $totalItems nhà cung cấp đã ngừng hợp tác'
-                                  : 'Tổng $totalItems nhà cung cấp')),
-                      style: TextStyle(fontSize: 11, color: textSecondary),
-                    ),
-                  ],
-                ),
+            // Dòng thống kê nhanh
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
+              child: Row(
+                children: [
+                  Icon(Icons.domain_rounded, size: 13, color: textSecondary),
+                  const SizedBox(width: 5),
+                  Text(
+                    _searchQuery.isNotEmpty
+                        ? '$totalItems kết quả tìm kiếm'
+                        : (_selectedStatus == 'active'
+                            ? 'Tổng $totalItems nhà cung cấp đang hợp tác'
+                            : (_selectedStatus == 'inactive' || _selectedStatus == 'deleted'
+                                ? 'Tổng $totalItems nhà cung cấp đã ngừng hợp tác'
+                                : 'Tổng $totalItems nhà cung cấp')),
+                    style: TextStyle(fontSize: 11, color: textSecondary),
+                  ),
+                ],
               ),
+            ),
+          ],
+        );
 
-              SmoothLoadingWrapper(
+        final leftTable = SmoothLoadingWrapper(
                 isLoading: isLoading,
                 hasData: hasData,
                 initialMinHeight: 380,
@@ -218,9 +247,16 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                                   final canUpdate = authProvider.can('Suppliers.Update');
                                   final canDelete = authProvider.can('Suppliers.Delete');
                                   final isActive = sup.isActive;
+                                  final isSelected = _selectedSupplier?.id == sup.id;
                                   return DataRow(
-                                    onSelectChanged: (_) => _showDetailDialog(context, sup, textPrimary, textSecondary, isDark),
+                                    selected: isSelected,
+                                    onSelectChanged: (_) => _toggleQuickView(sup),
                                     color: WidgetStateProperty.resolveWith<Color?>((Set<WidgetState> states) {
+                                      if (isSelected) {
+                                        return isDark
+                                            ? AppColors.primary.withValues(alpha: 0.18)
+                                            : const Color(0xFFDBEAFE);
+                                      }
                                       if (states.contains(WidgetState.pressed)) {
                                         return isDark ? AppColors.primary.withValues(alpha: 0.22) : const Color(0xFFDBEAFE);
                                       }
@@ -334,9 +370,58 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                           ],
                         ),
                 ),
-              ),
-            ],
-          ),
+              );
+
+        final canUpdateSelected = authProvider.can('Suppliers.Update');
+        final canDeleteSelected = authProvider.can('Suppliers.Delete');
+        final rightPanel = _selectedSupplier == null
+            ? const SupplierQuickViewPlaceholder(
+                key: ValueKey('supplier_quick_view_placeholder'),
+              )
+            : SupplierQuickViewPanel(
+                key: ValueKey('supplier_panel_${_selectedSupplier!.id}'),
+                supplier: _selectedSupplier!,
+                onClose: () => setState(() => _selectedSupplier = null),
+                onViewFullDetail: () => _showDetailDialog(
+                  context,
+                  _selectedSupplier!,
+                  textPrimary,
+                  textSecondary,
+                  isDark,
+                ),
+                onEdit: canUpdateSelected
+                    ? () => _showFormDialog(
+                          context,
+                          apiService,
+                          authProvider.token,
+                          _selectedSupplier!,
+                        )
+                    : null,
+                onToggleActive: canUpdateSelected
+                    ? () => _confirmToggleActive(
+                          context,
+                          apiService,
+                          authProvider.token,
+                          _selectedSupplier!,
+                        )
+                    : null,
+                onDelete: canDeleteSelected
+                    ? () => _confirmDelete(
+                          context,
+                          apiService,
+                          authProvider.token,
+                          _selectedSupplier!,
+                        )
+                    : null,
+              );
+
+        return MasterDetailQuickViewLayout(
+          padding: const EdgeInsets.all(AppTokens.space16),
+          initialHeaderHeight: 148.0,
+          hasSelection: _selectedSupplier != null,
+          headerSection: headerSection,
+          leftTable: leftTable,
+          rightPanel: rightPanel,
         );
       },
     );
