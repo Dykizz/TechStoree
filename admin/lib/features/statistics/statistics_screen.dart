@@ -14,6 +14,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_dropdown.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/app_toggle_group.dart';
 import '../../core/widgets/page_header.dart';
 import 'controllers/statistics_controller.dart';
 import 'models/statistics_models.dart';
@@ -80,6 +81,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   void _triggerSearch(
     String? token, {
     String? category,
+    String? matchMode,
     bool immediate = false,
   }) {
     _searchDebounce?.cancel();
@@ -88,6 +90,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       _controller.searchStatistics(
         searchQuery: _searchController.text,
         category: category ?? _controller.selectedCategory,
+        matchMode: matchMode ?? _controller.matchMode,
         minAmount: _parseAmount(_minAmountController.text),
         maxAmount: _parseAmount(_maxAmountController.text),
         updateMin: true,
@@ -388,7 +391,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           _StatisticsKpiCard(
             title: 'Giá vốn hàng bán ($yearSuffix)',
             value: NumberDisplayFormatter.format(kpi.totalExpense),
-            subtitle: 'Nhập kho PO: ${NumberDisplayFormatter.format(kpi.totalImportCost)}',
+            subtitle: 'Giá vốn của hàng đã bán',
             icon: Icons.inventory_2_outlined,
             iconColor: AppColors.chartCost,
             isDark: isDark,
@@ -836,13 +839,45 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           )
                         : null;
 
+                    final matchModePill = selectedTabIndex == 2
+                        ? AppToggleGroup<String>(
+                            value: _controller.matchMode,
+                            isDark: isDark,
+                            compact: true,
+                            items: const [
+                              AppToggleGroupItem<String>(
+                                value: 'AND',
+                                label: 'AND',
+                                accentColor: AppColors.primary,
+                              ),
+                              AppToggleGroupItem<String>(
+                                value: 'OR',
+                                label: 'OR',
+                                accentColor: AppColors.warning,
+                              ),
+                            ],
+                            onChanged: (nextMode) {
+                              _triggerSearch(
+                                token,
+                                matchMode: nextMode,
+                                immediate: true,
+                              );
+                            },
+                          )
+                        : null;
+
                     if (constraints.maxWidth >= 680) {
                       return Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           if (categoryDropdown != null) ...[
                             Expanded(child: categoryDropdown),
-                            const SizedBox(width: 12),
+                            if (matchModePill != null) ...[
+                              const SizedBox(width: 10),
+                              matchModePill,
+                              const SizedBox(width: 10),
+                            ] else
+                              const SizedBox(width: 12),
                           ],
                           Expanded(child: minField),
                           Padding(
@@ -867,6 +902,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                       children: [
                         if (categoryDropdown != null)
                           SizedBox(width: 240, child: categoryDropdown),
+                        ?matchModePill,
                         SizedBox(width: 220, child: minField),
                         SizedBox(width: 220, child: maxField),
                       ],

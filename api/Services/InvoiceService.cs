@@ -3,6 +3,7 @@ using WebBanHang.Api.Common;
 using WebBanHang.Api.Data;
 using WebBanHang.Api.DTOs.Invoices;
 using WebBanHang.Api.Enums;
+using WebBanHang.Api.Exceptions;
 using WebBanHang.Api.Extensions;
 using WebBanHang.Api.Models;
 using WebBanHang.Api.Services.Interfaces;
@@ -104,23 +105,29 @@ public class InvoiceService(AppDbContext dbContext) : IInvoiceService
 
     public async Task<Invoice> CreateInvoiceForOrderAsync(Order order, DateTime now)
     {
+        if (order.PaymentStatus != PaymentStatus.PAID ||
+            order.OrderStatus == OrderStatus.CANCELLED ||
+            order.OrderStatus == OrderStatus.RETURNED)
+        {
+            throw new BadRequestException("Chỉ được tạo hóa đơn khi đơn hàng đã thanh toán (PAID) và chưa bị hủy/hoàn.");
+        }
+
         var existing = await dbContext.Invoices.FirstOrDefaultAsync(i => i.OrderId == order.OrderId);
         if (existing != null)
         {
             return existing;
         }
 
-        var status = order.PaymentStatus == PaymentStatus.PAID ? InvoiceStatus.PAID : InvoiceStatus.UNPAID;
-
+        var paidAt = order.PaidAt ?? now;
         var invoice = new Invoice
         {
             InvoiceCode = $"INV-{order.OrderCode}",
             OrderId = order.OrderId,
             UserId = order.UserId,
             TotalAmount = order.TotalAmount,
-            Status = status,
+            Status = InvoiceStatus.PAID,
             PaymentMethod = order.PaymentMethod,
-            PaidAt = order.PaidAt,
+            PaidAt = paidAt,
             CreatedAt = now
         };
 
@@ -131,21 +138,30 @@ public class InvoiceService(AppDbContext dbContext) : IInvoiceService
     public async Task SyncInvoiceStatusWithOrderAsync(Order order, DateTime now)
     {
         var invoice = await dbContext.Invoices.FirstOrDefaultAsync(i => i.OrderId == order.OrderId);
-        if (invoice != null)
+        if (invoice == null)
         {
-            if (order.OrderStatus == OrderStatus.CANCELLED || order.OrderStatus == OrderStatus.RETURNED || order.PaymentStatus == PaymentStatus.REFUNDED)
+            // Hóa đơn chỉ được tạo khi đơn hàng đã thanh toán (PAID) và chưa bị hủy/hoàn
+            if (order.PaymentStatus == PaymentStatus.PAID
+                && order.OrderStatus != OrderStatus.CANCELLED
+                && order.OrderStatus != OrderStatus.RETURNED)
             {
-                invoice.Status = InvoiceStatus.CANCELLED;
+                await CreateInvoiceForOrderAsync(order, now);
             }
-            else if (order.PaymentStatus == PaymentStatus.PAID)
-            {
-                invoice.Status = InvoiceStatus.PAID;
-                invoice.PaidAt ??= now;
-            }
-            else if (order.PaymentStatus == PaymentStatus.PENDING)
-            {
-                invoice.Status = InvoiceStatus.UNPAID;
-            }
+            return;
+        }
+
+        if (order.OrderStatus == OrderStatus.CANCELLED || order.OrderStatus == OrderStatus.RETURNED || order.PaymentStatus == PaymentStatus.REFUNDED)
+        {
+            invoice.Status = InvoiceStatus.CANCELLED;
+        }
+        else if (order.PaymentStatus == PaymentStatus.PAID)
+        {
+            invoice.Status = InvoiceStatus.PAID;
+            invoice.PaidAt ??= now;
+        }
+        else if (order.PaymentStatus == PaymentStatus.PENDING)
+        {
+            invoice.Status = InvoiceStatus.UNPAID;
         }
     }
 

@@ -16,6 +16,7 @@ class StatisticsController extends ChangeNotifier {
   List<String> _periodLabels = const ['Q1', 'Q2', 'Q3', 'Q4'];
   String _searchQuery = '';
   String _selectedCategory = 'ALL';
+  String _matchMode = 'AND'; // 'AND' | 'OR'
   double? _minAmount;
   double? _maxAmount;
   List<String> _availableCategories = const [];
@@ -41,6 +42,7 @@ class StatisticsController extends ChangeNotifier {
   List<String> get periodLabels => _periodLabels;
   String get searchQuery => _searchQuery;
   String get selectedCategory => _selectedCategory;
+  String get matchMode => _matchMode;
   double? get minAmount => _minAmount;
   double? get maxAmount => _maxAmount;
   List<String> get availableCategories => _availableCategories;
@@ -57,7 +59,7 @@ class StatisticsController extends ChangeNotifier {
   bool get isCurrentTabLoading => _tabLoading[_selectedTabIndex];
 
   String _cacheKey(int tabIndex) =>
-      '$tabIndex:$_fromYear:$_toYear:$_groupBy:${tabIndex == 0 ? '' : '$_searchQuery:$_selectedCategory:$_minAmount:$_maxAmount'}';
+      '$tabIndex:$_fromYear:$_toYear:$_groupBy:${tabIndex == 0 ? '' : '$_searchQuery:$_selectedCategory:$_matchMode:$_minAmount:$_maxAmount'}';
 
   Future<void> initialize({required int initialTabIndex, String? token}) async {
     _selectedTabIndex = initialTabIndex;
@@ -117,6 +119,7 @@ class StatisticsController extends ChangeNotifier {
   Future<void> searchStatistics({
     String? searchQuery,
     String? category,
+    String? matchMode,
     double? minAmount,
     double? maxAmount,
     bool updateMin = false,
@@ -125,6 +128,7 @@ class StatisticsController extends ChangeNotifier {
   }) async {
     _searchQuery = searchQuery ?? _searchQuery;
     _selectedCategory = category ?? _selectedCategory;
+    _matchMode = matchMode ?? _matchMode;
     if (updateMin) _minAmount = minAmount;
     if (updateMax) _maxAmount = maxAmount;
 
@@ -139,6 +143,7 @@ class StatisticsController extends ChangeNotifier {
   Future<void> resetSearch({String? token}) async {
     _searchQuery = '';
     _selectedCategory = 'ALL';
+    _matchMode = 'AND';
     _minAmount = null;
     _maxAmount = null;
     if (_selectedTabIndex == 0) {
@@ -206,6 +211,7 @@ class StatisticsController extends ChangeNotifier {
             groupBy: _groupBy,
             search: _searchQuery,
             category: _selectedCategory,
+            matchMode: _matchMode,
             minAmount: _minAmount,
             maxAmount: _maxAmount,
             token: token,
