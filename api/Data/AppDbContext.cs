@@ -534,6 +534,7 @@ public class AppDbContext : DbContext
             entity.HasOne(o => o.User)
                   .WithMany()
                   .HasForeignKey(o => o.UserId)
+                  .IsRequired(false)
                   .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasOne(o => o.UpdatedByUser)
@@ -646,6 +647,7 @@ public class AppDbContext : DbContext
             entity.HasOne(i => i.User)
                   .WithMany()
                   .HasForeignKey(i => i.UserId)
+                  .IsRequired(false)
                   .OnDelete(DeleteBehavior.Restrict);
         });
 

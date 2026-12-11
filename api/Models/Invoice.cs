@@ -27,12 +27,11 @@ public class Invoice
     [ForeignKey("OrderId")]
     public Order Order { get; set; } = null!;
 
-    [Required]
     [Column("user_id")]
-    public int UserId { get; set; }
+    public int? UserId { get; set; }
 
     [ForeignKey("UserId")]
-    public User User { get; set; } = null!;
+    public User? User { get; set; }
 
     /// <summary>
     /// Tổng số tiền trên hóa đơn (lấy từ đơn hàng)
@@ -48,7 +47,7 @@ public class Invoice
     public InvoiceStatus Status { get; set; } = InvoiceStatus.UNPAID;
 
     /// <summary>
-    /// Phương thức thanh toán (COD, VNPAY, BANK_TRANSFER)
+    /// Phương thức thanh toán (COD, BANK_TRANSFER)
     /// </summary>
     [Column("payment_method")]
     [MaxLength(30)]

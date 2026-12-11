@@ -41,6 +41,7 @@ public static class AppPermissions
     public static class Orders
     {
         public const string View = "Orders.View";
+        public const string Create = "Orders.Create";
         public const string UpdateStatus = "Orders.UpdateStatus";
         public const string Cancel = "Orders.Cancel";
     }
@@ -143,6 +144,7 @@ public static class AppPermissions
         new(PurchaseOrders.Create, MPurchaseOrders, "Tạo đơn nhập hàng", "Lập phiếu nhập hàng mới và chi tiết sản phẩm nhập"),
         new(PurchaseOrders.Update, MPurchaseOrders, "Cập nhật đơn nhập hàng", "Cập nhật trạng thái phiếu nhập kho (Hoàn tất, hủy...)"),
         new(Orders.View, MOrders, "Xem đơn bán hàng", "Xem tất cả đơn hàng của khách hàng"),
+        new(Orders.Create, MOrders, "Tạo đơn bán hàng", "Lên đơn hàng mới cho khách hàng (khách có tài khoản hoặc khách vãng lai)"),
         new(Orders.UpdateStatus, MOrders, "Cập nhật đơn hàng", "Chuyển trạng thái đơn hàng (Đã xác nhận, Đang vận chuyển, Đã giao hàng...)"),
         new(Orders.Cancel, MOrders, "Hủy đơn hàng", "Hủy đơn hàng của khách hàng"),
         new(Promotions.View, MPromotions, "Xem khuyến mãi", "Xem danh sách chiến dịch khuyến mãi"),
@@ -196,8 +198,8 @@ public static class AppPermissions
             ],
             ["SALES_STAFF"] =
             [
-                Categories.View, Products.View,
-                Orders.View, Orders.UpdateStatus, Orders.Cancel,
+                Categories.View, Products.View, Customers.View,
+                Orders.View, Orders.Create, Orders.UpdateStatus, Orders.Cancel,
                 Promotions.View, Promotions.Create, Promotions.Update, Promotions.Delete,
                 Vouchers.View, Vouchers.Create, Vouchers.Update, Vouchers.Delete
             ],

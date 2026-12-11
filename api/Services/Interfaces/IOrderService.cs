@@ -64,4 +64,14 @@ public interface IOrderService
     /// [ADMIN / BÁN HÀNG] Cập nhật trạng thái tiến trình đơn hàng hàng loạt
     /// </summary>
     Task<BatchOrderResultDto> BatchUpdateOrderStatusAsync(BatchUpdateOrderStatusDto request, int? updatedByUserId = null);
+
+    /// <summary>
+    /// [ADMIN / BÁN HÀNG] Tạm tính giá trị đơn hàng, khuyến mãi và voucher khi nhân viên lên đơn
+    /// </summary>
+    Task<CheckoutPreviewDto> PreviewAdminOrderAsync(StaffOrderPreviewRequestDto request);
+
+    /// <summary>
+    /// [ADMIN / BÁN HÀNG] Tạo đơn hàng hộ khách hàng (khách có tài khoản hoặc khách vãng lai)
+    /// </summary>
+    Task<OrderDetailDto> CreateOrderByStaffAsync(int staffUserId, StaffCreateOrderRequestDto request);
 }

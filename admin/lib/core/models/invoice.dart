@@ -7,11 +7,11 @@ class Invoice {
   final String invoiceCode;
   final int orderId;
   final String orderCode;
-  final int userId;
+  final int? userId;
   final String customerName;
   final double totalAmount;
   final String status; // 'UNPAID', 'PAID', 'CANCELLED'
-  final String paymentMethod; // 'COD', 'VNPAY', 'BANK_TRANSFER'
+  final String paymentMethod; // 'COD', 'BANK_TRANSFER'
   final DateTime? paidAt;
   final DateTime createdAt;
   final String? note;
@@ -27,7 +27,7 @@ class Invoice {
     required this.invoiceCode,
     required this.orderId,
     required this.orderCode,
-    required this.userId,
+    this.userId,
     required this.customerName,
     required this.totalAmount,
     required this.status,
@@ -77,8 +77,6 @@ class Invoice {
     switch (paymentMethod.toUpperCase()) {
       case 'COD':
         return 'Thanh toán COD';
-      case 'VNPAY':
-        return 'Cổng VNPay';
       case 'BANK_TRANSFER':
         return 'Chuyển khoản NH';
       default:
@@ -92,7 +90,7 @@ class Invoice {
       invoiceCode: json['invoiceCode']?.toString() ?? '',
       orderId: JsonParseHelper.parseInt(json['orderId']),
       orderCode: json['orderCode']?.toString() ?? '',
-      userId: JsonParseHelper.parseInt(json['userId']),
+      userId: JsonParseHelper.parseNullableInt(json['userId']),
       customerName: json['customerName']?.toString() ?? '',
       totalAmount: JsonParseHelper.parseDouble(json['totalAmount']),
       status: json['status']?.toString() ?? 'UNPAID',

@@ -117,6 +117,34 @@ public class OrdersController(IOrderService orderService) : BaseApiController
     }
 
     /// <summary>
+    /// [QUẢN TRỊ] Tạm tính chi phí đơn hàng, khuyến mãi sản phẩm và voucher trước khi nhân viên tạo đơn
+    /// </summary>
+    [HttpPost("admin/preview")]
+    [HasPermission(AppPermissions.Orders.Create)]
+    [ProducesResponseType(typeof(ApiResponse<CheckoutPreviewDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> AdminPreviewOrder([FromBody] StaffOrderPreviewRequestDto request)
+    {
+        var result = await orderService.PreviewAdminOrderAsync(request);
+        return Success(result, "Tạm tính chi phí đơn hàng thành công.");
+    }
+
+    /// <summary>
+    /// [QUẢN TRỊ] Tạo đơn hàng hộ khách hàng (khách có tài khoản hoặc khách vãng lai)
+    /// </summary>
+    [HttpPost("admin")]
+    [HasPermission(AppPermissions.Orders.Create)]
+    [ProducesResponseType(typeof(ApiResponse<OrderDetailDto>), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> AdminCreateOrder([FromBody] StaffCreateOrderRequestDto request)
+    {
+        var result = await orderService.CreateOrderByStaffAsync(CurrentUserId, request);
+        return CreatedSuccess(result, "Tạo đơn hàng thành công.");
+    }
+
+    /// <summary>
     /// [QUẢN TRỊ] Hủy đơn hàng theo quyền Orders.Cancel
     /// </summary>
     [HttpPost("admin/{id:int}/cancel")]
