@@ -15,6 +15,7 @@ import {
   fetchProductById,
 } from "@/lib/products-client";
 import type { Order, OrderItem } from "@/lib/types/order";
+import { formatPrice } from "@/lib/products-client";
 import { OrderReviewProvider } from "@/components/reviews/OrderReviewActions";
 import Pagination from "@/components/ui/Pagination";
 import { ArrowRightIcon } from "@/components/ui/icons";
@@ -36,6 +37,7 @@ function OrdersContent() {
   const [notice, setNotice] = useState("");
   const [actionId, setActionId] = useState("");
   const [actionError, setActionError] = useState("");
+  const [copyToast, setCopyToast] = useState("");
 
   const handleResetFilters = () => {
     setSortBy("created_desc");
@@ -179,17 +181,41 @@ function OrdersContent() {
   };
 
   return (
-    <main className="min-h-[calc(100vh-68px)] bg-[#fbfbfb] px-4 py-9 pb-20 sm:px-6">
+    <main className="min-h-[calc(100vh-68px)] bg-[#fbfbfb] px-4 py-8 pb-20 sm:px-6">
       <div className="max-w-[1020px] mx-auto">
-        <div className="mb-6">
-          <p className="text-brand text-[10px] font-bold tracking-[.13em] leading-[1.7] uppercase">THEO DÕI MUA SẮM</p>
-          <h1 className="text-2xl sm:text-[2.2rem] font-bold text-[#111111] mb-2 leading-tight">
-            Đơn hàng của bạn<span className="text-brand">.</span>
-          </h1>
-          <p className="text-[#666666] text-[0.95rem]">
-            Xem lịch sử đơn hàng, hành trình giao và quét mã chuyển khoản thanh
-            toán mọi lúc.
-          </p>
+        <div className="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <p className="text-brand text-[10px] font-bold tracking-[.13em] leading-[1.7] uppercase">THEO DÕI MUA SẮM</p>
+            <h1 className="text-2xl sm:text-[2.1rem] font-bold text-[#111111] mb-1.5 leading-tight">
+              Đơn hàng của bạn<span className="text-brand">.</span>
+            </h1>
+            <p className="text-[#666666] text-[0.92rem]">
+              Xem lịch sử đơn hàng, hành trình giao và quét mã chuyển khoản thanh toán mọi lúc.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5 shrink-0">
+            <div className="bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5">
+              <div className="text-[0.72rem] text-[#6b7280]">Đang hiển thị</div>
+              <div className="text-base font-bold text-[#111827] tabular-nums mt-0.5">{orders.length} đơn</div>
+            </div>
+            <div className="bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5">
+              <div className="text-[0.72rem] text-[#6b7280]">Đang xử lý</div>
+              <div className="text-base font-bold text-[#2563eb] tabular-nums mt-0.5">
+                {orders.filter((o) => o.status === "PENDING" || o.status === "CONFIRMED" || o.status === "SHIPPING").length}
+              </div>
+            </div>
+            <div className="bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5">
+              <div className="text-[0.72rem] text-[#6b7280]">Tổng trang này</div>
+              <div className="text-base font-bold text-[#16a34a] tabular-nums mt-0.5">
+                {formatPrice(
+                  orders
+                    .filter((o) => o.status !== "CANCELLED")
+                    .reduce((sum, o) => sum + o.totalAmount, 0)
+                )}
+              </div>
+            </div>
+          </div>
         </div>
 
         <OrderFilterBar
@@ -271,6 +297,10 @@ function OrdersContent() {
                     actionId={actionId}
                     onReorder={handleReorder}
                     onCancel={handleCancelOrder}
+                    onCopyCode={(code) => {
+                      setCopyToast(`Đã sao chép mã đơn ${code}`);
+                      setTimeout(() => setCopyToast(""), 2000);
+                    }}
                   />
                 ))}
               </div>
@@ -286,6 +316,12 @@ function OrdersContent() {
           />
         )}
       </div>
+
+      {copyToast && (
+        <div className="fixed bottom-5 right-5 z-50 bg-[#111827] text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg">
+          {copyToast}
+        </div>
+      )}
     </main>
   );
 }

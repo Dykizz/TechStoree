@@ -12,6 +12,10 @@ export type BackendOrder = {
   paymentMethod: string;
   paymentStatus: string;
   subtotalAmount: number;
+  orderPromotionId?: number | null;
+  orderPromotionName?: string | null;
+  orderPromotionDiscountAmount?: number;
+  amountAfterOrderPromotion?: number;
   voucherDiscountAmount: number;
   totalAmount: number;
   voucherCode?: string;
@@ -44,6 +48,8 @@ export function mapOrder(data: BackendOrder): Order {
     paymentMethod: data.paymentMethod === "BANK_TRANSFER" ? "BANKING" : "COD",
     paymentStatus: data.paymentStatus === "PAID" ? "PAID" : "UNPAID",
     subtotalAmount: data.subtotalAmount,
+    orderPromotionName: data.orderPromotionName ?? null,
+    orderPromotionDiscountAmount: data.orderPromotionDiscountAmount ?? 0,
     discountAmount: data.voucherDiscountAmount,
     totalAmount: data.totalAmount,
     voucherCode: data.voucherCode,
@@ -103,6 +109,10 @@ export type CheckoutPreviewResponse = {
   originalSubtotalAmount: number;
   totalPromotionDiscount: number;
   subtotalAmount: number;
+  orderPromotionId?: number | null;
+  orderPromotionName?: string | null;
+  orderPromotionDiscountAmount?: number;
+  amountAfterOrderPromotion?: number;
   voucherCode?: string | null;
   voucherTitle?: string | null;
   voucherDiscountAmount: number;
