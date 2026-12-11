@@ -494,6 +494,9 @@ mixin OrderApiService on BaseApiService {
   Future<({
     bool success,
     String message,
+    int? orderPromotionId,
+    String? orderPromotionName,
+    double orderPromotionDiscountAmount,
     double voucherDiscountAmount,
     double totalAmount,
     String? voucherCode,
@@ -535,6 +538,10 @@ mixin OrderApiService on BaseApiService {
         return (
           success: true,
           message: (jsonRes['message'] ?? '').toString(),
+          orderPromotionId: (data['orderPromotionId'] as num?)?.toInt(),
+          orderPromotionName: data['orderPromotionName']?.toString(),
+          orderPromotionDiscountAmount:
+              (data['orderPromotionDiscountAmount'] as num?)?.toDouble() ?? 0.0,
           voucherDiscountAmount:
               (data['voucherDiscountAmount'] as num?)?.toDouble() ?? 0.0,
           totalAmount: (data['totalAmount'] as num?)?.toDouble() ?? 0.0,
@@ -551,6 +558,9 @@ mixin OrderApiService on BaseApiService {
       return (
         success: false,
         message: msg,
+        orderPromotionId: null,
+        orderPromotionName: null,
+        orderPromotionDiscountAmount: 0.0,
         voucherDiscountAmount: 0.0,
         totalAmount: 0.0,
         voucherCode: null,
@@ -562,6 +572,9 @@ mixin OrderApiService on BaseApiService {
       return (
         success: false,
         message: 'Lỗi kết nối máy chủ: $e',
+        orderPromotionId: null,
+        orderPromotionName: null,
+        orderPromotionDiscountAmount: 0.0,
         voucherDiscountAmount: 0.0,
         totalAmount: 0.0,
         voucherCode: null,

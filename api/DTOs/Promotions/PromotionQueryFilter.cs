@@ -33,6 +33,11 @@ public class PromotionQueryFilter : IValidatableObject
     public DateTime? ToDate { get; set; }
 
     /// <summary>
+    /// Lọc theo phạm vi áp dụng: PRODUCT hoặc ORDER
+    /// </summary>
+    public string? Scope { get; set; }
+
+    /// <summary>
     /// Tìm kiếm theo tên hoặc mô tả chương trình khuyến mãi
     /// </summary>
     /// <example>Flash Sale</example>

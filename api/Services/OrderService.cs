@@ -90,6 +90,9 @@ public class OrderService(
         }
 
         decimal subtotal = previewItems.Sum(i => i.TotalPrice);
+        var (orderPromo, orderPromoDiscount) = await ResolveBestOrderPromotionAsync(subtotal, now);
+        decimal amountAfterOrderPromo = Math.Max(0, subtotal - orderPromoDiscount);
+
         decimal voucherDiscount = 0;
         string? voucherCode = null;
         string? voucherTitle = null;
@@ -106,7 +109,7 @@ public class OrderService(
                 var applyResult = await voucherService.ApplyVoucherAsync(new ApplyVoucherRequestDto
                 {
                     Code = rawVoucherCode,
-                    SubtotalAmount = subtotal
+                    SubtotalAmount = amountAfterOrderPromo
                 }, customerUserId.Value);
 
                 voucherMsg = applyResult.Message;
@@ -114,22 +117,87 @@ public class OrderService(
                 {
                     voucherCode = applyResult.Code;
                     voucherTitle = applyResult.Title;
-                    voucherDiscount = applyResult.DiscountAmount;
+                    voucherDiscount = Math.Min(applyResult.DiscountAmount, amountAfterOrderPromo);
                 }
             }
         }
 
-        decimal totalAmount = Math.Max(0, subtotal - voucherDiscount);
+        decimal totalAmount = Math.Max(0, amountAfterOrderPromo - voucherDiscount);
 
         return new CheckoutPreviewDto
         {
             Items = previewItems,
+            OrderPromotionId = orderPromo?.PromotionId,
+            OrderPromotionName = orderPromo?.Name,
+            OrderPromotionDiscountAmount = orderPromoDiscount,
             VoucherCode = voucherCode,
             VoucherTitle = voucherTitle,
             VoucherDiscountAmount = voucherDiscount,
             TotalAmount = totalAmount,
             VoucherMessage = voucherMsg
         };
+    }
+
+    // Chọn 1 chương trình khuyến mãi tự động theo mức hóa đơn (Scope = ORDER) tốt nhất
+    private async Task<(Promotion? Promotion, decimal DiscountAmount)> ResolveBestOrderPromotionAsync(
+        decimal subtotal,
+        DateTime now)
+    {
+        if (subtotal <= 0)
+        {
+            return (null, 0m);
+        }
+
+        var candidates = await dbContext.Promotions
+            .AsNoTracking()
+            .Where(p => p.Scope == "ORDER" &&
+                        p.IsActive &&
+                        p.StartDate <= now &&
+                        p.EndDate >= now &&
+                        p.MinOrderValue <= subtotal)
+            .ToListAsync();
+
+        if (candidates.Count == 0)
+        {
+            return (null, 0m);
+        }
+
+        Promotion? bestPromo = null;
+        decimal bestDiscount = 0m;
+
+        foreach (var promo in candidates)
+        {
+            decimal rawDiscount = string.Equals(promo.DiscountType, "PERCENTAGE", StringComparison.OrdinalIgnoreCase)
+                ? subtotal * (promo.DiscountValue / 100m)
+                : promo.DiscountValue;
+
+            if (string.Equals(promo.DiscountType, "PERCENTAGE", StringComparison.OrdinalIgnoreCase) &&
+                promo.MaxDiscountAmount.HasValue &&
+                rawDiscount > promo.MaxDiscountAmount.Value)
+            {
+                rawDiscount = promo.MaxDiscountAmount.Value;
+            }
+
+            decimal discount = Math.Min(
+                subtotal,
+                Math.Max(0m, Math.Round(rawDiscount, 0, MidpointRounding.AwayFromZero)));
+
+            if (discount <= 0m)
+            {
+                continue;
+            }
+
+            if (bestPromo == null ||
+                discount > bestDiscount ||
+                (discount == bestDiscount && promo.MinOrderValue > bestPromo.MinOrderValue) ||
+                (discount == bestDiscount && promo.MinOrderValue == bestPromo.MinOrderValue && promo.PromotionId > bestPromo.PromotionId))
+            {
+                bestPromo = promo;
+                bestDiscount = discount;
+            }
+        }
+
+        return bestPromo != null ? (bestPromo, bestDiscount) : (null, 0m);
     }
 
     private async Task<List<(ProductVariant Variant, int Quantity)>> ResolveAdminOrderLinesAsync(
@@ -197,16 +265,19 @@ public class OrderService(
             now);
 
 
-        // 3. Tính tổng tiền hàng (Subtotal)
+        // 3. Tính tổng tiền hàng sau Product Promotion (Subtotal) & Khuyến mãi tự động theo mức hóa đơn
         decimal subtotal = orderItems.Sum(oi => oi.TotalPrice);
+        var (orderPromo, orderPromoDiscount) = await ResolveBestOrderPromotionAsync(subtotal, now);
+        decimal amountAfterOrderPromo = Math.Max(0, subtotal - orderPromoDiscount);
 
-        // 4. Xử lý Voucher áp dụng toàn bill
+        // 4. Xử lý Voucher áp dụng toàn bill (kiểm tra MinOrderValue trên giá trị sau 2 KM tự động)
         var (voucher, userVoucher, voucherDiscount) = !string.IsNullOrWhiteSpace(request.VoucherCode)
-            ? await ApplyVoucherForOrderAsync(userId, request.VoucherCode, subtotal, now)
+            ? await ApplyVoucherForOrderAsync(userId, request.VoucherCode, amountAfterOrderPromo, now)
             : (null, null, 0m);
+        voucherDiscount = Math.Min(voucherDiscount, amountAfterOrderPromo);
 
         // 5. Tạo đơn hàng mới
-        decimal totalAmount = Math.Max(0, subtotal - voucherDiscount);
+        decimal totalAmount = Math.Max(0, amountAfterOrderPromo - voucherDiscount);
         string orderCode = $"ORD-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
         bool isBankTransferPaid = request.PaymentMethod == PaymentMethod.BANK_TRANSFER;
 
@@ -223,6 +294,9 @@ public class OrderService(
             PaymentStatus = isBankTransferPaid ? PaymentStatus.PAID : PaymentStatus.PENDING,
             PaidAt = isBankTransferPaid ? now : null,
             SubtotalAmount = subtotal,
+            OrderPromotionId = orderPromo?.PromotionId,
+            OrderPromotionName = orderPromo?.Name,
+            OrderPromotionDiscountAmount = orderPromoDiscount,
             VoucherId = voucher?.VoucherId,
             VoucherCode = voucher?.Code,
             VoucherTitle = voucher?.Title,
@@ -311,12 +385,15 @@ public class OrderService(
 
         var orderItems = await DeductStockAndBuildOrderItemsAsync(lines, now);
         decimal subtotal = orderItems.Sum(oi => oi.TotalPrice);
+        var (orderPromo, orderPromoDiscount) = await ResolveBestOrderPromotionAsync(subtotal, now);
+        decimal amountAfterOrderPromo = Math.Max(0, subtotal - orderPromoDiscount);
 
         var (voucher, userVoucher, voucherDiscount) = request.CustomerUserId.HasValue && !string.IsNullOrWhiteSpace(request.VoucherCode)
-            ? await ApplyVoucherForOrderAsync(request.CustomerUserId.Value, request.VoucherCode, subtotal, now)
+            ? await ApplyVoucherForOrderAsync(request.CustomerUserId.Value, request.VoucherCode, amountAfterOrderPromo, now)
             : (null, null, 0m);
+        voucherDiscount = Math.Min(voucherDiscount, amountAfterOrderPromo);
 
-        decimal totalAmount = Math.Max(0, subtotal - voucherDiscount);
+        decimal totalAmount = Math.Max(0, amountAfterOrderPromo - voucherDiscount);
         string orderCode = $"ORD-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
         bool isBankTransferPaid = request.PaymentMethod == PaymentMethod.BANK_TRANSFER;
 
@@ -334,6 +411,9 @@ public class OrderService(
             PaymentStatus = isBankTransferPaid ? PaymentStatus.PAID : PaymentStatus.PENDING,
             PaidAt = isBankTransferPaid ? now : null,
             SubtotalAmount = subtotal,
+            OrderPromotionId = orderPromo?.PromotionId,
+            OrderPromotionName = orderPromo?.Name,
+            OrderPromotionDiscountAmount = orderPromoDiscount,
             VoucherId = voucher?.VoucherId,
             VoucherCode = voucher?.Code,
             VoucherTitle = voucher?.Title,

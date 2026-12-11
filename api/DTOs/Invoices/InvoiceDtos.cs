@@ -72,6 +72,16 @@ public class InvoiceDto
     public decimal SubtotalAmount { get; set; }
 
     /// <summary>
+    /// Tên chương trình khuyến mãi tự động theo mức hóa đơn (nếu có)
+    /// </summary>
+    public string? OrderPromotionName { get; set; }
+
+    /// <summary>
+    /// Số tiền giảm từ khuyến mãi tự động theo mức hóa đơn (nếu có)
+    /// </summary>
+    public decimal OrderPromotionDiscountAmount { get; set; }
+
+    /// <summary>
     /// Số tiền giảm giá voucher (nếu có)
     /// </summary>
     public decimal VoucherDiscountAmount { get; set; }

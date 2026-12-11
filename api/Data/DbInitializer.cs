@@ -24,6 +24,9 @@ public static class DbInitializer
     {
         public string Name { get; set; } = string.Empty;
         public string? Description { get; set; }
+        public string Scope { get; set; } = "PRODUCT";
+        public decimal MinOrderValue { get; set; } = 0;
+        public decimal? MaxDiscountAmount { get; set; }
         public string DiscountType { get; set; } = "PERCENTAGE";
         public decimal DiscountValue { get; set; }
         public DateTime StartDate { get; set; }
@@ -449,10 +452,17 @@ public static class DbInitializer
 
                     if (promo == null)
                     {
+                        var normalizedScope = string.IsNullOrWhiteSpace(promoDto.Scope)
+                            ? "PRODUCT"
+                            : promoDto.Scope.Trim().ToUpperInvariant();
+
                         promo = new Promotion
                         {
                             Name = promoName,
                             Description = promoDto.Description?.Trim(),
+                            Scope = normalizedScope,
+                            MinOrderValue = normalizedScope == "ORDER" ? promoDto.MinOrderValue : 0m,
+                            MaxDiscountAmount = normalizedScope == "ORDER" ? promoDto.MaxDiscountAmount : null,
                             DiscountType = promoDto.DiscountType,
                             DiscountValue = promoDto.DiscountValue,
                             StartDate = promoDto.StartDate,
@@ -461,7 +471,7 @@ public static class DbInitializer
                             CreatedAt = DateTime.UtcNow
                         };
 
-                        if (promoDto.VariantIds != null && promoDto.VariantIds.Count > 0)
+                        if (normalizedScope == "PRODUCT" && promoDto.VariantIds != null && promoDto.VariantIds.Count > 0)
                         {
                             var variantsToAttach = await context.ProductVariants
                                 .Where(pv => promoDto.VariantIds.Contains(pv.VariantId))

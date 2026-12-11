@@ -37,7 +37,8 @@ public class VouchersController(IVoucherService voucherService) : BaseApiControl
     [ProducesResponseType(typeof(ApiResponse<IEnumerable<VoucherBaseDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAvailableVouchers()
     {
-        var result = await voucherService.GetAvailableVouchersAsync();
+        int? currentUserId = User.Identity?.IsAuthenticated == true ? CurrentUserId : null;
+        var result = await voucherService.GetAvailableVouchersAsync(currentUserId);
         return Success(result, "Lấy danh sách voucher khả dụng thành công.");
     }
 

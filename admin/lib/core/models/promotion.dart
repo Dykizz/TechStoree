@@ -69,6 +69,9 @@ class Promotion {
   final int promotionId;
   final String name;
   final String description;
+  final String scope; // 'PRODUCT' or 'ORDER'
+  final double minOrderValue;
+  final double? maxDiscountAmount;
   final String discountType; // 'PERCENTAGE' or 'FIXED_AMOUNT'
   final double discountValue;
   final DateTime startDate;
@@ -84,6 +87,9 @@ class Promotion {
     required this.promotionId,
     required this.name,
     this.description = '',
+    this.scope = 'PRODUCT',
+    this.minOrderValue = 0.0,
+    this.maxDiscountAmount,
     required this.discountType,
     required this.discountValue,
     required this.startDate,
@@ -99,6 +105,8 @@ class Promotion {
 
   bool get isPercentage => discountType == 'PERCENTAGE';
   bool get isFixedAmount => discountType == 'FIXED_AMOUNT';
+  bool get isOrderScope => scope.toUpperCase() == 'ORDER';
+  bool get isProductScope => !isOrderScope;
 
   String formattedDiscountValue(NumberFormat currencyFormat) {
     if (isPercentage) {
@@ -124,6 +132,9 @@ class Promotion {
       promotionId: JsonParseHelper.parseInt(json['promotionId'] ?? json['id']),
       name: (json['name'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
+      scope: (json['scope'] ?? 'PRODUCT').toString().toUpperCase(),
+      minOrderValue: JsonParseHelper.parseDouble(json['minOrderValue']),
+      maxDiscountAmount: JsonParseHelper.parseNullableDouble(json['maxDiscountAmount']),
       discountType: (json['discountType'] ?? 'PERCENTAGE').toString(),
       discountValue: JsonParseHelper.parseDouble(json['discountValue']),
       startDate: JsonParseHelper.parseDate(json['startDate']),
@@ -144,6 +155,9 @@ class Promotion {
     int? promotionId,
     String? name,
     String? description,
+    String? scope,
+    double? minOrderValue,
+    double? maxDiscountAmount,
     String? discountType,
     double? discountValue,
     DateTime? startDate,
@@ -159,6 +173,9 @@ class Promotion {
       promotionId: promotionId ?? this.promotionId,
       name: name ?? this.name,
       description: description ?? this.description,
+      scope: scope ?? this.scope,
+      minOrderValue: minOrderValue ?? this.minOrderValue,
+      maxDiscountAmount: maxDiscountAmount ?? this.maxDiscountAmount,
       discountType: discountType ?? this.discountType,
       discountValue: discountValue ?? this.discountValue,
       startDate: startDate ?? this.startDate,
@@ -176,12 +193,16 @@ class Promotion {
     return {
       'name': name,
       'description': description.isNotEmpty ? description : null,
+      'scope': scope.toUpperCase(),
+      'minOrderValue': isOrderScope ? minOrderValue : 0,
+      if (isOrderScope && isPercentage && maxDiscountAmount != null)
+        'maxDiscountAmount': maxDiscountAmount,
       'discountType': discountType,
       'discountValue': discountValue,
       'startDate': startDate.toUtc().toIso8601String(),
       'endDate': endDate.toUtc().toIso8601String(),
       'isActive': isActive,
-      'variantIds': variantIds,
+      'variantIds': isOrderScope ? <int>[] : variantIds,
     };
   }
 }

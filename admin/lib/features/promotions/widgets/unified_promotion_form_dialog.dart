@@ -57,9 +57,11 @@ class _UnifiedPromotionFormDialogState
   DateTime _startDate = DateTime.now();
   DateTime _endDate = DateTime.now().add(const Duration(days: 7));
 
-  // Trường Khuyến mãi sản phẩm
+  // Trường Khuyến mãi sản phẩm / hóa đơn (Promotion)
   String _productDiscountType = 'PERCENTAGE';
   final _productDiscountValueCtrl = TextEditingController();
+  final _orderMinOrderCtrl = TextEditingController();
+  final _orderMaxDiscountCtrl = TextEditingController();
   final _variantSearchCtrl = TextEditingController();
   List<Product> _catalogProducts = [];
   bool _loadingCatalog = false;
@@ -81,7 +83,9 @@ class _UnifiedPromotionFormDialogState
   void initState() {
     super.initState();
     _selectedKind = widget.existingPromotion != null
-        ? PromotionHubKind.product
+        ? (widget.existingPromotion!.isOrderScope
+            ? PromotionHubKind.order
+            : PromotionHubKind.product)
         : (widget.existingVoucher != null
             ? PromotionHubKind.voucher
             : widget.initialKind);
@@ -95,6 +99,14 @@ class _UnifiedPromotionFormDialogState
       _productDiscountValueCtrl.text = p.discountType == 'PERCENTAGE'
           ? _formatPlainNumber(p.discountValue)
           : _numberFormat.format(p.discountValue.round());
+      if (p.isOrderScope) {
+        _orderMinOrderCtrl.text = p.minOrderValue > 0
+            ? _numberFormat.format(p.minOrderValue.round())
+            : '';
+        _orderMaxDiscountCtrl.text = p.maxDiscountAmount != null
+            ? _numberFormat.format(p.maxDiscountAmount!.round())
+            : '';
+      }
       _selectedVariantIds.addAll(
         p.variantIds.isNotEmpty
             ? p.variantIds
@@ -137,6 +149,8 @@ class _UnifiedPromotionFormDialogState
     _voucherCodeCtrl.dispose();
     _voucherDiscountValueCtrl.dispose();
     _voucherMaxDiscountCtrl.dispose();
+    _orderMinOrderCtrl.dispose();
+    _orderMaxDiscountCtrl.dispose();
     _voucherMinOrderCtrl.dispose();
     _voucherUsageLimitCtrl.dispose();
     super.dispose();
@@ -222,8 +236,9 @@ class _UnifiedPromotionFormDialogState
 
     setState(() => _isSubmitting = true);
     try {
-      if (_selectedKind == PromotionHubKind.product) {
-        if (_selectedVariantIds.isEmpty) {
+      if (_selectedKind == PromotionHubKind.product || _selectedKind == PromotionHubKind.order) {
+        final isOrder = _selectedKind == PromotionHubKind.order;
+        if (!isOrder && _selectedVariantIds.isEmpty) {
           AppToast.warning(context, 'Vui lòng chọn ít nhất 1 sản phẩm áp dụng.');
           setState(() => _isSubmitting = false);
           return;
@@ -241,11 +256,24 @@ class _UnifiedPromotionFormDialogState
           return;
         }
 
+        final minOrderVal = isOrder ? (_parseNumber(_orderMinOrderCtrl.text) ?? 0) : 0.0;
+        final maxDiscountVal = (isOrder && _productDiscountType == 'PERCENTAGE')
+            ? _parseNumber(_orderMaxDiscountCtrl.text)
+            : null;
+        if (maxDiscountVal != null && maxDiscountVal <= 0) {
+          AppToast.warning(context, 'Mức giảm tối đa phải lớn hơn 0.');
+          setState(() => _isSubmitting = false);
+          return;
+        }
+
         final existing = widget.existingPromotion;
         final promo = Promotion(
           promotionId: existing?.promotionId ?? 0,
           name: _nameCtrl.text.trim(),
           description: existing?.description ?? '',
+          scope: isOrder ? 'ORDER' : 'PRODUCT',
+          minOrderValue: minOrderVal,
+          maxDiscountAmount: maxDiscountVal,
           discountType: _productDiscountType,
           discountValue: discountVal,
           startDate: _startDate,
@@ -253,8 +281,8 @@ class _UnifiedPromotionFormDialogState
           isActive: existing?.isActive ?? true,
           createdAt: existing?.createdAt ?? DateTime.now(),
           status: existing?.status ?? 'ACTIVE',
-          variantCount: _selectedVariantIds.length,
-          variantIds: _selectedVariantIds.toList(),
+          variantCount: isOrder ? 0 : _selectedVariantIds.length,
+          variantIds: isOrder ? const [] : _selectedVariantIds.toList(),
         );
 
         final res = existing != null
@@ -456,6 +484,14 @@ class _UnifiedPromotionFormDialogState
                       ),
                       const SizedBox(height: 8),
                       _buildKindRadioOption(
+                        kind: PromotionHubKind.order,
+                        label: 'Khuyến mãi tự động theo hóa đơn',
+                        enabled: !widget.isEditing && widget.canCreatePromotion,
+                        textPrimary: textPrimary,
+                        borderColor: borderColor,
+                      ),
+                      const SizedBox(height: 8),
+                      _buildKindRadioOption(
                         kind: PromotionHubKind.voucher,
                         label: 'Khuyến mãi theo voucher',
                         enabled: !widget.isEditing && widget.canCreateVoucher,
@@ -535,6 +571,13 @@ class _UnifiedPromotionFormDialogState
                       // 4. Cấu hình động theo Radio
                       if (_selectedKind == PromotionHubKind.product)
                         _buildProductConfigSection(
+                          isDark: isDark,
+                          borderColor: borderColor,
+                          textPrimary: textPrimary,
+                          textSecondary: textSecondary,
+                        )
+                      else if (_selectedKind == PromotionHubKind.order)
+                        _buildOrderConfigSection(
                           isDark: isDark,
                           borderColor: borderColor,
                           textPrimary: textPrimary,
@@ -982,6 +1025,126 @@ class _UnifiedPromotionFormDialogState
             }
             return null;
           },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOrderConfigSection({
+    required bool isDark,
+    required Color borderColor,
+    required Color textPrimary,
+    required Color textSecondary,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Cấu hình khuyến mãi tự động theo hóa đơn',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: textPrimary,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _buildFieldLabel(
+              _productDiscountType == 'PERCENTAGE'
+                  ? 'Phần trăm giảm giá (%)'
+                  : 'Số tiền giảm (VNĐ)',
+              textSecondary,
+            ),
+            _buildDiscountTypeToggle(
+              current: _productDiscountType,
+              onChanged: (t) => setState(() {
+                _productDiscountType = t;
+                _productDiscountValueCtrl.clear();
+                if (t == 'FIXED_AMOUNT') {
+                  _orderMaxDiscountCtrl.clear();
+                }
+              }),
+              isDark: isDark,
+              borderColor: borderColor,
+              textSecondary: textSecondary,
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _productDiscountValueCtrl,
+          keyboardType: TextInputType.number,
+          inputFormatters: _productDiscountType == 'FIXED_AMOUNT'
+              ? [CurrencyInputFormatter()]
+              : [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))],
+          style: TextStyle(fontSize: 13.5, color: textPrimary),
+          decoration: _pillInputDecoration(
+            hintText: _productDiscountType == 'PERCENTAGE' ? 'VD: 10' : 'VD: 500,000',
+            isDark: isDark,
+            borderColor: borderColor,
+            textSecondary: textSecondary,
+          ),
+          validator: (val) {
+            if (_selectedKind != PromotionHubKind.order) return null;
+            final n = _parseNumber(val ?? '');
+            if (n == null || n <= 0) return 'Vui lòng nhập mức giảm hợp lệ.';
+            if (_productDiscountType == 'PERCENTAGE' && n > 100) {
+              return 'Tối đa 100%.';
+            }
+            return null;
+          },
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildFieldLabel('Đơn tối thiểu (sau KM sản phẩm)', textSecondary),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    controller: _orderMinOrderCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [CurrencyInputFormatter()],
+                    style: TextStyle(fontSize: 13.5, color: textPrimary),
+                    decoration: _pillInputDecoration(
+                      hintText: 'VD: 5,000,000 (0 = không giới hạn)',
+                      isDark: isDark,
+                      borderColor: borderColor,
+                      textSecondary: textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_productDiscountType == 'PERCENTAGE') ...[
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildFieldLabel('Giảm tối đa (VNĐ, tùy chọn)', textSecondary),
+                    const SizedBox(height: 6),
+                    TextFormField(
+                      controller: _orderMaxDiscountCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [CurrencyInputFormatter()],
+                      style: TextStyle(fontSize: 13.5, color: textPrimary),
+                      decoration: _pillInputDecoration(
+                        hintText: 'VD: 500,000',
+                        isDark: isDark,
+                        borderColor: borderColor,
+                        textSecondary: textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
         ),
       ],
     );

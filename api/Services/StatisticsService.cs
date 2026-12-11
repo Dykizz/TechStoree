@@ -693,9 +693,17 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
         bool includeProducts,
         bool includeCategories)
     {
-        foreach (var item in order.Items)
+        var validItems = order.Items.Where(i => i.TotalPrice > 0).ToList();
+        if (validItems.Count == 0 || order.ItemsSubtotal <= 0) return;
+
+        decimal allocatedSoFar = 0m;
+        for (int i = 0; i < validItems.Count; i++)
         {
-            var netRevenue = order.Header.TotalAmount * (item.TotalPrice / order.ItemsSubtotal);
+            var item = validItems[i];
+            var netRevenue = i == validItems.Count - 1
+                ? Math.Max(0m, order.Header.TotalAmount - allocatedSoFar)
+                : Math.Round(order.Header.TotalAmount * (item.TotalPrice / order.ItemsSubtotal), 0, MidpointRounding.AwayFromZero);
+            allocatedSoFar += netRevenue;
             var product = catalog.ResolveProduct(item);
 
             if (includeProducts && product is not null)

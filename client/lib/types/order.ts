@@ -41,6 +41,8 @@ export interface Order {
   userId?: number;
   voucherCode?: string;
   subtotalAmount: number;
+  orderPromotionName?: string | null;
+  orderPromotionDiscountAmount?: number;
   discountAmount: number;
   totalAmount: number;
   status: OrderStatus;

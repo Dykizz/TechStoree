@@ -130,7 +130,7 @@ class InvoiceDataTable extends StatelessWidget {
                             currencyFormat.format(inv.totalAmount),
                             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppColors.primary),
                           ),
-                          if (inv.voucherDiscountAmount > 0) ...[
+                          if (inv.orderPromotionDiscountAmount > 0 || inv.voucherDiscountAmount > 0) ...[
                             const SizedBox(height: 1),
                             Row(
                               mainAxisSize: MainAxisSize.min,
@@ -138,7 +138,7 @@ class InvoiceDataTable extends StatelessWidget {
                                 const Icon(Icons.confirmation_number_outlined, size: 10, color: AppColors.success),
                                 const SizedBox(width: 2),
                                 Text(
-                                  '-${currencyFormat.format(inv.voucherDiscountAmount)}',
+                                  '-${currencyFormat.format(inv.orderPromotionDiscountAmount + inv.voucherDiscountAmount)}',
                                   style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.success),
                                 ),
                               ],

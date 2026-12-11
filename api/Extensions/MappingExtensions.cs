@@ -152,7 +152,7 @@ public static class MappingExtensions
     {
         var now = currentTime ?? DateTime.UtcNow;
         return variant.Promotions?
-            .FirstOrDefault(p => p.IsActive && p.StartDate <= now && p.EndDate >= now);
+            .FirstOrDefault(p => p.IsActive && p.Scope == "PRODUCT" && p.StartDate <= now && p.EndDate >= now);
     }
 
     public static VariantPromotionDto? ToVariantPromotionDto(this ProductVariant variant, DateTime? currentTime = null)
@@ -429,6 +429,9 @@ public static class MappingExtensions
         dto.PromotionId = p.PromotionId;
         dto.Name = p.Name;
         dto.Description = p.Description;
+        dto.Scope = p.Scope;
+        dto.MinOrderValue = p.MinOrderValue;
+        dto.MaxDiscountAmount = p.MaxDiscountAmount;
         dto.DiscountType = p.DiscountType;
         dto.DiscountValue = p.DiscountValue;
         dto.StartDate = p.StartDate;
@@ -602,6 +605,10 @@ public static class MappingExtensions
         dto.PaymentMethod = order.PaymentMethod;
         dto.PaymentStatus = order.PaymentStatus;
         dto.SubtotalAmount = order.SubtotalAmount;
+        dto.OrderPromotionId = order.OrderPromotionId;
+        dto.OrderPromotionName = order.OrderPromotionName;
+        dto.OrderPromotionDiscountAmount = order.OrderPromotionDiscountAmount;
+        dto.AmountAfterOrderPromotion = Math.Max(0, order.SubtotalAmount - order.OrderPromotionDiscountAmount);
         dto.VoucherId = order.VoucherId;
         dto.VoucherCode = order.VoucherCode;
         dto.VoucherTitle = order.VoucherTitle;
@@ -611,7 +618,7 @@ public static class MappingExtensions
 
         dto.TotalItems = items.Count;
         dto.TotalQuantity = items.Sum(i => i.Quantity);
-        dto.TotalSavings = totalPromotionDiscount + order.VoucherDiscountAmount;
+        dto.TotalSavings = totalPromotionDiscount + order.OrderPromotionDiscountAmount + order.VoucherDiscountAmount;
         dto.CreatedAt = order.CreatedAt;
         dto.UpdatedAt = order.UpdatedAt;
         dto.UpdatedByUserId = order.UpdatedByUserId;
@@ -657,6 +664,8 @@ public static class MappingExtensions
             ReceiverPhone = invoice.Order?.ReceiverPhone ?? invoice.User?.Phone ?? string.Empty,
             ShippingAddress = invoice.Order?.ShippingAddress ?? string.Empty,
             SubtotalAmount = invoice.Order?.SubtotalAmount ?? invoice.TotalAmount,
+            OrderPromotionName = invoice.Order?.OrderPromotionName,
+            OrderPromotionDiscountAmount = invoice.Order?.OrderPromotionDiscountAmount ?? 0,
             VoucherDiscountAmount = invoice.Order?.VoucherDiscountAmount ?? 0,
             VoucherCode = invoice.Order?.VoucherCode,
             TotalAmount = invoice.TotalAmount,

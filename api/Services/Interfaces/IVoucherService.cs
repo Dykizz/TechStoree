@@ -14,7 +14,7 @@ public interface IVoucherService
     /// <summary>
     /// Lấy danh sách voucher công khai đang có hiệu lực để khách hàng thu thập hoặc áp dụng
     /// </summary>
-    Task<IEnumerable<VoucherBaseDto>> GetAvailableVouchersAsync();
+    Task<IEnumerable<VoucherBaseDto>> GetAvailableVouchersAsync(int? currentUserId = null);
 
     /// <summary>
     /// Lấy thông tin chi tiết một voucher theo ID

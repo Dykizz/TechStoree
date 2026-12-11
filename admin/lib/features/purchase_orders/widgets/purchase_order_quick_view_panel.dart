@@ -25,6 +25,7 @@ class PurchaseOrderQuickViewPanel extends StatelessWidget {
   final VoidCallback onClose;
   final VoidCallback onViewFullDetail;
   final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   const PurchaseOrderQuickViewPanel({
     super.key,
@@ -36,6 +37,7 @@ class PurchaseOrderQuickViewPanel extends StatelessWidget {
     required this.onClose,
     required this.onViewFullDetail,
     this.onEdit,
+    this.onDelete,
   });
 
   @override
@@ -607,6 +609,15 @@ class PurchaseOrderQuickViewPanel extends StatelessWidget {
               icon: Icons.edit_outlined,
               variant: AppButtonVariant.outline,
               onPressed: onEdit,
+            ),
+          ],
+          if (purchaseOrder.isDraft && onDelete != null) ...[
+            const SizedBox(width: 8),
+            AppButton(
+              label: 'Xóa nháp',
+              icon: Icons.delete_outline_rounded,
+              variant: AppButtonVariant.danger,
+              onPressed: onDelete,
             ),
           ],
         ],

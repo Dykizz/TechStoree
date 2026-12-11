@@ -76,6 +76,26 @@ public class OrderBaseDto
     public decimal SubtotalAmount { get; set; }
 
     /// <summary>
+    /// Mã ID Khuyến mãi tự động theo mức hóa đơn (nếu có)
+    /// </summary>
+    public int? OrderPromotionId { get; set; }
+
+    /// <summary>
+    /// Tên chương trình Khuyến mãi tự động theo mức hóa đơn (nếu có)
+    /// </summary>
+    public string? OrderPromotionName { get; set; }
+
+    /// <summary>
+    /// Số tiền được giảm từ Khuyến mãi tự động theo mức hóa đơn
+    /// </summary>
+    public decimal OrderPromotionDiscountAmount { get; set; }
+
+    /// <summary>
+    /// Giá trị đơn hàng sau Product Promotion và Order Promotion
+    /// </summary>
+    public decimal AmountAfterOrderPromotion { get; set; }
+
+    /// <summary>
     /// Mã ID của Voucher đã sử dụng (nếu có)
     /// </summary>
     /// <example>5</example>

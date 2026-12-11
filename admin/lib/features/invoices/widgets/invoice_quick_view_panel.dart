@@ -264,6 +264,16 @@ class InvoiceQuickViewPanel extends StatelessWidget {
                     child: Column(
                       children: [
                         _buildSummaryLine('Tạm tính tiền hàng', currencyFormat.format(invoice.subtotalAmount), textSecondary, textPrimary),
+                        if (invoice.orderPromotionDiscountAmount > 0) ...[
+                          const SizedBox(height: 5),
+                          _buildSummaryLine(
+                            'KM hóa đơn ${invoice.orderPromotionName != null && invoice.orderPromotionName!.isNotEmpty ? "(${invoice.orderPromotionName})" : ""}',
+                            '-${currencyFormat.format(invoice.orderPromotionDiscountAmount)}',
+                            AppColors.success,
+                            AppColors.success,
+                            isBold: true,
+                          ),
+                        ],
                         if (invoice.voucherDiscountAmount > 0) ...[
                           const SizedBox(height: 5),
                           _buildSummaryLine(

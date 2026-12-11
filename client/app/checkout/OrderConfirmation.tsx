@@ -618,6 +618,16 @@ export default function OrderConfirmation({ order }: { order: Order }) {
                   {formatPrice(order.subtotalAmount)}
                 </dd>
               </div>
+              {(order.orderPromotionDiscountAmount ?? 0) > 0 && (
+                <div className="flex justify-between items-center text-brand font-medium">
+                  <dt>
+                    Khuyến mãi hóa đơn{order.orderPromotionName ? ` (${order.orderPromotionName})` : ""}
+                  </dt>
+                  <dd className="m-0 tabular-nums">
+                    −{formatPrice(order.orderPromotionDiscountAmount ?? 0)}
+                  </dd>
+                </div>
+              )}
               {order.discountAmount > 0 && (
                 <div className="flex justify-between items-center text-brand font-medium">
                   <dt>
