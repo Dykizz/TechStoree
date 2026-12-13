@@ -3,36 +3,36 @@ using WebBanHang.Api.Services.Interfaces;
 
 namespace WebBanHang.Api.Services.Caching;
 
-public class CachedPromotionService(
-    PromotionService inner,
-    ICacheService cache) : IPromotionService
+public class CachedProductPromotionService(
+    ProductPromotionService inner,
+    ICacheService cache) : IProductPromotionService
 {
-    public Task<IEnumerable<PromotionBaseDto>> GetAllPromotionsAsync(PromotionQueryFilter? filter = null)
+    public Task<IEnumerable<ProductPromotionBaseDto>> GetAllAsync(PromotionQueryFilter? filter = null)
         => cache.GetOrCreateAsync(
             CacheKeys.Promotions.List(filter),
-            () => inner.GetAllPromotionsAsync(filter),
+            () => inner.GetAllAsync(filter),
             absoluteExpiration: CacheDurations.Promotions.Absolute,
             slidingExpiration: CacheDurations.Promotions.Sliding,
             prefix: CacheKeys.Promotions.Prefix);
 
-    public Task<PromotionDetailDto?> GetPromotionByIdAsync(int id)
+    public Task<ProductPromotionDetailDto?> GetByIdAsync(int id)
         => cache.GetOrCreateAsync(
             CacheKeys.Promotions.Detail(id),
-            () => inner.GetPromotionByIdAsync(id),
+            () => inner.GetByIdAsync(id),
             absoluteExpiration: CacheDurations.Promotions.Absolute,
             slidingExpiration: CacheDurations.Promotions.Sliding,
             prefix: CacheKeys.Promotions.Prefix);
 
-    public async Task<PromotionDetailDto> CreatePromotionAsync(PromotionUpsertRequestDto request)
+    public async Task<ProductPromotionDetailDto> CreateAsync(ProductPromotionUpsertRequestDto request)
     {
-        var result = await inner.CreatePromotionAsync(request);
+        var result = await inner.CreateAsync(request);
         EvictCache();
         return result;
     }
 
-    public async Task<PromotionDetailDto?> UpdatePromotionAsync(int id, PromotionUpsertRequestDto request)
+    public async Task<ProductPromotionDetailDto?> UpdateAsync(int id, ProductPromotionUpsertRequestDto request)
     {
-        var result = await inner.UpdatePromotionAsync(id, request);
+        var result = await inner.UpdateAsync(id, request);
         EvictCache();
         return result;
     }
@@ -44,9 +44,9 @@ public class CachedPromotionService(
         return result;
     }
 
-    public async Task<bool> DeletePromotionAsync(int id)
+    public async Task<bool> DeleteAsync(int id)
     {
-        var result = await inner.DeletePromotionAsync(id);
+        var result = await inner.DeleteAsync(id);
         EvictCache();
         return result;
     }
@@ -57,4 +57,3 @@ public class CachedPromotionService(
         cache.RemoveByPrefix(CacheKeys.Products.Prefix);
     }
 }
-

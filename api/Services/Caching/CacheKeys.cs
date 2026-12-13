@@ -47,6 +47,19 @@ public static class CacheKeys
 
         public static string Detail(int id) => $"{Prefix}:detail:{id}";
 
+        public static string CampaignsList(string? search, string? status, bool? isActive)
+            => $"{Prefix}:campaigns:act_{isActive}:st_{status}:q_{Normalize(search)}";
+
+        public static string CampaignDetail(int id) => $"{Prefix}:campaigns:detail:{id}";
+
+        public static string OrderList(PromotionQueryFilter? filter)
+        {
+            if (filter is null) return $"{Prefix}:order:all";
+            return $"{Prefix}:order:c_{filter.CampaignId}:act_{filter.IsActive}:st_{filter.Status}:q_{Normalize(filter.Search)}";
+        }
+
+        public static string OrderDetail(int id) => $"{Prefix}:order:detail:{id}";
+
         public static string List(PromotionQueryFilter? filter)
         {
             if (filter is null) return $"{Prefix}:list:all";
@@ -56,7 +69,7 @@ public static class CacheKeys
             var toKey = filter.ToDate.HasValue
                 ? DateTimeHelper.NormalizeFilterToUtc(filter.ToDate.Value).ToString("yyyyMMddHHmmss")
                 : string.Empty;
-            return $"{Prefix}:list:act_{filter.IsActive}:st_{filter.Status}:from_{fromKey}:to_{toKey}:q_{Normalize(filter.Search)}";
+            return $"{Prefix}:list:c_{filter.CampaignId}:act_{filter.IsActive}:st_{filter.Status}:from_{fromKey}:to_{toKey}:q_{Normalize(filter.Search)}";
         }
     }
 

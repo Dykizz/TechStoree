@@ -11,6 +11,12 @@ public class Voucher
     [Column("voucher_id")]
     public int VoucherId { get; set; }
 
+    [Column("campaign_id")]
+    public int CampaignId { get; set; }
+
+    [ForeignKey("CampaignId")]
+    public PromotionCampaign Campaign { get; set; } = null!;
+
     /// <summary>
     /// Mã code giảm giá viết hoa, duy nhất trên toàn sàn (VD: CELLPHONES100K, FREESHIP)
     /// </summary>
@@ -74,12 +80,6 @@ public class Voucher
     /// </summary>
     [Column("limit_per_user")]
     public int LimitPerUser { get; set; } = 1;
-
-    [Column("start_date")]
-    public DateTime StartDate { get; set; }
-
-    [Column("end_date")]
-    public DateTime EndDate { get; set; }
 
     [Column("is_active")]
     public bool IsActive { get; set; } = true;

@@ -3,6 +3,9 @@ import '../utils/json_parse_helper.dart';
 
 class Voucher {
   final int voucherId;
+  final int campaignId;
+  final String campaignCode;
+  final String campaignName;
   final String code;
   final String title;
   final String? description;
@@ -23,6 +26,9 @@ class Voucher {
 
   Voucher({
     required this.voucherId,
+    this.campaignId = 0,
+    String? campaignCode,
+    this.campaignName = '',
     required this.code,
     required this.title,
     this.description,
@@ -33,14 +39,19 @@ class Voucher {
     this.usageLimit,
     this.usedCount = 0,
     this.limitPerUser = 1,
-    required this.startDate,
-    required this.endDate,
+    DateTime? startDate,
+    DateTime? endDate,
     this.isActive = true,
     this.isPublic = true,
-    required this.createdAt,
+    DateTime? createdAt,
     this.status = 'ACTIVE',
     this.totalClaimedCount = 0,
-  });
+  })  : campaignCode = (campaignCode != null && campaignCode.trim().isNotEmpty)
+            ? campaignCode.trim()
+            : 'CT${campaignId.toString().padLeft(4, '0')}',
+        startDate = startDate ?? DateTime.now(),
+        endDate = endDate ?? DateTime.now().add(const Duration(days: 7)),
+        createdAt = createdAt ?? DateTime.now();
 
   bool get isPercentage => discountType == 'PERCENTAGE';
   bool get isFixedAmount => discountType == 'FIXED_AMOUNT';
@@ -53,8 +64,14 @@ class Voucher {
   }
 
   factory Voucher.fromJson(Map<String, dynamic> json) {
+    final campId = JsonParseHelper.parseInt(json['campaignId']);
+    final rawCampCode = (json['campaignCode'] ?? '').toString().trim();
+
     return Voucher(
       voucherId: JsonParseHelper.parseInt(json['voucherId'] ?? json['id']),
+      campaignId: campId,
+      campaignCode: rawCampCode.isNotEmpty ? rawCampCode : null,
+      campaignName: (json['campaignName'] ?? '').toString(),
       code: (json['code'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
       description: json['description']?.toString(),
@@ -73,13 +90,29 @@ class Voucher {
       isActive: JsonParseHelper.parseBool(json['isActive'], fallback: true),
       isPublic: JsonParseHelper.parseBool(json['isPublic'], fallback: true),
       createdAt: JsonParseHelper.parseDate(json['createdAt']),
-      status: (json['status'] ?? 'ACTIVE').toString(),
+      status: _parseStatus(json['status']),
       totalClaimedCount: JsonParseHelper.parseInt(json['totalClaimedCount']),
     );
   }
 
+  static String _parseStatus(dynamic raw) {
+    if (raw is int) {
+      switch (raw) {
+        case 0:
+          return 'UPCOMING';
+        case 2:
+          return 'EXPIRED';
+        default:
+          return 'ACTIVE';
+      }
+    }
+    final str = (raw ?? 'ACTIVE').toString().trim().toUpperCase();
+    return str.isEmpty ? 'ACTIVE' : str;
+  }
+
   Map<String, dynamic> toUpsertJson() {
     return {
+      'campaignId': campaignId,
       'code': code.toUpperCase().trim(),
       'title': title.trim(),
       'description': description?.trim().isEmpty == true ? null : description?.trim(),
@@ -89,8 +122,6 @@ class Voucher {
       'maxDiscountAmount': isPercentage ? maxDiscountAmount : null,
       'usageLimit': usageLimit,
       'limitPerUser': limitPerUser,
-      'startDate': startDate.toUtc().toIso8601String(),
-      'endDate': endDate.toUtc().toIso8601String(),
       'isActive': isActive,
       'isPublic': isPublic,
     };

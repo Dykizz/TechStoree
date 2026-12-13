@@ -336,9 +336,13 @@ public class DashboardService(
         var activePromotionsCount = 0;
         if (canViewPromotions)
         {
-            activePromotionsCount = await dbContext.Promotions
+            var activeProductPromos = await dbContext.ProductPromotions
                 .AsNoTracking()
-                .CountAsync(p => p.IsActive && p.StartDate <= nowUtc && p.EndDate >= nowUtc);
+                .CountAsync(p => p.IsActive && p.Campaign.IsActive && p.Campaign.StartDate <= nowUtc && p.Campaign.EndDate >= nowUtc);
+            var activeOrderPromos = await dbContext.OrderPromotions
+                .AsNoTracking()
+                .CountAsync(p => p.IsActive && p.Campaign.IsActive && p.Campaign.StartDate <= nowUtc && p.Campaign.EndDate >= nowUtc);
+            activePromotionsCount = activeProductPromos + activeOrderPromos;
         }
 
         if (!canViewVouchers)
@@ -350,6 +354,7 @@ public class DashboardService(
         }
 
         var vouchers = await dbContext.Vouchers
+            .Include(v => v.Campaign)
             .AsNoTracking()
             .OrderByDescending(v => v.UsedCount)
             .ToListAsync();

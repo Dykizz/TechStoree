@@ -33,12 +33,12 @@ public class PromotionQueryFilter : IValidatableObject
     public DateTime? ToDate { get; set; }
 
     /// <summary>
-    /// Lọc theo phạm vi áp dụng: PRODUCT hoặc ORDER
+    /// Lọc theo Đợt khuyến mãi cha
     /// </summary>
-    public string? Scope { get; set; }
+    public int? CampaignId { get; set; }
 
     /// <summary>
-    /// Tìm kiếm theo tên hoặc mô tả chương trình khuyến mãi
+    /// Tìm kiếm theo mã, tên hoặc mô tả
     /// </summary>
     /// <example>Flash Sale</example>
     public string? Search { get; set; }

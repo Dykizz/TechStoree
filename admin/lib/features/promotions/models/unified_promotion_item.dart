@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import '../../../core/models/order_promotion.dart';
 import '../../../core/models/promotion.dart';
 import '../../../core/models/voucher.dart';
 
@@ -6,11 +7,14 @@ enum PromotionHubFilter { all, product, order, voucher }
 
 enum PromotionHubKind { product, order, voucher }
 
-/// Model thống nhất biểu diễn 1 dòng trên bảng Chương trình khuyến mãi
-/// (gói chung cả Promotion giảm theo sản phẩm và Voucher giảm theo đơn hàng).
+/// Model thống nhất cho 3 bảng con (Khuyến mãi sản phẩm, Khuyến mãi hóa đơn, Voucher)
+/// hiển thị trong Subform chi tiết của một Đợt khuyến mãi cha.
 class UnifiedPromotionItem {
   final PromotionHubKind kind;
   final int id;
+  final int campaignId;
+  final String campaignCode;
+  final String campaignName;
   final String title;
   final String? code;
   final String discountType; // 'PERCENTAGE' | 'FIXED_AMOUNT'
@@ -23,11 +27,15 @@ class UnifiedPromotionItem {
   final String status; // 'ACTIVE' | 'UPCOMING' | 'EXPIRED'
   final DateTime createdAt;
   final Promotion? promotion;
+  final OrderPromotion? orderPromotion;
   final Voucher? voucher;
 
   const UnifiedPromotionItem({
     required this.kind,
     required this.id,
+    this.campaignId = 0,
+    this.campaignCode = '',
+    this.campaignName = '',
     required this.title,
     this.code,
     required this.discountType,
@@ -40,6 +48,7 @@ class UnifiedPromotionItem {
     required this.status,
     required this.createdAt,
     this.promotion,
+    this.orderPromotion,
     this.voucher,
   });
 
@@ -48,12 +57,11 @@ class UnifiedPromotionItem {
   bool get isProduct => kind == PromotionHubKind.product;
   bool get isOrder => kind == PromotionHubKind.order;
   bool get isVoucher => kind == PromotionHubKind.voucher;
-  bool get isPromotionRecord => isProduct || isOrder;
 
-  /// Nhãn loại ngắn gọn hiển thị trong bảng
+  /// Nhãn loại ngắn gọn hiển thị trong bảng con
   String get kindLabel => isOrder ? 'Hóa đơn' : (isProduct ? 'Sản phẩm' : 'Voucher');
 
-  /// Trạng thái hiển thị thực tế (kết hợp isActive và status thời gian)
+  /// Trạng thái hiển thị thực tế (kết hợp isActive và status thời gian từ đợt cha)
   String get effectiveStatus {
     if (!isActive) return 'INACTIVE';
     return status.toUpperCase();
@@ -85,14 +93,15 @@ class UnifiedPromotionItem {
 
   factory UnifiedPromotionItem.fromPromotion(Promotion p) {
     return UnifiedPromotionItem(
-      kind: p.isOrderScope ? PromotionHubKind.order : PromotionHubKind.product,
+      kind: PromotionHubKind.product,
       id: p.promotionId,
+      campaignId: p.campaignId,
+      campaignCode: p.campaignCode,
+      campaignName: p.campaignName,
       title: p.name,
       code: p.displayCode,
       discountType: p.discountType,
       discountValue: p.discountValue,
-      minOrderValue: p.isOrderScope ? p.minOrderValue : null,
-      maxDiscountAmount: p.isOrderScope ? p.maxDiscountAmount : null,
       startDate: p.startDate,
       endDate: p.endDate,
       isActive: p.isActive,
@@ -102,10 +111,35 @@ class UnifiedPromotionItem {
     );
   }
 
+  factory UnifiedPromotionItem.fromOrderPromotion(OrderPromotion op) {
+    return UnifiedPromotionItem(
+      kind: PromotionHubKind.order,
+      id: op.orderPromotionId,
+      campaignId: op.campaignId,
+      campaignCode: op.campaignCode,
+      campaignName: op.campaignName,
+      title: op.name,
+      code: op.promotionCode,
+      discountType: op.discountType,
+      discountValue: op.discountValue,
+      minOrderValue: op.minOrderValue,
+      maxDiscountAmount: op.maxDiscountAmount,
+      startDate: op.startDate,
+      endDate: op.endDate,
+      isActive: op.isActive,
+      status: op.status,
+      createdAt: op.createdAt,
+      orderPromotion: op,
+    );
+  }
+
   factory UnifiedPromotionItem.fromVoucher(Voucher v) {
     return UnifiedPromotionItem(
       kind: PromotionHubKind.voucher,
       id: v.voucherId,
+      campaignId: v.campaignId,
+      campaignCode: v.campaignCode,
+      campaignName: v.campaignName,
       title: v.title.isNotEmpty ? v.title : v.code,
       code: v.code,
       discountType: v.discountType,
@@ -123,9 +157,14 @@ class UnifiedPromotionItem {
 
   /// Tạo bản sao cập nhật trạng thái [isActive] tại chỗ mà không làm mất vị trí dòng trên bảng.
   UnifiedPromotionItem copyWithIsActive(bool nextIsActive) {
-    if (isPromotionRecord && promotion != null) {
+    if (isProduct && promotion != null) {
       return UnifiedPromotionItem.fromPromotion(
         promotion!.copyWith(isActive: nextIsActive),
+      );
+    }
+    if (isOrder && orderPromotion != null) {
+      return UnifiedPromotionItem.fromOrderPromotion(
+        orderPromotion!.copyWith(isActive: nextIsActive),
       );
     }
     if (isVoucher && voucher != null) {
@@ -133,6 +172,9 @@ class UnifiedPromotionItem {
       return UnifiedPromotionItem.fromVoucher(
         Voucher(
           voucherId: v.voucherId,
+          campaignId: v.campaignId,
+          campaignCode: v.campaignCode,
+          campaignName: v.campaignName,
           code: v.code,
           title: v.title,
           description: v.description,
@@ -156,6 +198,9 @@ class UnifiedPromotionItem {
     return UnifiedPromotionItem(
       kind: kind,
       id: id,
+      campaignId: campaignId,
+      campaignCode: campaignCode,
+      campaignName: campaignName,
       title: title,
       code: code,
       discountType: discountType,
@@ -168,8 +213,8 @@ class UnifiedPromotionItem {
       status: status,
       createdAt: createdAt,
       promotion: promotion,
+      orderPromotion: orderPromotion,
       voucher: voucher,
     );
   }
 }
-

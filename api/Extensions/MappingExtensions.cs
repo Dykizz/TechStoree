@@ -148,11 +148,16 @@ public static class MappingExtensions
         }
     }
 
-    public static Promotion? GetActivePromotion(this ProductVariant variant, DateTime? currentTime = null)
+    public static ProductPromotion? GetActivePromotion(this ProductVariant variant, DateTime? currentTime = null)
     {
         var now = currentTime ?? DateTime.UtcNow;
         return variant.Promotions?
-            .FirstOrDefault(p => p.IsActive && p.Scope == "PRODUCT" && p.StartDate <= now && p.EndDate >= now);
+            .FirstOrDefault(p =>
+                p.IsActive &&
+                p.Campaign != null &&
+                p.Campaign.IsActive &&
+                p.Campaign.StartDate <= now &&
+                p.Campaign.EndDate >= now);
     }
 
     public static VariantPromotionDto? ToVariantPromotionDto(this ProductVariant variant, DateTime? currentTime = null)
@@ -164,7 +169,7 @@ public static class MappingExtensions
         return new VariantPromotionDto
         {
             HasPromotion = true,
-            PromotionId = activePromo.PromotionId,
+            PromotionId = activePromo.ProductPromotionId,
             PromotionName = activePromo.Name,
             DiscountType = activePromo.DiscountType,
             DiscountValue = activePromo.DiscountValue,
@@ -393,10 +398,42 @@ public static class MappingExtensions
     }
 
     // ==========================================
-    // PROMOTION MAPPINGS
+    // PROMOTION CAMPAIGN & CHILD PROMOTION MAPPINGS
     // ==========================================
 
-    public static PromotionVariantItemDto ToPromotionVariantItemDto(this ProductVariant v, Promotion p)
+    public static PromotionStatus GetCampaignStatus(this PromotionCampaign c, DateTime? currentTime = null)
+    {
+        var now = currentTime ?? DateTime.UtcNow;
+        if (now < c.StartDate) return PromotionStatus.UPCOMING;
+        if (now > c.EndDate) return PromotionStatus.EXPIRED;
+        return PromotionStatus.ACTIVE;
+    }
+
+    public static PromotionCampaignBaseDto ToCampaignBaseDto(
+        this PromotionCampaign c,
+        DateTime? currentTime = null,
+        int? productCount = null,
+        int? orderCount = null,
+        int? voucherCount = null)
+    {
+        var now = currentTime ?? DateTime.UtcNow;
+        return new PromotionCampaignBaseDto
+        {
+            CampaignId = c.CampaignId,
+            Name = c.Name,
+            Description = c.Description,
+            StartDate = c.StartDate,
+            EndDate = c.EndDate,
+            IsActive = c.IsActive,
+            CreatedAt = c.CreatedAt,
+            Status = c.GetCampaignStatus(now),
+            ProductPromotionCount = productCount ?? c.ProductPromotions?.Count ?? 0,
+            OrderPromotionCount = orderCount ?? c.OrderPromotions?.Count ?? 0,
+            VoucherCount = voucherCount ?? c.Vouchers?.Count ?? 0
+        };
+    }
+
+    public static PromotionVariantItemDto ToPromotionVariantItemDto(this ProductVariant v, ProductPromotion p)
     {
         var (promoPrice, discountAmt) = CalculatePromotionalPrice(v.Price, p.DiscountType, p.DiscountValue);
         return new PromotionVariantItemDto
@@ -414,44 +451,73 @@ public static class MappingExtensions
         };
     }
 
-    public static PromotionStatus GetPromotionStatus(this Promotion p, DateTime? currentTime = null)
+    public static T PopulateProductPromotionBase<T>(
+        this ProductPromotion p,
+        T dto,
+        DateTime? currentTime = null,
+        int? variantCount = null,
+        int usedCount = 0)
+        where T : ProductPromotionBaseDto
     {
         var now = currentTime ?? DateTime.UtcNow;
-        if (now < p.StartDate) return PromotionStatus.UPCOMING;
-        if (now > p.EndDate) return PromotionStatus.EXPIRED;
-        return PromotionStatus.ACTIVE;
-    }
-
-    public static T PopulatePromotionBase<T>(this Promotion p, T dto, DateTime? currentTime = null, int? variantCount = null, int usedCount = 0)
-        where T : PromotionBaseDto
-    {
-        var now = currentTime ?? DateTime.UtcNow;
-        dto.PromotionId = p.PromotionId;
+        dto.ProductPromotionId = p.ProductPromotionId;
+        dto.CampaignId = p.CampaignId;
+        dto.CampaignName = p.Campaign?.Name ?? string.Empty;
         dto.Name = p.Name;
         dto.Description = p.Description;
-        dto.Scope = p.Scope;
-        dto.MinOrderValue = p.MinOrderValue;
-        dto.MaxDiscountAmount = p.MaxDiscountAmount;
         dto.DiscountType = p.DiscountType;
         dto.DiscountValue = p.DiscountValue;
-        dto.StartDate = p.StartDate;
-        dto.EndDate = p.EndDate;
-        dto.IsActive = p.IsActive;
+        dto.StartDate = p.Campaign?.StartDate ?? DateTime.MinValue;
+        dto.EndDate = p.Campaign?.EndDate ?? DateTime.MinValue;
+        dto.IsActive = p.IsActive && (p.Campaign?.IsActive ?? true);
         dto.CreatedAt = p.CreatedAt;
-        dto.Status = p.GetPromotionStatus(now);
+        dto.Status = p.Campaign?.GetCampaignStatus(now) ?? PromotionStatus.ACTIVE;
         dto.VariantCount = variantCount ?? (p.Variants?.Count ?? 0);
         dto.UsedCount = usedCount;
         return dto;
     }
 
-    public static PromotionBaseDto ToPromotionBaseDto(this Promotion p, DateTime? currentTime = null, int? variantCount = null, int usedCount = 0) =>
-        p.PopulatePromotionBase(new PromotionBaseDto(), currentTime, variantCount, usedCount);
+    public static ProductPromotionBaseDto ToProductPromotionBaseDto(
+        this ProductPromotion p,
+        DateTime? currentTime = null,
+        int? variantCount = null,
+        int usedCount = 0) =>
+        p.PopulateProductPromotionBase(new ProductPromotionBaseDto(), currentTime, variantCount, usedCount);
 
-    public static PromotionDetailDto ToPromotionDetailDto(this Promotion p, DateTime? currentTime = null, int usedCount = 0)
+    public static ProductPromotionDetailDto ToProductPromotionDetailDto(
+        this ProductPromotion p,
+        DateTime? currentTime = null,
+        int usedCount = 0)
     {
-        var detail = p.PopulatePromotionBase(new PromotionDetailDto(), currentTime, usedCount: usedCount);
+        var detail = p.PopulateProductPromotionBase(new ProductPromotionDetailDto(), currentTime, usedCount: usedCount);
         detail.Variants = p.Variants?.Select(v => v.ToPromotionVariantItemDto(p)).ToList() ?? new List<PromotionVariantItemDto>();
         return detail;
+    }
+
+    public static OrderPromotionDto ToOrderPromotionDto(
+        this OrderPromotion p,
+        DateTime? currentTime = null,
+        int usedCount = 0)
+    {
+        var now = currentTime ?? DateTime.UtcNow;
+        return new OrderPromotionDto
+        {
+            OrderPromotionId = p.OrderPromotionId,
+            CampaignId = p.CampaignId,
+            CampaignName = p.Campaign?.Name ?? string.Empty,
+            Name = p.Name,
+            Description = p.Description,
+            MinOrderValue = p.MinOrderValue,
+            MaxDiscountAmount = p.MaxDiscountAmount,
+            DiscountType = p.DiscountType,
+            DiscountValue = p.DiscountValue,
+            StartDate = p.Campaign?.StartDate ?? DateTime.MinValue,
+            EndDate = p.Campaign?.EndDate ?? DateTime.MinValue,
+            IsActive = p.IsActive && (p.Campaign?.IsActive ?? true),
+            CreatedAt = p.CreatedAt,
+            Status = p.Campaign?.GetCampaignStatus(now) ?? PromotionStatus.ACTIVE,
+            UsedCount = usedCount
+        };
     }
 
     // ==========================================
@@ -461,8 +527,10 @@ public static class MappingExtensions
     public static VoucherCampaignStatus GetVoucherStatus(this Voucher v, DateTime? currentTime = null)
     {
         var now = currentTime ?? DateTime.UtcNow;
-        if (now < v.StartDate) return VoucherCampaignStatus.UPCOMING;
-        if (now > v.EndDate) return VoucherCampaignStatus.EXPIRED;
+        var start = v.Campaign?.StartDate ?? DateTime.MinValue;
+        var end = v.Campaign?.EndDate ?? DateTime.MaxValue;
+        if (now < start) return VoucherCampaignStatus.UPCOMING;
+        if (now > end) return VoucherCampaignStatus.EXPIRED;
         return VoucherCampaignStatus.ACTIVE;
     }
 
@@ -471,6 +539,8 @@ public static class MappingExtensions
     {
         var now = currentTime ?? DateTime.UtcNow;
         dto.VoucherId = v.VoucherId;
+        dto.CampaignId = v.CampaignId;
+        dto.CampaignName = v.Campaign?.Name ?? string.Empty;
         dto.Code = v.Code;
         dto.Title = v.Title;
         dto.Description = v.Description;
@@ -481,9 +551,9 @@ public static class MappingExtensions
         dto.UsageLimit = v.UsageLimit;
         dto.UsedCount = v.UsedCount;
         dto.LimitPerUser = v.LimitPerUser;
-        dto.StartDate = v.StartDate;
-        dto.EndDate = v.EndDate;
-        dto.IsActive = v.IsActive;
+        dto.StartDate = v.Campaign?.StartDate ?? DateTime.MinValue;
+        dto.EndDate = v.Campaign?.EndDate ?? DateTime.MinValue;
+        dto.IsActive = v.IsActive && (v.Campaign?.IsActive ?? true);
         dto.IsPublic = v.IsPublic;
         dto.CreatedAt = v.CreatedAt;
         dto.Status = v.GetVoucherStatus(now);
@@ -503,7 +573,11 @@ public static class MappingExtensions
     public static bool IsCurrentlyValid(this Voucher v, DateTime? currentTime = null)
     {
         var now = currentTime ?? DateTime.UtcNow;
-        return v.IsActive && v.StartDate <= now && v.EndDate >= now;
+        return v.IsActive
+            && v.Campaign != null
+            && v.Campaign.IsActive
+            && v.Campaign.StartDate <= now
+            && v.Campaign.EndDate >= now;
     }
 
     public static bool HasReachedUsageLimit(this Voucher v) =>
@@ -551,8 +625,8 @@ public static class MappingExtensions
             DiscountValue = voucher?.DiscountValue ?? 0,
             MinOrderValue = voucher?.MinOrderValue ?? 0,
             MaxDiscountAmount = voucher?.MaxDiscountAmount,
-            StartDate = voucher?.StartDate ?? DateTime.MinValue,
-            EndDate = voucher?.EndDate ?? DateTime.MinValue,
+            StartDate = voucher?.Campaign?.StartDate ?? DateTime.MinValue,
+            EndDate = voucher?.Campaign?.EndDate ?? DateTime.MinValue,
             AssignedType = uv.AssignedType,
             AssignedAt = uv.AssignedAt,
             IsUsed = uv.IsUsed,
@@ -887,7 +961,7 @@ public static class MappingExtensions
             DiscountType = voucher.DiscountType,
             DiscountValue = voucher.DiscountValue,
             MinOrderValue = voucher.MinOrderValue,
-            EndDate = voucher.EndDate
+            EndDate = voucher.Campaign?.EndDate ?? DateTime.MinValue
         };
     }
 

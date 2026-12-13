@@ -72,7 +72,7 @@ public class OrderItem
     public int? PromotionId { get; set; }
 
     [ForeignKey("PromotionId")]
-    public Promotion? Promotion { get; set; }
+    public ProductPromotion? Promotion { get; set; }
 
     /// <summary>
     /// Tên chương trình khuyến mãi (VD: Flash Sale Tháng 9 - Giảm 3 Triệu)

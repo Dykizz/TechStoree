@@ -28,7 +28,9 @@ public class AppDbContext : DbContext
     public DbSet<PurchaseOrderItem> PurchaseOrderItems => Set<PurchaseOrderItem>();
     public DbSet<Cart> Carts => Set<Cart>();
     public DbSet<CartItem> CartItems => Set<CartItem>();
-    public DbSet<Promotion> Promotions => Set<Promotion>();
+    public DbSet<PromotionCampaign> PromotionCampaigns => Set<PromotionCampaign>();
+    public DbSet<ProductPromotion> ProductPromotions => Set<ProductPromotion>();
+    public DbSet<OrderPromotion> OrderPromotions => Set<OrderPromotion>();
     public DbSet<Voucher> Vouchers => Set<Voucher>();
     public DbSet<UserVoucher> UserVouchers => Set<UserVoucher>();
     public DbSet<Order> Orders => Set<Order>();
@@ -378,42 +380,81 @@ public class AppDbContext : DbContext
                   .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // 9. Cấu hình bảng Promotions và quan hệ Nhiều-Nhiều với ProductVariants
-        modelBuilder.Entity<Promotion>(entity =>
+        // 9. Cấu hình bảng PromotionCampaigns (Đợt khuyến mãi cha)
+        modelBuilder.Entity<PromotionCampaign>(entity =>
         {
-            entity.ToTable("promotions", t =>
-            {
-                t.HasCheckConstraint("chk_promotions_discount_value", "discount_value >= 0");
-                t.HasCheckConstraint("chk_promotions_min_order_value", "min_order_value >= 0");
-                t.HasCheckConstraint("chk_promotions_scope", "scope IN ('PRODUCT', 'ORDER')");
-            });
-            entity.HasKey(p => p.PromotionId);
-            entity.Property(p => p.PromotionId).HasColumnName("promotion_id");
+            entity.ToTable("promotion_campaigns", t =>
+                t.HasCheckConstraint("chk_promotion_campaigns_dates", "end_date > start_date"));
+            entity.HasKey(c => c.CampaignId);
+            entity.Property(c => c.CampaignId).HasColumnName("campaign_id");
+            entity.Property(c => c.Name).HasColumnName("name").IsRequired().HasMaxLength(200);
+            entity.Property(c => c.Description).HasColumnName("description").HasMaxLength(1000);
+            entity.Property(c => c.StartDate).HasColumnName("start_date");
+            entity.Property(c => c.EndDate).HasColumnName("end_date");
+            entity.Property(c => c.IsActive).HasColumnName("is_active").HasDefaultValue(true);
+            entity.Property(c => c.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+        });
+
+        // 9.1 Cấu hình bảng ProductPromotions và quan hệ Nhiều-Nhiều với ProductVariants
+        modelBuilder.Entity<ProductPromotion>(entity =>
+        {
+            entity.ToTable("product_promotions", t =>
+                t.HasCheckConstraint("chk_product_promotions_discount_value", "discount_value >= 0"));
+            entity.HasKey(p => p.ProductPromotionId);
+            entity.Property(p => p.ProductPromotionId).HasColumnName("product_promotion_id");
+            entity.Property(p => p.CampaignId).HasColumnName("campaign_id");
             entity.Property(p => p.Name).HasColumnName("name").IsRequired().HasMaxLength(200);
             entity.Property(p => p.Description).HasColumnName("description");
-            entity.Property(p => p.Scope).HasColumnName("scope").IsRequired().HasMaxLength(20).HasDefaultValue("PRODUCT");
-            entity.Property(p => p.MinOrderValue).HasColumnName("min_order_value").HasPrecision(18, 2).HasDefaultValue(0m);
-            entity.Property(p => p.MaxDiscountAmount).HasColumnName("max_discount_amount").HasPrecision(18, 2);
             entity.Property(p => p.DiscountType).HasColumnName("discount_type").IsRequired().HasMaxLength(20);
             entity.Property(p => p.DiscountValue).HasColumnName("discount_value").HasPrecision(18, 2);
-            entity.Property(p => p.StartDate).HasColumnName("start_date");
-            entity.Property(p => p.EndDate).HasColumnName("end_date");
             entity.Property(p => p.IsActive).HasColumnName("is_active").HasDefaultValue(true);
             entity.Property(p => p.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+            entity.HasOne(p => p.Campaign)
+                  .WithMany(c => c.ProductPromotions)
+                  .HasForeignKey(p => p.CampaignId)
+                  .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasMany(p => p.Variants)
                   .WithMany(v => v.Promotions)
                   .UsingEntity<Dictionary<string, object>>(
-                      "promotion_variants",
+                      "product_promotion_variants",
                       j => j.HasOne<ProductVariant>().WithMany().HasForeignKey("variant_id"),
-                      j => j.HasOne<Promotion>().WithMany().HasForeignKey("promotion_id"),
+                      j => j.HasOne<ProductPromotion>().WithMany().HasForeignKey("product_promotion_id"),
                       j =>
                       {
-                          j.ToTable("promotion_variants");
-                          j.HasKey("promotion_id", "variant_id");
-                          j.Property<int>("promotion_id").HasColumnName("promotion_id");
+                          j.ToTable("product_promotion_variants");
+                          j.HasKey("product_promotion_id", "variant_id");
+                          j.Property<int>("product_promotion_id").HasColumnName("product_promotion_id");
                           j.Property<int>("variant_id").HasColumnName("variant_id");
                       });
+        });
+
+        // 9.2 Cấu hình bảng OrderPromotions (Khuyến mãi tự động theo mức hóa đơn)
+        modelBuilder.Entity<OrderPromotion>(entity =>
+        {
+            entity.ToTable("order_promotions", t =>
+            {
+                t.HasCheckConstraint("chk_order_promotions_discount_value", "discount_value >= 0");
+                t.HasCheckConstraint("chk_order_promotions_min_order_value", "min_order_value >= 0");
+                t.HasCheckConstraint("chk_order_promotions_max_discount_amount", "max_discount_amount IS NULL OR max_discount_amount >= 0");
+            });
+            entity.HasKey(p => p.OrderPromotionId);
+            entity.Property(p => p.OrderPromotionId).HasColumnName("order_promotion_id");
+            entity.Property(p => p.CampaignId).HasColumnName("campaign_id");
+            entity.Property(p => p.Name).HasColumnName("name").IsRequired().HasMaxLength(200);
+            entity.Property(p => p.Description).HasColumnName("description");
+            entity.Property(p => p.MinOrderValue).HasColumnName("min_order_value").HasPrecision(18, 2).HasDefaultValue(0m);
+            entity.Property(p => p.MaxDiscountAmount).HasColumnName("max_discount_amount").HasPrecision(18, 2);
+            entity.Property(p => p.DiscountType).HasColumnName("discount_type").IsRequired().HasMaxLength(20);
+            entity.Property(p => p.DiscountValue).HasColumnName("discount_value").HasPrecision(18, 2);
+            entity.Property(p => p.IsActive).HasColumnName("is_active").HasDefaultValue(true);
+            entity.Property(p => p.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+            entity.HasOne(p => p.Campaign)
+                  .WithMany(c => c.OrderPromotions)
+                  .HasForeignKey(p => p.CampaignId)
+                  .OnDelete(DeleteBehavior.Restrict);
         });
 
         // 10. Cấu hình bảng Vouchers
@@ -429,6 +470,7 @@ public class AppDbContext : DbContext
             });
             entity.HasKey(v => v.VoucherId);
             entity.Property(v => v.VoucherId).HasColumnName("voucher_id");
+            entity.Property(v => v.CampaignId).HasColumnName("campaign_id");
             entity.Property(v => v.Code).HasColumnName("code").IsRequired().HasMaxLength(50);
             entity.HasIndex(v => v.Code).IsUnique();
             entity.Property(v => v.Title).HasColumnName("title").IsRequired().HasMaxLength(200);
@@ -440,11 +482,14 @@ public class AppDbContext : DbContext
             entity.Property(v => v.UsageLimit).HasColumnName("usage_limit");
             entity.Property(v => v.UsedCount).HasColumnName("used_count").HasDefaultValue(0);
             entity.Property(v => v.LimitPerUser).HasColumnName("limit_per_user").HasDefaultValue(1);
-            entity.Property(v => v.StartDate).HasColumnName("start_date");
-            entity.Property(v => v.EndDate).HasColumnName("end_date");
             entity.Property(v => v.IsActive).HasColumnName("is_active").HasDefaultValue(true);
             entity.Property(v => v.IsPublic).HasColumnName("is_public").HasDefaultValue(true);
             entity.Property(v => v.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+            entity.HasOne(v => v.Campaign)
+                  .WithMany(c => c.Vouchers)
+                  .HasForeignKey(v => v.CampaignId)
+                  .OnDelete(DeleteBehavior.Restrict);
         });
 
         // 11. Cấu hình bảng UserVouchers (Ví voucher của khách hàng)

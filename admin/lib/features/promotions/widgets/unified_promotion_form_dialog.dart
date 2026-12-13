@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/models/order_promotion.dart';
 import '../../../core/models/product.dart';
 import '../../../core/models/promotion.dart';
 import '../../../core/models/voucher.dart';
@@ -15,13 +16,15 @@ import '../../../core/widgets/app_text_field.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../models/unified_promotion_item.dart';
 
-/// Hộp thoại Tạo / Chỉnh sửa chương trình khuyến mãi thống nhất
-/// Hỗ trợ chuyển đổi trực tiếp giữa:
-/// - Khuyến mãi theo sản phẩm (Promotion)
-/// - Khuyến mãi theo voucher (Voucher)
+/// Hộp thoại Tạo / Chỉnh sửa ưu đãi con thuộc 1 Đợt khuyến mãi cha.
+/// Hỗ trợ 3 loại riêng biệt: KM Sản phẩm, KM Hóa đơn và Voucher (kế thừa thời gian từ Đợt cha).
 class UnifiedPromotionFormDialog extends StatefulWidget {
+  final int campaignId;
+  final String? campaignCode;
+  final String? campaignName;
   final PromotionHubKind initialKind;
   final Promotion? existingPromotion;
+  final OrderPromotion? existingOrderPromotion;
   final Voucher? existingVoucher;
   final bool canCreatePromotion;
   final bool canCreateVoucher;
@@ -29,15 +32,22 @@ class UnifiedPromotionFormDialog extends StatefulWidget {
 
   const UnifiedPromotionFormDialog({
     super.key,
+    required this.campaignId,
+    this.campaignCode,
+    this.campaignName,
     required this.initialKind,
     this.existingPromotion,
+    this.existingOrderPromotion,
     this.existingVoucher,
     this.canCreatePromotion = true,
     this.canCreateVoucher = true,
     required this.onSaved,
   });
 
-  bool get isEditing => existingPromotion != null || existingVoucher != null;
+  bool get isEditing =>
+      existingPromotion != null ||
+      existingOrderPromotion != null ||
+      existingVoucher != null;
 
   @override
   State<UnifiedPromotionFormDialog> createState() =>
@@ -47,17 +57,14 @@ class UnifiedPromotionFormDialog extends StatefulWidget {
 class _UnifiedPromotionFormDialogState
     extends State<UnifiedPromotionFormDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _dateFormat = DateFormat('dd/MM/yyyy');
   final _numberFormat = NumberFormat('#,###', 'en_US');
 
   late PromotionHubKind _selectedKind;
 
   // Trường chung
   final _nameCtrl = TextEditingController();
-  DateTime _startDate = DateTime.now();
-  DateTime _endDate = DateTime.now().add(const Duration(days: 7));
 
-  // Trường Khuyến mãi sản phẩm / hóa đơn (Promotion)
+  // Trường Khuyến mãi sản phẩm / hóa đơn
   String _productDiscountType = 'PERCENTAGE';
   final _productDiscountValueCtrl = TextEditingController();
   final _orderMinOrderCtrl = TextEditingController();
@@ -75,48 +82,108 @@ class _UnifiedPromotionFormDialogState
   final _voucherMaxDiscountCtrl = TextEditingController();
   final _voucherMinOrderCtrl = TextEditingController();
   final _voucherUsageLimitCtrl = TextEditingController();
+  final _voucherLimitPerUserCtrl = TextEditingController(text: '1');
   bool _voucherIsPublic = true;
 
   bool _isSubmitting = false;
 
+  bool get _isCampaignEnded {
+    if (widget.existingPromotion != null) {
+      return widget.existingPromotion!.status.toUpperCase() == 'EXPIRED';
+    }
+    if (widget.existingOrderPromotion != null) {
+      return widget.existingOrderPromotion!.status.toUpperCase() == 'EXPIRED';
+    }
+    if (widget.existingVoucher != null) {
+      return widget.existingVoucher!.status.toUpperCase() == 'EXPIRED';
+    }
+    return false;
+  }
+
+  bool get _canEditProductDiscount {
+    final existing = widget.existingPromotion;
+    if (existing == null) return true;
+    if (_isCampaignEnded) return false;
+    return !existing.isActive ||
+        existing.usedCount == 0 ||
+        existing.status.toUpperCase() == 'UPCOMING';
+  }
+
+  bool get _canEditOrderRules {
+    final existing = widget.existingOrderPromotion;
+    if (existing == null) return true;
+    if (_isCampaignEnded) return false;
+    return !existing.isActive ||
+        existing.usedCount == 0 ||
+        existing.status.toUpperCase() == 'UPCOMING';
+  }
+
+  bool get _canEditVoucherCore {
+    final existing = widget.existingVoucher;
+    if (existing == null) return true;
+    if (_isCampaignEnded) return false;
+    return existing.usedCount == 0 && existing.totalClaimedCount == 0;
+  }
+
+  String? get _lockReasonText {
+    if (!widget.isEditing) return null;
+    if (_isCampaignEnded) {
+      return 'Đợt khuyến mãi đã kết thúc nên toàn bộ thông tin chỉ xem, không thể chỉnh sửa.';
+    }
+    if (widget.existingPromotion != null && !_canEditProductDiscount) {
+      final used = widget.existingPromotion!.usedCount;
+      return 'Mức giảm đang bị khóa vì ưu đãi đang hoạt động và đã có $used đơn hàng áp dụng. Hãy tạm dừng ưu đãi (hoặc đợt cha) để đổi mức giảm; bạn vẫn có thể sửa tên và danh sách sản phẩm.';
+    }
+    if (widget.existingOrderPromotion != null && !_canEditOrderRules) {
+      final used = widget.existingOrderPromotion!.usedCount;
+      return 'Mức giảm và điều kiện đơn tối thiểu đang bị khóa vì ưu đãi đang hoạt động và đã có $used đơn hàng áp dụng. Hãy tạm dừng ưu đãi (hoặc đợt cha) để thay đổi.';
+    }
+    if (widget.existingVoucher != null && !_canEditVoucherCore) {
+      final v = widget.existingVoucher!;
+      return 'Mã voucher và mức giảm đang bị khóa vì đã có ${v.totalClaimedCount} lượt lưu ví và ${v.usedCount} lượt sử dụng. Bạn vẫn có thể sửa tiêu đề, đơn tối thiểu, giới hạn lượt dùng (≥ ${v.usedCount}), giới hạn mỗi khách và trạng thái hiển thị.';
+    }
+    return null;
+  }
+
   @override
   void initState() {
     super.initState();
-    _selectedKind = widget.existingPromotion != null
-        ? (widget.existingPromotion!.isOrderScope
-            ? PromotionHubKind.order
-            : PromotionHubKind.product)
-        : (widget.existingVoucher != null
-            ? PromotionHubKind.voucher
-            : widget.initialKind);
+    _selectedKind = widget.existingOrderPromotion != null
+        ? PromotionHubKind.order
+        : (widget.existingPromotion != null
+            ? PromotionHubKind.product
+            : (widget.existingVoucher != null
+                ? PromotionHubKind.voucher
+                : widget.initialKind));
 
     if (widget.existingPromotion != null) {
       final p = widget.existingPromotion!;
       _nameCtrl.text = p.name;
-      _startDate = p.startDate;
-      _endDate = p.endDate;
       _productDiscountType = p.discountType;
       _productDiscountValueCtrl.text = p.discountType == 'PERCENTAGE'
           ? _formatPlainNumber(p.discountValue)
           : _numberFormat.format(p.discountValue.round());
-      if (p.isOrderScope) {
-        _orderMinOrderCtrl.text = p.minOrderValue > 0
-            ? _numberFormat.format(p.minOrderValue.round())
-            : '';
-        _orderMaxDiscountCtrl.text = p.maxDiscountAmount != null
-            ? _numberFormat.format(p.maxDiscountAmount!.round())
-            : '';
-      }
       _selectedVariantIds.addAll(
         p.variantIds.isNotEmpty
             ? p.variantIds
             : p.variants.map((v) => v.variantId),
       );
+    } else if (widget.existingOrderPromotion != null) {
+      final op = widget.existingOrderPromotion!;
+      _nameCtrl.text = op.name;
+      _productDiscountType = op.discountType;
+      _productDiscountValueCtrl.text = op.discountType == 'PERCENTAGE'
+          ? _formatPlainNumber(op.discountValue)
+          : _numberFormat.format(op.discountValue.round());
+      _orderMinOrderCtrl.text = op.minOrderValue > 0
+          ? _numberFormat.format(op.minOrderValue.round())
+          : '';
+      _orderMaxDiscountCtrl.text = op.maxDiscountAmount != null
+          ? _numberFormat.format(op.maxDiscountAmount!.round())
+          : '';
     } else if (widget.existingVoucher != null) {
       final v = widget.existingVoucher!;
       _nameCtrl.text = v.title;
-      _startDate = v.startDate;
-      _endDate = v.endDate;
       _voucherCodeCtrl.text = v.code;
       _voucherDiscountType = v.discountType;
       _voucherDiscountValueCtrl.text = v.isPercentage
@@ -133,6 +200,7 @@ class _UnifiedPromotionFormDialogState
       if (v.usageLimit != null && v.usageLimit! > 0) {
         _voucherUsageLimitCtrl.text = v.usageLimit.toString();
       }
+      _voucherLimitPerUserCtrl.text = v.limitPerUser.toString();
       _voucherIsPublic = v.isPublic;
     }
 
@@ -153,6 +221,7 @@ class _UnifiedPromotionFormDialogState
     _orderMaxDiscountCtrl.dispose();
     _voucherMinOrderCtrl.dispose();
     _voucherUsageLimitCtrl.dispose();
+    _voucherLimitPerUserCtrl.dispose();
     super.dispose();
   }
 
@@ -192,6 +261,53 @@ class _UnifiedPromotionFormDialogState
     }
   }
 
+  String _buildAutoPromotionName({
+    double? discountValue,
+    double? minOrderValue,
+    double? maxDiscountValue,
+  }) {
+    if (_selectedKind == PromotionHubKind.product) {
+      final discountVal = discountValue ?? _parseNumber(_productDiscountValueCtrl.text) ?? 0;
+      if (discountVal <= 0) return '';
+      final discountPart = _productDiscountType == 'PERCENTAGE'
+          ? 'Giảm ${_formatPlainNumber(discountVal)}%'
+          : 'Giảm ${_numberFormat.format(discountVal.round())}₫';
+      final count = _selectedVariantIds.length;
+      return count > 0 ? '$discountPart cho $count sản phẩm' : discountPart;
+    }
+
+    final isVoucher = _selectedKind == PromotionHubKind.voucher;
+    final discountType = isVoucher ? _voucherDiscountType : _productDiscountType;
+    final discountVal = discountValue ??
+        _parseNumber(
+          isVoucher ? _voucherDiscountValueCtrl.text : _productDiscountValueCtrl.text,
+        ) ??
+        0;
+    if (discountVal <= 0) return '';
+
+    final minOrderVal = minOrderValue ??
+        _parseNumber(isVoucher ? _voucherMinOrderCtrl.text : _orderMinOrderCtrl.text) ??
+        0;
+    final maxDiscountVal = maxDiscountValue ??
+        (discountType == 'PERCENTAGE'
+            ? _parseNumber(
+                isVoucher ? _voucherMaxDiscountCtrl.text : _orderMaxDiscountCtrl.text,
+              )
+            : null);
+
+    final discountPart = discountType == 'PERCENTAGE'
+        ? 'Giảm ${_formatPlainNumber(discountVal)}%'
+        : 'Giảm ${_numberFormat.format(discountVal.round())}₫';
+    final maxPart = (maxDiscountVal != null && maxDiscountVal > 0)
+        ? ' (tối đa ${_numberFormat.format(maxDiscountVal.round())}₫)'
+        : '';
+    final orderPart = minOrderVal > 0
+        ? ' đơn từ ${_numberFormat.format(minOrderVal.round())}₫'
+        : ' cho mọi đơn hàng';
+
+    return '$discountPart$maxPart$orderPart';
+  }
+
   void _generateRandomVoucherCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     final rnd = Random();
@@ -201,44 +317,16 @@ class _UnifiedPromotionFormDialogState
     });
   }
 
-  Future<void> _pickDate({required bool isStart}) async {
-    final initial = isStart ? _startDate : _endDate;
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(2023),
-      lastDate: DateTime(2035),
-      helpText: isStart ? 'Chọn ngày bắt đầu' : 'Chọn ngày kết thúc',
-    );
-    if (picked == null) return;
-    setState(() {
-      if (isStart) {
-        _startDate = DateTime(picked.year, picked.month, picked.day, 0, 0);
-        if (_endDate.isBefore(_startDate)) {
-          _endDate = _startDate.add(const Duration(days: 7));
-        }
-      } else {
-        _endDate = DateTime(picked.year, picked.month, picked.day, 23, 59, 59);
-      }
-    });
-  }
-
   Future<void> _handleSubmit() async {
     if (!_formKey.currentState!.validate()) return;
-
-    if (!_endDate.isAfter(_startDate)) {
-      AppToast.warning(context, 'Ngày kết thúc phải sau ngày bắt đầu.');
-      return;
-    }
 
     final apiService = Provider.of<ApiService>(context, listen: false);
     final token = Provider.of<AuthProvider>(context, listen: false).token;
 
     setState(() => _isSubmitting = true);
     try {
-      if (_selectedKind == PromotionHubKind.product || _selectedKind == PromotionHubKind.order) {
-        final isOrder = _selectedKind == PromotionHubKind.order;
-        if (!isOrder && _selectedVariantIds.isEmpty) {
+      if (_selectedKind == PromotionHubKind.product) {
+        if (_selectedVariantIds.isEmpty) {
           AppToast.warning(context, 'Vui lòng chọn ít nhất 1 sản phẩm áp dụng.');
           setState(() => _isSubmitting = false);
           return;
@@ -256,33 +344,22 @@ class _UnifiedPromotionFormDialogState
           return;
         }
 
-        final minOrderVal = isOrder ? (_parseNumber(_orderMinOrderCtrl.text) ?? 0) : 0.0;
-        final maxDiscountVal = (isOrder && _productDiscountType == 'PERCENTAGE')
-            ? _parseNumber(_orderMaxDiscountCtrl.text)
-            : null;
-        if (maxDiscountVal != null && maxDiscountVal <= 0) {
-          AppToast.warning(context, 'Mức giảm tối đa phải lớn hơn 0.');
-          setState(() => _isSubmitting = false);
-          return;
-        }
-
         final existing = widget.existingPromotion;
+        final resolvedName = _nameCtrl.text.trim().isNotEmpty
+            ? _nameCtrl.text.trim()
+            : _buildAutoPromotionName(discountValue: discountVal);
         final promo = Promotion(
           promotionId: existing?.promotionId ?? 0,
-          name: _nameCtrl.text.trim(),
+          campaignId: existing?.campaignId ?? widget.campaignId,
+          name: resolvedName,
           description: existing?.description ?? '',
-          scope: isOrder ? 'ORDER' : 'PRODUCT',
-          minOrderValue: minOrderVal,
-          maxDiscountAmount: maxDiscountVal,
           discountType: _productDiscountType,
           discountValue: discountVal,
-          startDate: _startDate,
-          endDate: _endDate,
           isActive: existing?.isActive ?? true,
           createdAt: existing?.createdAt ?? DateTime.now(),
           status: existing?.status ?? 'ACTIVE',
-          variantCount: isOrder ? 0 : _selectedVariantIds.length,
-          variantIds: isOrder ? const [] : _selectedVariantIds.toList(),
+          variantCount: _selectedVariantIds.length,
+          variantIds: _selectedVariantIds.toList(),
         );
 
         final res = existing != null
@@ -296,15 +373,82 @@ class _UnifiedPromotionFormDialogState
             res.message.isNotEmpty
                 ? res.message
                 : (existing != null
-                    ? 'Cập nhật chương trình khuyến mãi thành công!'
-                    : 'Tạo chương trình khuyến mãi thành công!'),
+                    ? 'Cập nhật khuyến mãi sản phẩm thành công!'
+                    : 'Tạo khuyến mãi sản phẩm thành công!'),
           );
           widget.onSaved();
           Navigator.of(context).pop(true);
         } else {
           AppToast.error(
             context,
-            res.message.isNotEmpty ? res.message : 'Lưu chương trình khuyến mãi thất bại.',
+            res.message.isNotEmpty ? res.message : 'Lưu khuyến mãi sản phẩm thất bại.',
+          );
+        }
+      } else if (_selectedKind == PromotionHubKind.order) {
+        final discountVal = _parseNumber(_productDiscountValueCtrl.text) ?? 0;
+        if (discountVal <= 0) {
+          AppToast.warning(context, 'Mức giảm giá phải lớn hơn 0.');
+          setState(() => _isSubmitting = false);
+          return;
+        }
+        if (_productDiscountType == 'PERCENTAGE' && discountVal > 100) {
+          AppToast.warning(context, 'Phần trăm giảm giá không được vượt quá 100%.');
+          setState(() => _isSubmitting = false);
+          return;
+        }
+
+        final minOrderVal = _parseNumber(_orderMinOrderCtrl.text) ?? 0;
+        final maxDiscountVal = _productDiscountType == 'PERCENTAGE'
+            ? _parseNumber(_orderMaxDiscountCtrl.text)
+            : null;
+        if (maxDiscountVal != null && maxDiscountVal <= 0) {
+          AppToast.warning(context, 'Mức giảm tối đa phải lớn hơn 0.');
+          setState(() => _isSubmitting = false);
+          return;
+        }
+
+        final existing = widget.existingOrderPromotion;
+        final resolvedName = _nameCtrl.text.trim().isNotEmpty
+            ? _nameCtrl.text.trim()
+            : _buildAutoPromotionName(
+                discountValue: discountVal,
+                minOrderValue: minOrderVal,
+                maxDiscountValue: maxDiscountVal,
+              );
+        final orderPromo = OrderPromotion(
+          orderPromotionId: existing?.orderPromotionId ?? 0,
+          campaignId: existing?.campaignId ?? widget.campaignId,
+          name: resolvedName,
+          description: existing?.description ?? '',
+          minOrderValue: minOrderVal,
+          maxDiscountAmount: maxDiscountVal,
+          discountType: _productDiscountType,
+          discountValue: discountVal,
+          isActive: existing?.isActive ?? true,
+          createdAt: existing?.createdAt ?? DateTime.now(),
+          status: existing?.status ?? 'ACTIVE',
+        );
+
+        final res = existing != null
+            ? await apiService.updateOrderPromotion(existing.orderPromotionId, orderPromo, token: token)
+            : await apiService.createOrderPromotion(orderPromo, token: token);
+
+        if (!mounted) return;
+        if (res.success) {
+          AppToast.success(
+            context,
+            res.message.isNotEmpty
+                ? res.message
+                : (existing != null
+                    ? 'Cập nhật khuyến mãi hóa đơn thành công!'
+                    : 'Tạo khuyến mãi hóa đơn thành công!'),
+          );
+          widget.onSaved();
+          Navigator.of(context).pop(true);
+        } else {
+          AppToast.error(
+            context,
+            res.message.isNotEmpty ? res.message : 'Lưu khuyến mãi hóa đơn thất bại.',
           );
         }
       } else {
@@ -326,12 +470,26 @@ class _UnifiedPromotionFormDialogState
             ? _parseNumber(_voucherMaxDiscountCtrl.text)
             : null;
         final usageLimit = _parseInt(_voucherUsageLimitCtrl.text);
+        final limitPerUser = _parseInt(_voucherLimitPerUserCtrl.text) ?? 1;
+        if (limitPerUser <= 0) {
+          AppToast.warning(context, 'Giới hạn mỗi khách phải tối thiểu 1 lần.');
+          setState(() => _isSubmitting = false);
+          return;
+        }
 
         final existing = widget.existingVoucher;
+        final resolvedTitle = _nameCtrl.text.trim().isNotEmpty
+            ? _nameCtrl.text.trim()
+            : _buildAutoPromotionName(
+                discountValue: discountVal,
+                minOrderValue: minOrder,
+                maxDiscountValue: maxDiscount,
+              );
         final voucher = Voucher(
           voucherId: existing?.voucherId ?? 0,
+          campaignId: existing?.campaignId ?? widget.campaignId,
           code: code,
-          title: _nameCtrl.text.trim(),
+          title: resolvedTitle,
           description: existing?.description,
           discountType: _voucherDiscountType,
           discountValue: discountVal,
@@ -339,10 +497,7 @@ class _UnifiedPromotionFormDialogState
           maxDiscountAmount: maxDiscount,
           usageLimit: (usageLimit != null && usageLimit > 0) ? usageLimit : null,
           usedCount: existing?.usedCount ?? 0,
-          // Ẩn khỏi form cho gọn: mặc định 1 lượt/khách khi tạo mới, giữ nguyên khi chỉnh sửa
-          limitPerUser: existing?.limitPerUser ?? 1,
-          startDate: _startDate,
-          endDate: _endDate,
+          limitPerUser: limitPerUser,
           isActive: existing?.isActive ?? true,
           isPublic: _voucherIsPublic,
           createdAt: existing?.createdAt ?? DateTime.now(),
@@ -432,19 +587,36 @@ class _UnifiedPromotionFormDialogState
           children: [
             // Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 16, 12),
+              padding: const EdgeInsets.fromLTRB(24, 18, 16, 12),
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      widget.isEditing
-                          ? 'Chỉnh sửa chương trình khuyến mãi'
-                          : 'Tạo chương trình khuyến mãi',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: textPrimary,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.isEditing
+                              ? 'Chỉnh sửa ${_kindDisplayTitle(_selectedKind)}'
+                              : 'Thêm ${_kindDisplayTitle(_selectedKind)}',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Đợt: ${widget.campaignCode ?? 'CT${widget.campaignId.toString().padLeft(4, '0')}'}'
+                          '${(widget.campaignName != null && widget.campaignName!.isNotEmpty) ? ' — ${widget.campaignName}' : ''}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   IconButton(
@@ -455,120 +627,63 @@ class _UnifiedPromotionFormDialogState
                 ],
               ),
             ),
+            Divider(height: 1, color: borderColor),
 
             // Body
             Flexible(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
                 child: Form(
                   key: _formKey,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // 1. Radio chọn loại khuyến mãi
-                      Text(
-                        'Loại khuyến mãi',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: textSecondary,
+                      // 1. Chọn loại ưu đãi (dạng pill ngang gọn)
+                      _buildKindSelectorBar(
+                        isDark: isDark,
+                        borderColor: borderColor,
+                        textPrimary: textPrimary,
+                        textSecondary: textSecondary,
+                      ),
+                      if (_lockReasonText != null) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          key: const ValueKey('promotion_edit_lock_banner'),
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.warning.withValues(alpha: isDark ? 0.16 : 0.10),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppColors.warning.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.lock_outline_rounded,
+                                size: 17,
+                                color: AppColors.warning,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _lockReasonText!,
+                                  style: TextStyle(
+                                    fontSize: 12.2,
+                                    color: textPrimary,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      _buildKindRadioOption(
-                        kind: PromotionHubKind.product,
-                        label: 'Khuyến mãi theo sản phẩm',
-                        enabled: !widget.isEditing && widget.canCreatePromotion,
-                        textPrimary: textPrimary,
-                        borderColor: borderColor,
-                      ),
-                      const SizedBox(height: 8),
-                      _buildKindRadioOption(
-                        kind: PromotionHubKind.order,
-                        label: 'Khuyến mãi tự động theo hóa đơn',
-                        enabled: !widget.isEditing && widget.canCreatePromotion,
-                        textPrimary: textPrimary,
-                        borderColor: borderColor,
-                      ),
-                      const SizedBox(height: 8),
-                      _buildKindRadioOption(
-                        kind: PromotionHubKind.voucher,
-                        label: 'Khuyến mãi theo voucher',
-                        enabled: !widget.isEditing && widget.canCreateVoucher,
-                        textPrimary: textPrimary,
-                        borderColor: borderColor,
-                      ),
-                      const SizedBox(height: 18),
-
-                      // 2. Tên chương trình
-                      _buildFieldLabel('Tên chương trình', textSecondary),
-                      const SizedBox(height: 6),
-                      TextFormField(
-                        key: const ValueKey('unified_promo_name_field'),
-                        controller: _nameCtrl,
-                        style: TextStyle(fontSize: 13.5, color: textPrimary),
-                        decoration: _pillInputDecoration(
-                          hintText: 'Nhập tên chương trình',
-                          isDark: isDark,
-                          borderColor: borderColor,
-                          textSecondary: textSecondary,
-                        ),
-                        validator: (val) {
-                          if (val == null || val.trim().isEmpty) {
-                            return 'Vui lòng nhập tên chương trình.';
-                          }
-                          return null;
-                        },
-                      ),
+                      ],
                       const SizedBox(height: 16),
 
-                      // 3. Ngày bắt đầu & Ngày kết thúc
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _buildFieldLabel('Ngày bắt đầu', textSecondary),
-                                const SizedBox(height: 6),
-                                _buildDatePickerPill(
-                                  value: _dateFormat.format(_startDate),
-                                  onTap: () => _pickDate(isStart: true),
-                                  isDark: isDark,
-                                  borderColor: borderColor,
-                                  textPrimary: textPrimary,
-                                  textSecondary: textSecondary,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _buildFieldLabel('Ngày kết thúc', textSecondary),
-                                const SizedBox(height: 6),
-                                _buildDatePickerPill(
-                                  value: _dateFormat.format(_endDate),
-                                  onTap: () => _pickDate(isStart: false),
-                                  isDark: isDark,
-                                  borderColor: borderColor,
-                                  textPrimary: textPrimary,
-                                  textSecondary: textSecondary,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 20),
-                        child: Divider(height: 1, color: borderColor),
-                      ),
-
-                      // 4. Cấu hình động theo Radio
+                      // 2. Nhập thông số áp dụng (đặt trước để hỗ trợ tự sinh tên)
                       if (_selectedKind == PromotionHubKind.product)
                         _buildProductConfigSection(
                           isDark: isDark,
@@ -590,6 +705,50 @@ class _UnifiedPromotionFormDialogState
                           textPrimary: textPrimary,
                           textSecondary: textSecondary,
                         ),
+
+                      const SizedBox(height: 16),
+
+                      // 3. Tên / Tiêu đề ưu đãi (đặt sau để tự sinh theo mức giảm & điều kiện)
+                      _buildFieldLabel(
+                        _selectedKind == PromotionHubKind.voucher
+                            ? 'Tiêu đề voucher (tùy chọn)'
+                            : 'Tên ưu đãi (tùy chọn)',
+                        textSecondary,
+                      ),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        key: const ValueKey('unified_promo_name_field'),
+                        controller: _nameCtrl,
+                        enabled: !_isCampaignEnded,
+                        style: TextStyle(fontSize: 13.5, color: textPrimary),
+                        decoration: _pillInputDecoration(
+                          hintText: 'Để trống để tự sinh theo mức giảm & điều kiện',
+                          isDark: isDark,
+                          borderColor: borderColor,
+                          textSecondary: textSecondary,
+                          suffixIcon: _isCampaignEnded
+                              ? null
+                              : IconButton(
+                                  key: const ValueKey('auto_order_promo_name_btn'),
+                                  tooltip: 'Tự sinh tên từ thông số vừa nhập',
+                                  onPressed: () {
+                                    final generated = _buildAutoPromotionName();
+                                    if (generated.isEmpty) {
+                                      AppToast.warning(
+                                        context,
+                                        'Hãy nhập mức giảm ở trên trước để tự sinh tên.',
+                                      );
+                                      return;
+                                    }
+                                    setState(() => _nameCtrl.text = generated);
+                                  },
+                                  icon: const Icon(
+                                    Icons.auto_awesome_outlined,
+                                    size: 18,
+                                  ),
+                                ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -606,17 +765,19 @@ class _UnifiedPromotionFormDialogState
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   AppButton(
-                    label: 'Hủy',
+                    label: _isCampaignEnded ? 'Đóng' : 'Hủy',
                     variant: AppButtonVariant.outline,
                     onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
                   ),
-                  const SizedBox(width: 10),
-                  AppButton(
-                    label: widget.isEditing ? 'Lưu thay đổi' : 'Tạo chương trình',
-                    variant: AppButtonVariant.primary,
-                    isLoading: _isSubmitting,
-                    onPressed: _isSubmitting ? null : _handleSubmit,
-                  ),
+                  if (!_isCampaignEnded) ...[
+                    const SizedBox(width: 10),
+                    AppButton(
+                      label: widget.isEditing ? 'Lưu thay đổi' : 'Thêm vào đợt',
+                      variant: AppButtonVariant.primary,
+                      isLoading: _isSubmitting,
+                      onPressed: _isSubmitting ? null : _handleSubmit,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -626,126 +787,132 @@ class _UnifiedPromotionFormDialogState
     );
   }
 
+  String _kindDisplayTitle(PromotionHubKind kind) {
+    switch (kind) {
+      case PromotionHubKind.product:
+        return 'ưu đãi sản phẩm';
+      case PromotionHubKind.order:
+        return 'ưu đãi hóa đơn';
+      case PromotionHubKind.voucher:
+        return 'voucher';
+    }
+  }
+
   Widget _buildFieldLabel(String text, Color color) {
     return Text(
       text,
-      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color),
+      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: color),
     );
   }
 
-  Widget _buildKindRadioOption({
-    required PromotionHubKind kind,
-    required String label,
-    required bool enabled,
-    required Color textPrimary,
-    required Color borderColor,
-  }) {
-    final isSelected = _selectedKind == kind;
-    return InkWell(
-      key: ValueKey('unified_promo_kind_${kind.name}'),
-      onTap: enabled
-          ? () {
-              setState(() => _selectedKind = kind);
-              if (kind == PromotionHubKind.product) {
-                _loadCatalogProducts();
-              }
-            }
-          : null,
-      borderRadius: BorderRadius.circular(10),
-      child: Opacity(
-        opacity: enabled || isSelected ? 1.0 : 0.45,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            children: [
-              Container(
-                width: 20,
-                height: 20,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isSelected ? textPrimary : Colors.transparent,
-                  border: Border.all(
-                    color: isSelected ? textPrimary : borderColor,
-                    width: 1.6,
-                  ),
-                ),
-                child: isSelected
-                    ? Center(
-                        child: Container(
-                          width: 7,
-                          height: 7,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white,
-                          ),
-                        ),
-                      )
-                    : null,
-              ),
-              const SizedBox(width: 10),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDatePickerPill({
-    required String value,
-    required VoidCallback onTap,
+  Widget _buildKindSelectorBar({
     required bool isDark,
     required Color borderColor,
     required Color textPrimary,
     required Color textSecondary,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(24),
-      child: Container(
-        height: 46,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+    if (widget.isEditing) {
+      final label = _selectedKind == PromotionHubKind.product
+          ? 'Ưu đãi sản phẩm'
+          : (_selectedKind == PromotionHubKind.order
+              ? 'Ưu đãi tự động theo hóa đơn'
+              : 'Mã voucher');
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF0F172A) : Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: borderColor),
+          color: AppColors.primary.withValues(alpha: isDark ? 0.18 : 0.1),
+          borderRadius: BorderRadius.circular(999),
         ),
-        child: Row(
-          children: [
-            Icon(Icons.calendar_today_outlined, size: 16, color: textSecondary),
-            const SizedBox(width: 10),
-            Expanded(
+        child: Text(
+          'Loại: $label',
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: AppColors.primary,
+          ),
+        ),
+      );
+    }
+
+    final bg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9);
+    Widget buildPill(PromotionHubKind kind, String label, bool enabled) {
+      final selected = _selectedKind == kind;
+      return Expanded(
+        child: InkWell(
+          key: ValueKey('unified_promo_kind_${kind.name}'),
+          onTap: enabled
+              ? () {
+                  setState(() => _selectedKind = kind);
+                  if (kind == PromotionHubKind.product) {
+                    _loadCatalogProducts();
+                  }
+                }
+              : null,
+          borderRadius: BorderRadius.circular(999),
+          child: Opacity(
+            opacity: enabled || selected ? 1.0 : 0.4,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected
+                    ? (isDark ? AppColors.darkCard : Colors.white)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: selected && !isDark
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.06),
+                          blurRadius: 6,
+                          offset: const Offset(0, 1),
+                        ),
+                      ]
+                    : null,
+              ),
               child: Text(
-                value,
-                style: TextStyle(fontSize: 13.5, color: textPrimary),
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? AppColors.primary : textSecondary,
+                ),
               ),
             ),
-            Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: textSecondary),
-          ],
+          ),
         ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        children: [
+          buildPill(PromotionHubKind.product, 'Sản phẩm', widget.canCreatePromotion),
+          buildPill(PromotionHubKind.order, 'Hóa đơn', widget.canCreatePromotion),
+          buildPill(PromotionHubKind.voucher, 'Voucher', widget.canCreateVoucher),
+        ],
       ),
     );
   }
 
   Widget _buildDiscountTypeToggle({
     required String current,
-    required ValueChanged<String> onChanged,
+    required ValueChanged<String>? onChanged,
     required bool isDark,
     required Color borderColor,
     required Color textSecondary,
   }) {
     final bg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
+    final enabled = onChanged != null;
     Widget chip(String value, String label) {
       final selected = current == value;
       return InkWell(
-        onTap: () => onChanged(value),
+        onTap: enabled ? () => onChanged(value) : null,
         borderRadius: BorderRadius.circular(16),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -765,19 +932,22 @@ class _UnifiedPromotionFormDialogState
       );
     }
 
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: borderColor, width: 0.8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          chip('PERCENTAGE', 'Theo %'),
-          chip('FIXED_AMOUNT', 'Theo VNĐ'),
-        ],
+    return Opacity(
+      opacity: enabled ? 1.0 : 0.55,
+      child: Container(
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: borderColor, width: 0.8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            chip('PERCENTAGE', 'Theo %'),
+            chip('FIXED_AMOUNT', 'Theo VNĐ'),
+          ],
+        ),
       ),
     );
   }
@@ -789,14 +959,18 @@ class _UnifiedPromotionFormDialogState
     required Color textSecondary,
   }) {
     final query = _variantSearchCtrl.text.trim().toLowerCase();
-    final allVariants = <({int variantId, String productName, String variantName})>[];
+    final allVariants = <({int variantId, String productName, String variantName, String imageUrl})>[];
     for (final p in _catalogProducts) {
       for (final v in p.variants) {
         if (v.variantId != null && v.variantId! > 0) {
+          final img = (v.imageUrl != null && v.imageUrl!.trim().isNotEmpty)
+              ? v.imageUrl!.trim()
+              : p.imageUrl.trim();
           allVariants.add((
             variantId: v.variantId!,
             productName: p.name,
             variantName: v.variantName,
+            imageUrl: img,
           ));
         }
       }
@@ -817,20 +991,12 @@ class _UnifiedPromotionFormDialogState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Cấu hình khuyến mãi sản phẩm',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: textPrimary,
-          ),
-        ),
-        const SizedBox(height: 14),
-
         _buildFieldLabel('Sản phẩm áp dụng', textSecondary),
         const SizedBox(height: 6),
         InkWell(
-          onTap: () => setState(() => _isVariantPickerExpanded = !_isVariantPickerExpanded),
+          onTap: _isCampaignEnded
+              ? null
+              : () => setState(() => _isVariantPickerExpanded = !_isVariantPickerExpanded),
           borderRadius: BorderRadius.circular(24),
           child: Container(
             height: 46,
@@ -877,17 +1043,29 @@ class _UnifiedPromotionFormDialogState
           Wrap(
             spacing: 6,
             runSpacing: 6,
-            children: selectedItems.take(8).map((item) {
-              return InputChip(
-                label: Text(
-                  '${item.productName} (${item.variantName})',
-                  style: const TextStyle(fontSize: 11.5),
-                  overflow: TextOverflow.ellipsis,
+            children: [
+              ...selectedItems.take(6).map((item) {
+                return InputChip(
+                  label: Text(
+                    '${item.productName} (${item.variantName})',
+                    style: const TextStyle(fontSize: 11.5),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onDeleted: _isCampaignEnded
+                      ? null
+                      : () => setState(() => _selectedVariantIds.remove(item.variantId)),
+                  visualDensity: VisualDensity.compact,
+                );
+              }),
+              if (selectedItems.length > 6)
+                Chip(
+                  label: Text(
+                    '+${selectedItems.length - 6} biến thể khác',
+                    style: TextStyle(fontSize: 11.5, color: textSecondary),
+                  ),
+                  visualDensity: VisualDensity.compact,
                 ),
-                onDeleted: () => setState(() => _selectedVariantIds.remove(item.variantId)),
-                visualDensity: VisualDensity.compact,
-              );
-            }).toList(),
+            ],
           ),
         ],
 
@@ -902,21 +1080,49 @@ class _UnifiedPromotionFormDialogState
             ),
             child: Column(
               children: [
-                TextField(
-                  controller: _variantSearchCtrl,
-                  style: TextStyle(fontSize: 13, color: textPrimary),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: 'Tìm nhanh tên sản phẩm / phiên bản...',
-                    prefixIcon: Icon(Icons.search_rounded, size: 17, color: textSecondary),
-                    filled: true,
-                    fillColor: isDark ? AppColors.darkCard : Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: borderColor),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _variantSearchCtrl,
+                        style: TextStyle(fontSize: 13, color: textPrimary),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: 'Tìm nhanh tên sản phẩm / phiên bản...',
+                          prefixIcon: Icon(Icons.search_rounded, size: 17, color: textSecondary),
+                          filled: true,
+                          fillColor: isDark ? AppColors.darkCard : Colors.white,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide(color: borderColor),
+                          ),
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
                     ),
-                  ),
-                  onChanged: (_) => setState(() {}),
+                    if (filteredVariants.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: () {
+                          final visibleIds = filteredVariants.map((v) => v.variantId).toSet();
+                          final allChecked = visibleIds.every(_selectedVariantIds.contains);
+                          setState(() {
+                            if (allChecked) {
+                              _selectedVariantIds.removeAll(visibleIds);
+                            } else {
+                              _selectedVariantIds.addAll(visibleIds);
+                            }
+                          });
+                        },
+                        child: Text(
+                          filteredVariants.every((v) => _selectedVariantIds.contains(v.variantId))
+                              ? 'Bỏ chọn'
+                              : 'Chọn tất cả',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 8),
                 if (_loadingCatalog)
@@ -945,6 +1151,33 @@ class _UnifiedPromotionFormDialogState
                           dense: true,
                           contentPadding: EdgeInsets.zero,
                           value: checked,
+                          secondary: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: borderColor),
+                            ),
+                            child: item.imageUrl.isNotEmpty
+                                ? ClipRRect(
+                                    borderRadius: BorderRadius.circular(5),
+                                    child: Image.network(
+                                      item.imageUrl,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => Icon(
+                                        Icons.devices_outlined,
+                                        size: 16,
+                                        color: textSecondary,
+                                      ),
+                                    ),
+                                  )
+                                : Icon(
+                                    Icons.image_outlined,
+                                    size: 16,
+                                    color: textSecondary,
+                                  ),
+                          ),
                           title: Text(
                             item.productName,
                             style: TextStyle(
@@ -991,10 +1224,12 @@ class _UnifiedPromotionFormDialogState
             ),
             _buildDiscountTypeToggle(
               current: _productDiscountType,
-              onChanged: (t) => setState(() {
-                _productDiscountType = t;
-                _productDiscountValueCtrl.clear();
-              }),
+              onChanged: _canEditProductDiscount
+                  ? (t) => setState(() {
+                        _productDiscountType = t;
+                        _productDiscountValueCtrl.clear();
+                      })
+                  : null,
               isDark: isDark,
               borderColor: borderColor,
               textSecondary: textSecondary,
@@ -1005,6 +1240,7 @@ class _UnifiedPromotionFormDialogState
         TextFormField(
           key: const ValueKey('unified_product_discount_field'),
           controller: _productDiscountValueCtrl,
+          enabled: _canEditProductDiscount,
           keyboardType: TextInputType.number,
           inputFormatters: _productDiscountType == 'PERCENTAGE'
               ? [FilteringTextInputFormatter.digitsOnly]
@@ -1039,33 +1275,26 @@ class _UnifiedPromotionFormDialogState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Cấu hình khuyến mãi tự động theo hóa đơn',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: textPrimary,
-          ),
-        ),
-        const SizedBox(height: 14),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             _buildFieldLabel(
               _productDiscountType == 'PERCENTAGE'
-                  ? 'Phần trăm giảm giá (%)'
+                  ? 'Phần trăm giảm (%)'
                   : 'Số tiền giảm (VNĐ)',
               textSecondary,
             ),
             _buildDiscountTypeToggle(
               current: _productDiscountType,
-              onChanged: (t) => setState(() {
-                _productDiscountType = t;
-                _productDiscountValueCtrl.clear();
-                if (t == 'FIXED_AMOUNT') {
-                  _orderMaxDiscountCtrl.clear();
-                }
-              }),
+              onChanged: _canEditOrderRules
+                  ? (t) => setState(() {
+                        _productDiscountType = t;
+                        _productDiscountValueCtrl.clear();
+                        if (t == 'FIXED_AMOUNT') {
+                          _orderMaxDiscountCtrl.clear();
+                        }
+                      })
+                  : null,
               isDark: isDark,
               borderColor: borderColor,
               textSecondary: textSecondary,
@@ -1075,6 +1304,7 @@ class _UnifiedPromotionFormDialogState
         const SizedBox(height: 6),
         TextFormField(
           controller: _productDiscountValueCtrl,
+          enabled: _canEditOrderRules,
           keyboardType: TextInputType.number,
           inputFormatters: _productDiscountType == 'FIXED_AMOUNT'
               ? [CurrencyInputFormatter()]
@@ -1107,11 +1337,12 @@ class _UnifiedPromotionFormDialogState
                   const SizedBox(height: 6),
                   TextFormField(
                     controller: _orderMinOrderCtrl,
+                    enabled: _canEditOrderRules,
                     keyboardType: TextInputType.number,
                     inputFormatters: [CurrencyInputFormatter()],
                     style: TextStyle(fontSize: 13.5, color: textPrimary),
                     decoration: _pillInputDecoration(
-                      hintText: 'VD: 5,000,000 (0 = không giới hạn)',
+                      hintText: '0 = mọi đơn',
                       isDark: isDark,
                       borderColor: borderColor,
                       textSecondary: textSecondary,
@@ -1126,15 +1357,16 @@ class _UnifiedPromotionFormDialogState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildFieldLabel('Giảm tối đa (VNĐ, tùy chọn)', textSecondary),
+                    _buildFieldLabel('Giảm tối đa (VNĐ)', textSecondary),
                     const SizedBox(height: 6),
                     TextFormField(
                       controller: _orderMaxDiscountCtrl,
+                      enabled: _canEditOrderRules,
                       keyboardType: TextInputType.number,
                       inputFormatters: [CurrencyInputFormatter()],
                       style: TextStyle(fontSize: 13.5, color: textPrimary),
                       decoration: _pillInputDecoration(
-                        hintText: 'VD: 500,000',
+                        hintText: 'Không giới hạn',
                         isDark: isDark,
                         borderColor: borderColor,
                         textSecondary: textSecondary,
@@ -1159,22 +1391,13 @@ class _UnifiedPromotionFormDialogState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Cấu hình voucher',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: textPrimary,
-          ),
-        ),
-        const SizedBox(height: 14),
-
         // Mã voucher
         _buildFieldLabel('Mã voucher', textSecondary),
         const SizedBox(height: 6),
         TextFormField(
           key: const ValueKey('unified_voucher_code_field'),
           controller: _voucherCodeCtrl,
+          enabled: _canEditVoucherCore,
           textCapitalization: TextCapitalization.characters,
           inputFormatters: [
             FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_-]')),
@@ -1189,11 +1412,13 @@ class _UnifiedPromotionFormDialogState
             isDark: isDark,
             borderColor: borderColor,
             textSecondary: textSecondary,
-            suffixIcon: IconButton(
-              tooltip: 'Sinh mã ngẫu nhiên',
-              onPressed: _generateRandomVoucherCode,
-              icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-            ),
+            suffixIcon: _canEditVoucherCore
+                ? IconButton(
+                    tooltip: 'Sinh mã ngẫu nhiên',
+                    onPressed: _generateRandomVoucherCode,
+                    icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                  )
+                : const Icon(Icons.lock_outline_rounded, size: 16),
           ),
           validator: (val) {
             if (_selectedKind != PromotionHubKind.voucher) return null;
@@ -1203,54 +1428,100 @@ class _UnifiedPromotionFormDialogState
             return null;
           },
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
 
-        // Số tiền giảm / Phần trăm giảm
+        // Mức giảm + Đơn tối thiểu trên cùng hàng (căn thẳng hàng tiêu đề)
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildFieldLabel(
-              _voucherDiscountType == 'PERCENTAGE'
-                  ? 'Phần trăm giảm giá (%)'
-                  : 'Số tiền giảm (VNĐ)',
-              textSecondary,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    height: 28,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _buildFieldLabel(
+                          _voucherDiscountType == 'PERCENTAGE' ? 'Giảm (%)' : 'Giảm (VNĐ)',
+                          textSecondary,
+                        ),
+                        _buildDiscountTypeToggle(
+                          current: _voucherDiscountType,
+                          onChanged: _canEditVoucherCore
+                              ? (t) => setState(() {
+                                    _voucherDiscountType = t;
+                                    _voucherDiscountValueCtrl.clear();
+                                  })
+                              : null,
+                          isDark: isDark,
+                          borderColor: borderColor,
+                          textSecondary: textSecondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    key: const ValueKey('unified_voucher_discount_field'),
+                    controller: _voucherDiscountValueCtrl,
+                    enabled: _canEditVoucherCore,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: _voucherDiscountType == 'PERCENTAGE'
+                        ? [FilteringTextInputFormatter.digitsOnly]
+                        : [CurrencyInputFormatter()],
+                    style: TextStyle(fontSize: 13.5, color: textPrimary),
+                    decoration: _pillInputDecoration(
+                      hintText: _voucherDiscountType == 'PERCENTAGE' ? '10' : '100,000',
+                      isDark: isDark,
+                      borderColor: borderColor,
+                      textSecondary: textSecondary,
+                    ),
+                    validator: (val) {
+                      if (_selectedKind != PromotionHubKind.voucher) return null;
+                      final n = _parseNumber(val ?? '');
+                      if (n == null || n <= 0) return 'Vui lòng nhập mức giảm hợp lệ.';
+                      if (_voucherDiscountType == 'PERCENTAGE' && n > 100) {
+                        return 'Tối đa 100%.';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ),
             ),
-            _buildDiscountTypeToggle(
-              current: _voucherDiscountType,
-              onChanged: (t) => setState(() {
-                _voucherDiscountType = t;
-                _voucherDiscountValueCtrl.clear();
-              }),
-              isDark: isDark,
-              borderColor: borderColor,
-              textSecondary: textSecondary,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    height: 28,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _buildFieldLabel('Đơn tối thiểu (VNĐ)', textSecondary),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    key: const ValueKey('unified_voucher_min_order_field'),
+                    controller: _voucherMinOrderCtrl,
+                    enabled: !_isCampaignEnded,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [CurrencyInputFormatter()],
+                    style: TextStyle(fontSize: 13.5, color: textPrimary),
+                    decoration: _pillInputDecoration(
+                      hintText: '0 = mọi đơn',
+                      isDark: isDark,
+                      borderColor: borderColor,
+                      textSecondary: textSecondary,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
-        ),
-        const SizedBox(height: 6),
-        TextFormField(
-          key: const ValueKey('unified_voucher_discount_field'),
-          controller: _voucherDiscountValueCtrl,
-          keyboardType: TextInputType.number,
-          inputFormatters: _voucherDiscountType == 'PERCENTAGE'
-              ? [FilteringTextInputFormatter.digitsOnly]
-              : [CurrencyInputFormatter()],
-          style: TextStyle(fontSize: 13.5, color: textPrimary),
-          decoration: _pillInputDecoration(
-            hintText: _voucherDiscountType == 'PERCENTAGE' ? '10' : '100,000',
-            isDark: isDark,
-            borderColor: borderColor,
-            textSecondary: textSecondary,
-          ),
-          validator: (val) {
-            if (_selectedKind != PromotionHubKind.voucher) return null;
-            final n = _parseNumber(val ?? '');
-            if (n == null || n <= 0) return 'Vui lòng nhập mức giảm hợp lệ.';
-            if (_voucherDiscountType == 'PERCENTAGE' && n > 100) {
-              return 'Tối đa 100%.';
-            }
-            return null;
-          },
         ),
 
         if (_voucherDiscountType == 'PERCENTAGE') ...[
@@ -1259,53 +1530,92 @@ class _UnifiedPromotionFormDialogState
           const SizedBox(height: 6),
           TextFormField(
             controller: _voucherMaxDiscountCtrl,
+            enabled: !_isCampaignEnded,
             keyboardType: TextInputType.number,
             inputFormatters: [CurrencyInputFormatter()],
             style: TextStyle(fontSize: 13.5, color: textPrimary),
             decoration: _pillInputDecoration(
-              hintText: '300,000 (để trống nếu không giới hạn)',
+              hintText: 'Không giới hạn (tùy chọn)',
               isDark: isDark,
               borderColor: borderColor,
               textSecondary: textSecondary,
             ),
           ),
         ],
+        const SizedBox(height: 14),
 
-        const SizedBox(height: 16),
-        _buildFieldLabel('Giá trị đơn hàng tối thiểu (VNĐ)', textSecondary),
-        const SizedBox(height: 6),
-        TextFormField(
-          key: const ValueKey('unified_voucher_min_order_field'),
-          controller: _voucherMinOrderCtrl,
-          keyboardType: TextInputType.number,
-          inputFormatters: [CurrencyInputFormatter()],
-          style: TextStyle(fontSize: 13.5, color: textPrimary),
-          decoration: _pillInputDecoration(
-            hintText: '1,000,000',
-            isDark: isDark,
-            borderColor: borderColor,
-            textSecondary: textSecondary,
-          ),
+        // Tổng lượt sử dụng + Giới hạn mỗi khách trên cùng hàng
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildFieldLabel('Tổng lượt sử dụng', textSecondary),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    key: const ValueKey('unified_voucher_usage_limit_field'),
+                    controller: _voucherUsageLimitCtrl,
+                    enabled: !_isCampaignEnded,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: TextStyle(fontSize: 13.5, color: textPrimary),
+                    decoration: _pillInputDecoration(
+                      hintText: 'Để trống = không giới hạn',
+                      isDark: isDark,
+                      borderColor: borderColor,
+                      textSecondary: textSecondary,
+                    ),
+                    validator: (val) {
+                      if (_selectedKind != PromotionHubKind.voucher) return null;
+                      final n = _parseInt(val ?? '');
+                      final minUsed = widget.existingVoucher?.usedCount ?? 0;
+                      if (n != null && n < minUsed) {
+                        return 'Phải ≥ $minUsed lượt đã dùng.';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildFieldLabel('Giới hạn mỗi khách (lần)', textSecondary),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    key: const ValueKey('unified_voucher_limit_per_user_field'),
+                    controller: _voucherLimitPerUserCtrl,
+                    enabled: !_isCampaignEnded,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: TextStyle(fontSize: 13.5, color: textPrimary),
+                    decoration: _pillInputDecoration(
+                      hintText: 'VD: 1',
+                      isDark: isDark,
+                      borderColor: borderColor,
+                      textSecondary: textSecondary,
+                    ),
+                    validator: (val) {
+                      if (_selectedKind != PromotionHubKind.voucher) return null;
+                      final n = _parseInt(val ?? '');
+                      if (n == null || n <= 0) {
+                        return 'Tối thiểu 1 lần/khách.';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
 
-        const SizedBox(height: 16),
-        _buildFieldLabel('Số lượt sử dụng', textSecondary),
-        const SizedBox(height: 6),
-        TextFormField(
-          key: const ValueKey('unified_voucher_usage_limit_field'),
-          controller: _voucherUsageLimitCtrl,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          style: TextStyle(fontSize: 13.5, color: textPrimary),
-          decoration: _pillInputDecoration(
-            hintText: '100',
-            isDark: isDark,
-            borderColor: borderColor,
-            textSecondary: textSecondary,
-          ),
-        ),
-
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         SwitchListTile.adaptive(
           contentPadding: EdgeInsets.zero,
           value: _voucherIsPublic,
@@ -1319,10 +1629,12 @@ class _UnifiedPromotionFormDialogState
             ),
           ),
           subtitle: Text(
-            'Tắt tùy chọn này nếu đây là mã thưởng riêng tư (khảo sát / quà tặng).',
+            'Tắt nếu đây là mã thưởng riêng (khảo sát / quà tặng).',
             style: TextStyle(fontSize: 11.5, color: textSecondary),
           ),
-          onChanged: (val) => setState(() => _voucherIsPublic = val),
+          onChanged: _isCampaignEnded
+              ? null
+              : (val) => setState(() => _voucherIsPublic = val),
         ),
       ],
     );

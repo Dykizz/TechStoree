@@ -14,7 +14,9 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
     public async Task<PagedResult<VoucherBaseDto>> GetAllVouchersAsync(VoucherQueryFilter? filter = null)
     {
         var now = DateTime.UtcNow;
-        var query = dbContext.Vouchers.AsNoTracking();
+        var query = dbContext.Vouchers
+            .Include(v => v.Campaign)
+            .AsNoTracking();
 
         var pagination = filter ?? new VoucherQueryFilter();
 
@@ -22,7 +24,9 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
         {
             if (filter.IsActive.HasValue)
             {
-                query = query.Where(v => v.IsActive == filter.IsActive.Value);
+                query = filter.IsActive.Value
+                    ? query.Where(v => v.IsActive && v.Campaign.IsActive)
+                    : query.Where(v => !v.IsActive || !v.Campaign.IsActive);
             }
 
             if (filter.IsPublic.HasValue)
@@ -34,9 +38,9 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
             {
                 query = filter.Status.Value switch
                 {
-                    VoucherCampaignStatus.UPCOMING => query.Where(v => v.StartDate > now),
-                    VoucherCampaignStatus.ACTIVE => query.Where(v => v.StartDate <= now && v.EndDate >= now),
-                    VoucherCampaignStatus.EXPIRED => query.Where(v => v.EndDate < now),
+                    VoucherCampaignStatus.UPCOMING => query.Where(v => v.Campaign.StartDate > now),
+                    VoucherCampaignStatus.ACTIVE => query.Where(v => v.Campaign.StartDate <= now && v.Campaign.EndDate >= now),
+                    VoucherCampaignStatus.EXPIRED => query.Where(v => v.Campaign.EndDate < now),
                     _ => query
                 };
             }
@@ -44,13 +48,13 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
             if (filter.FromDate.HasValue)
             {
                 var fromUtc = DateTimeHelper.NormalizeFilterFromUtc(filter.FromDate.Value);
-                query = query.Where(v => v.EndDate >= fromUtc);
+                query = query.Where(v => v.Campaign.EndDate >= fromUtc);
             }
 
             if (filter.ToDate.HasValue)
             {
                 var toUtc = DateTimeHelper.NormalizeFilterToUtc(filter.ToDate.Value);
-                query = query.Where(v => v.StartDate <= toUtc);
+                query = query.Where(v => v.Campaign.StartDate <= toUtc);
             }
 
             if (!string.IsNullOrWhiteSpace(filter.Search))
@@ -66,8 +70,8 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
         {
             "code" => filter.IsAscending ? query.OrderBy(v => v.Code) : query.OrderByDescending(v => v.Code),
             "title" => filter.IsAscending ? query.OrderBy(v => v.Title) : query.OrderByDescending(v => v.Title),
-            "startdate" => filter.IsAscending ? query.OrderBy(v => v.StartDate) : query.OrderByDescending(v => v.StartDate),
-            "enddate" => filter.IsAscending ? query.OrderBy(v => v.EndDate) : query.OrderByDescending(v => v.EndDate),
+            "startdate" => filter.IsAscending ? query.OrderBy(v => v.Campaign.StartDate) : query.OrderByDescending(v => v.Campaign.StartDate),
+            "enddate" => filter.IsAscending ? query.OrderBy(v => v.Campaign.EndDate) : query.OrderByDescending(v => v.Campaign.EndDate),
             "discountvalue" => filter.IsAscending ? query.OrderBy(v => v.DiscountValue) : query.OrderByDescending(v => v.DiscountValue),
             "usedcount" => filter.IsAscending ? query.OrderBy(v => v.UsedCount) : query.OrderByDescending(v => v.UsedCount),
             _ => filter != null && filter.IsAscending ? query.OrderBy(v => v.CreatedAt) : query.OrderByDescending(v => v.CreatedAt)
@@ -81,11 +85,13 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
         var now = DateTime.UtcNow;
 
         var query = dbContext.Vouchers
+            .Include(v => v.Campaign)
             .AsNoTracking()
             .Where(v => v.IsActive &&
+                        v.Campaign.IsActive &&
                         v.IsPublic &&
-                        v.StartDate <= now &&
-                        v.EndDate >= now &&
+                        v.Campaign.StartDate <= now &&
+                        v.Campaign.EndDate >= now &&
                         (!v.UsageLimit.HasValue || v.UsedCount < v.UsageLimit.Value));
 
         if (currentUserId.HasValue)
@@ -96,7 +102,7 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
         }
 
         var list = await query
-            .OrderBy(v => v.EndDate)
+            .OrderBy(v => v.Campaign.EndDate)
             .ToListAsync();
 
         return list.Select(v => v.ToVoucherBaseDto(now));
@@ -105,6 +111,7 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
     public async Task<VoucherDetailDto?> GetVoucherByIdAsync(int id)
     {
         var voucher = await dbContext.Vouchers
+            .Include(v => v.Campaign)
             .Include(v => v.UserVouchers)
             .AsNoTracking()
             .FirstOrDefaultAsync(v => v.VoucherId == id);
@@ -114,6 +121,14 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
 
     public async Task<VoucherDetailDto> CreateVoucherAsync(VoucherUpsertRequestDto request)
     {
+        var campaign = await dbContext.PromotionCampaigns.FindAsync(request.CampaignId)
+            ?? throw new BadRequestException($"Đợt khuyến mãi (ID = {request.CampaignId}) không tồn tại.");
+
+        if (campaign.EndDate < DateTime.UtcNow)
+        {
+            throw new BadRequestException("Không thể thêm voucher vào đợt khuyến mãi đã kết thúc.");
+        }
+
         var code = request.Code.Trim().ToUpperInvariant();
 
         var codeExists = await dbContext.Vouchers.AnyAsync(v => v.Code == code);
@@ -124,6 +139,7 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
 
         var voucher = new Voucher
         {
+            CampaignId = campaign.CampaignId,
             Code = code,
             Title = request.Title.Trim(),
             Description = request.Description?.Trim(),
@@ -133,8 +149,6 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
             MaxDiscountAmount = request.MaxDiscountAmount,
             UsageLimit = request.UsageLimit,
             LimitPerUser = request.LimitPerUser,
-            StartDate = DateTimeHelper.NormalizeToUtc(request.StartDate),
-            EndDate = DateTimeHelper.NormalizeToUtc(request.EndDate),
             IsActive = request.IsActive,
             IsPublic = request.IsPublic,
             UsedCount = 0,
@@ -150,6 +164,7 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
     public async Task<VoucherDetailDto?> UpdateVoucherAsync(int id, VoucherUpsertRequestDto request)
     {
         var voucher = await dbContext.Vouchers
+            .Include(v => v.Campaign)
             .Include(v => v.UserVouchers)
             .FirstOrDefaultAsync(v => v.VoucherId == id);
 
@@ -157,49 +172,59 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
 
         var now = DateTime.UtcNow;
 
-        // 1. Kiểm tra trạng thái đã kết thúc (EXPIRED) -> Khóa dữ liệu lịch sử
-        if (voucher.EndDate < now)
+        if (voucher.Campaign.EndDate < now)
         {
-            throw new BadRequestException("Chiến dịch voucher đã kết thúc trong quá khứ, không thể chỉnh sửa. Hãy tạo voucher mới.");
+            throw new BadRequestException("Đợt khuyến mãi đã kết thúc trong quá khứ, không thể chỉnh sửa voucher.");
+        }
+
+        if (voucher.CampaignId != request.CampaignId)
+        {
+            var targetCampaign = await dbContext.PromotionCampaigns.FindAsync(request.CampaignId)
+                ?? throw new BadRequestException($"Đợt khuyến mãi (ID = {request.CampaignId}) không tồn tại.");
+            if (targetCampaign.EndDate < now)
+            {
+                throw new BadRequestException("Không thể chuyển voucher sang đợt khuyến mãi đã kết thúc.");
+            }
+            voucher.CampaignId = targetCampaign.CampaignId;
+            voucher.Campaign = targetCampaign;
         }
 
         var newCode = request.Code.Trim().ToUpperInvariant();
-        var newStartDate = DateTimeHelper.NormalizeToUtc(request.StartDate);
-        var newEndDate = DateTimeHelper.NormalizeToUtc(request.EndDate);
+        var hasClaimsOrUsage = voucher.UsedCount > 0 || voucher.UserVouchers.Count > 0;
 
-        // 2. Nếu chiến dịch đang diễn ra (ACTIVE) -> Chặn thay đổi các thông số nhạy cảm trước khi truy vấn DB
-        if (voucher.StartDate <= now && voucher.EndDate >= now)
+        if (hasClaimsOrUsage)
         {
             if (newCode != voucher.Code)
             {
-                throw new BadRequestException("Không thể thay đổi mã code khi chiến dịch đang diễn ra.");
+                throw new BadRequestException(
+                    "Không thể đổi mã code vì đã có khách lưu vào ví hoặc sử dụng voucher này.");
             }
 
-            if (newStartDate != voucher.StartDate)
+            if (voucher.DiscountType != request.DiscountType ||
+                voucher.DiscountValue != request.DiscountValue)
             {
-                throw new BadRequestException("Chiến dịch đang diễn ra không thể thay đổi hoặc dời ngày bắt đầu.");
-            }
-
-            if (voucher.DiscountType != request.DiscountType || voucher.DiscountValue != request.DiscountValue)
-            {
-                throw new BadRequestException("Không thể thay đổi loại hoặc mức giảm giá khi chiến dịch đang diễn ra. Hãy tạo chiến dịch mới.");
+                throw new BadRequestException(
+                    "Không thể đổi loại hoặc mức giảm giá vì đã có khách lưu vào ví hoặc sử dụng voucher này.");
             }
         }
 
-        // 3. Kiểm tra trùng mã code nếu có thay đổi (chỉ xảy ra khi chiến dịch UPCOMING)
+        if (request.UsageLimit.HasValue && request.UsageLimit.Value < voucher.UsedCount)
+        {
+            throw new BadRequestException(
+                $"Tổng lượt sử dụng ({request.UsageLimit.Value}) không được nhỏ hơn số lượt đã dùng ({voucher.UsedCount}).");
+        }
+
         if (newCode != voucher.Code)
         {
             var codeExists = await dbContext.Vouchers.AnyAsync(v => v.Code == newCode && v.VoucherId != id);
             if (codeExists)
             {
-                throw new BadRequestException($"Mã voucher '{newCode}' đã được sử dụng bởi chiến dịch khác.");
+                throw new BadRequestException($"Mã voucher '{newCode}' đã được sử dụng bởi voucher khác.");
             }
         }
 
-        // Cập nhật các thông tin cho phép chỉnh sửa
         voucher.Title = request.Title.Trim();
         voucher.Description = request.Description?.Trim();
-        voucher.EndDate = newEndDate;
         voucher.MinOrderValue = request.MinOrderValue;
         voucher.MaxDiscountAmount = request.MaxDiscountAmount;
         voucher.UsageLimit = request.UsageLimit;
@@ -207,11 +232,9 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
         voucher.IsActive = request.IsActive;
         voucher.IsPublic = request.IsPublic;
 
-        // Đối với chiến dịch chưa bắt đầu (UPCOMING), cho phép cập nhật toàn diện
-        if (now < voucher.StartDate)
+        if (!hasClaimsOrUsage)
         {
             voucher.Code = newCode;
-            voucher.StartDate = newStartDate;
             voucher.DiscountType = request.DiscountType;
             voucher.DiscountValue = request.DiscountValue;
         }
@@ -222,8 +245,15 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
 
     public async Task<bool?> ToggleActiveAsync(int id)
     {
-        var voucher = await dbContext.Vouchers.FindAsync(id);
+        var voucher = await dbContext.Vouchers
+            .Include(v => v.Campaign)
+            .FirstOrDefaultAsync(v => v.VoucherId == id);
         if (voucher == null) return null;
+
+        if (!voucher.IsActive && !voucher.Campaign.IsActive)
+        {
+            throw new BadRequestException("Đợt khuyến mãi cha đang tạm dừng. Vui lòng kích hoạt đợt cha trước.");
+        }
 
         voucher.IsActive = !voucher.IsActive;
         await dbContext.SaveChangesAsync();
@@ -232,7 +262,9 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
 
     public async Task<bool> DeleteVoucherAsync(int id)
     {
-        var voucher = await dbContext.Vouchers.FindAsync(id);
+        var voucher = await dbContext.Vouchers
+            .Include(v => v.Campaign)
+            .FirstOrDefaultAsync(v => v.VoucherId == id);
         if (voucher == null) return false;
 
         var now = DateTime.UtcNow;
@@ -242,9 +274,9 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
             throw new BadRequestException("Voucher đã có lượt sử dụng thực tế. Không thể xóa để bảo toàn lịch sử giao dịch. Hãy chuyển trạng thái sang Tắt (IsActive = false).");
         }
 
-        if (voucher.StartDate <= now)
+        if (voucher.Campaign.StartDate <= now)
         {
-            throw new BadRequestException("Không thể xóa voucher đã hoặc đang diễn ra. Bạn chỉ có thể tắt hoạt động.");
+            throw new BadRequestException("Không thể xóa voucher thuộc đợt đã hoặc đang diễn ra. Bạn chỉ có thể tắt hoạt động.");
         }
 
         dbContext.Vouchers.Remove(voucher);
@@ -256,6 +288,7 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
     {
         var code = request.Code.Trim().ToUpperInvariant();
         var voucher = await dbContext.Vouchers
+            .Include(v => v.Campaign)
             .AsNoTracking()
             .FirstOrDefaultAsync(v => v.Code == code);
 
@@ -268,7 +301,7 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
             };
         }
 
-        if (!voucher.IsActive)
+        if (!voucher.IsActive || !voucher.Campaign.IsActive)
         {
             return new ApplyVoucherResponseDto
             {
@@ -279,16 +312,16 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
 
         var now = DateTime.UtcNow;
 
-        if (now < voucher.StartDate)
+        if (now < voucher.Campaign.StartDate)
         {
             return new ApplyVoucherResponseDto
             {
                 IsValid = false,
-                Message = $"Mã giảm giá chỉ có hiệu lực từ ngày {DateTimeHelper.ToVietnamTime(voucher.StartDate):dd/MM/yyyy HH:mm}."
+                Message = $"Mã giảm giá chỉ có hiệu lực từ ngày {DateTimeHelper.ToVietnamTime(voucher.Campaign.StartDate):dd/MM/yyyy HH:mm}."
             };
         }
 
-        if (now > voucher.EndDate)
+        if (now > voucher.Campaign.EndDate)
         {
             return new ApplyVoucherResponseDto
             {
@@ -388,6 +421,7 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
 
         var query = dbContext.UserVouchers
             .Include(uv => uv.Voucher)
+                .ThenInclude(v => v.Campaign)
             .Where(uv => uv.UserId == userId)
             .AsNoTracking();
 
@@ -398,14 +432,16 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
                 UserVoucherWalletStatus.USABLE => query.Where(uv =>
                     !uv.IsUsed &&
                     uv.Voucher.IsActive &&
-                    uv.Voucher.StartDate <= now &&
-                    uv.Voucher.EndDate >= now &&
+                    uv.Voucher.Campaign.IsActive &&
+                    uv.Voucher.Campaign.StartDate <= now &&
+                    uv.Voucher.Campaign.EndDate >= now &&
                     (!uv.Voucher.UsageLimit.HasValue || uv.Voucher.UsedCount < uv.Voucher.UsageLimit.Value)),
                 UserVoucherWalletStatus.USED => query.Where(uv => uv.IsUsed),
                 UserVoucherWalletStatus.EXPIRED => query.Where(uv =>
                     !uv.IsUsed &&
-                    (uv.Voucher.EndDate < now ||
+                    (uv.Voucher.Campaign.EndDate < now ||
                      !uv.Voucher.IsActive ||
+                     !uv.Voucher.Campaign.IsActive ||
                      (uv.Voucher.UsageLimit.HasValue && uv.Voucher.UsedCount >= uv.Voucher.UsageLimit.Value))),
                 _ => query
             };
@@ -431,7 +467,9 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
 
     public async Task<UserVoucherItemDto> ClaimVoucherAsync(int voucherId, int userId)
     {
-        var voucher = await dbContext.Vouchers.FindAsync(voucherId);
+        var voucher = await dbContext.Vouchers
+            .Include(v => v.Campaign)
+            .FirstOrDefaultAsync(v => v.VoucherId == voucherId);
         if (voucher == null)
         {
             throw new KeyNotFoundException($"Không tìm thấy voucher với mã ID: {voucherId}.");
@@ -481,7 +519,9 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
 
     public async Task<UserVoucherItemDto?> AwardVoucherAsync(int voucherId, int userId, VoucherAssignedType assignedType = VoucherAssignedType.SURVEY_REWARD)
     {
-        var voucher = await dbContext.Vouchers.FindAsync(voucherId);
+        var voucher = await dbContext.Vouchers
+            .Include(v => v.Campaign)
+            .FirstOrDefaultAsync(v => v.VoucherId == voucherId);
         if (voucher == null) return null;
 
         var now = DateTime.UtcNow;

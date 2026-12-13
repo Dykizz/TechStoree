@@ -101,7 +101,7 @@ public class Order
     public int? OrderPromotionId { get; set; }
 
     [ForeignKey("OrderPromotionId")]
-    public Promotion? OrderPromotion { get; set; }
+    public OrderPromotion? OrderPromotion { get; set; }
 
     [Column("order_promotion_name")]
     [MaxLength(200)]

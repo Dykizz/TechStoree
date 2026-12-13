@@ -127,7 +127,7 @@ public class OrderService(
         return new CheckoutPreviewDto
         {
             Items = previewItems,
-            OrderPromotionId = orderPromo?.PromotionId,
+            OrderPromotionId = orderPromo?.OrderPromotionId,
             OrderPromotionName = orderPromo?.Name,
             OrderPromotionDiscountAmount = orderPromoDiscount,
             VoucherCode = voucherCode,
@@ -138,8 +138,8 @@ public class OrderService(
         };
     }
 
-    // Chọn 1 chương trình khuyến mãi tự động theo mức hóa đơn (Scope = ORDER) tốt nhất
-    private async Task<(Promotion? Promotion, decimal DiscountAmount)> ResolveBestOrderPromotionAsync(
+    // Chọn 1 chương trình khuyến mãi tự động theo mức hóa đơn (OrderPromotion) tốt nhất
+    private async Task<(OrderPromotion? Promotion, decimal DiscountAmount)> ResolveBestOrderPromotionAsync(
         decimal subtotal,
         DateTime now)
     {
@@ -148,12 +148,13 @@ public class OrderService(
             return (null, 0m);
         }
 
-        var candidates = await dbContext.Promotions
+        var candidates = await dbContext.OrderPromotions
+            .Include(p => p.Campaign)
             .AsNoTracking()
-            .Where(p => p.Scope == "ORDER" &&
-                        p.IsActive &&
-                        p.StartDate <= now &&
-                        p.EndDate >= now &&
+            .Where(p => p.IsActive &&
+                        p.Campaign.IsActive &&
+                        p.Campaign.StartDate <= now &&
+                        p.Campaign.EndDate >= now &&
                         p.MinOrderValue <= subtotal)
             .ToListAsync();
 
@@ -162,7 +163,7 @@ public class OrderService(
             return (null, 0m);
         }
 
-        Promotion? bestPromo = null;
+        OrderPromotion? bestPromo = null;
         decimal bestDiscount = 0m;
 
         foreach (var promo in candidates)
@@ -190,7 +191,7 @@ public class OrderService(
             if (bestPromo == null ||
                 discount > bestDiscount ||
                 (discount == bestDiscount && promo.MinOrderValue > bestPromo.MinOrderValue) ||
-                (discount == bestDiscount && promo.MinOrderValue == bestPromo.MinOrderValue && promo.PromotionId > bestPromo.PromotionId))
+                (discount == bestDiscount && promo.MinOrderValue == bestPromo.MinOrderValue && promo.OrderPromotionId > bestPromo.OrderPromotionId))
             {
                 bestPromo = promo;
                 bestDiscount = discount;
@@ -219,6 +220,7 @@ public class OrderService(
             .AsNoTracking()
             .Include(v => v.Product)
             .Include(v => v.Promotions)
+                .ThenInclude(p => p.Campaign)
             .Where(v => variantIds.Contains(v.VariantId))
             .ToDictionaryAsync(v => v.VariantId);
 
@@ -294,7 +296,7 @@ public class OrderService(
             PaymentStatus = isBankTransferPaid ? PaymentStatus.PAID : PaymentStatus.PENDING,
             PaidAt = isBankTransferPaid ? now : null,
             SubtotalAmount = subtotal,
-            OrderPromotionId = orderPromo?.PromotionId,
+            OrderPromotionId = orderPromo?.OrderPromotionId,
             OrderPromotionName = orderPromo?.Name,
             OrderPromotionDiscountAmount = orderPromoDiscount,
             VoucherId = voucher?.VoucherId,
@@ -406,7 +408,7 @@ public class OrderService(
             PaymentStatus = isBankTransferPaid ? PaymentStatus.PAID : PaymentStatus.PENDING,
             PaidAt = isBankTransferPaid ? now : null,
             SubtotalAmount = subtotal,
-            OrderPromotionId = orderPromo?.PromotionId,
+            OrderPromotionId = orderPromo?.OrderPromotionId,
             OrderPromotionName = orderPromo?.Name,
             OrderPromotionDiscountAmount = orderPromoDiscount,
             VoucherId = voucher?.VoucherId,
@@ -931,7 +933,9 @@ public class OrderService(
         DateTime now)
     {
         var cleanCode = voucherCode.Trim().ToUpperInvariant();
-        var voucher = await dbContext.Vouchers.FirstOrDefaultAsync(v => v.Code == cleanCode)
+        var voucher = await dbContext.Vouchers
+            .Include(v => v.Campaign)
+            .FirstOrDefaultAsync(v => v.Code == cleanCode)
             ?? throw new BadRequestException($"Mã giảm giá '{cleanCode}' không tồn tại trên hệ thống.");
 
         ValidateVoucherForCheckout(voucher, subtotal, now);
@@ -991,24 +995,24 @@ public class OrderService(
         }
 
         var (calcPrice, disc) = MappingExtensions.CalculatePromotionalPrice(variant.Price, activePromo.DiscountType, activePromo.DiscountValue);
-        return (calcPrice, disc, activePromo.PromotionId, activePromo.Name);
+        return (calcPrice, disc, activePromo.ProductPromotionId, activePromo.Name);
     }
 
 
     // Kiểm tra tính hợp lệ cơ bản của Voucher khi đặt hàng
     private static void ValidateVoucherForCheckout(Voucher voucher, decimal subtotal, DateTime now)
     {
-        if (!voucher.IsActive)
+        if (!voucher.IsActive || !voucher.Campaign.IsActive)
         {
             throw new BadRequestException("Mã giảm giá này hiện đang tạm khóa hoặc đã ngưng áp dụng.");
         }
 
-        if (now < voucher.StartDate)
+        if (now < voucher.Campaign.StartDate)
         {
-            throw new BadRequestException($"Mã giảm giá chỉ có hiệu lực từ ngày {DateTimeHelper.ToVietnamTime(voucher.StartDate):dd/MM/yyyy HH:mm}.");
+            throw new BadRequestException($"Mã giảm giá chỉ có hiệu lực từ ngày {DateTimeHelper.ToVietnamTime(voucher.Campaign.StartDate):dd/MM/yyyy HH:mm}.");
         }
 
-        if (now > voucher.EndDate)
+        if (now > voucher.Campaign.EndDate)
         {
             throw new BadRequestException("Mã giảm giá đã hết hạn sử dụng.");
         }
@@ -1106,6 +1110,7 @@ public class OrderService(
                 .AsNoTracking()
                 .Include(v => v.Product)
                 .Include(v => v.Promotions)
+                .ThenInclude(p => p.Campaign)
                 .FirstOrDefaultAsync(v => v.VariantId == directItem.VariantId)
                 ?? throw new BadRequestException($"Không tìm thấy thông tin biến thể sản phẩm (Mã {directItem.VariantId}).");
 
@@ -1131,7 +1136,8 @@ public class OrderService(
                     .ThenInclude(v => v!.Product)
             .Include(c => c.Items)
                 .ThenInclude(i => i.Variant)
-                    .ThenInclude(v => v!.Promotions);
+                    .ThenInclude(v => v!.Promotions)
+                        .ThenInclude(p => p.Campaign);
 
         if (!trackCartForRemoval)
         {

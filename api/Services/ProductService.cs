@@ -18,6 +18,7 @@ public class ProductService(AppDbContext context, ICloudinaryService cloudinaryS
             .Include(p => p.Category)
             .Include(p => p.Variants)
                 .ThenInclude(v => v.Promotions)
+                    .ThenInclude(promo => promo.Campaign)
             .AsNoTracking();
 
         if (!isAdmin)
@@ -34,7 +35,7 @@ public class ProductService(AppDbContext context, ICloudinaryService cloudinaryS
             var now = DateTime.UtcNow;
             query = query.Where(p => p.Variants.Any(v => 
                 (isAdmin || v.IsActive) && 
-                v.Promotions.Any(promo => promo.IsActive && promo.StartDate <= now && promo.EndDate >= now)));
+                v.Promotions.Any(promo => promo.IsActive && promo.Campaign.IsActive && promo.Campaign.StartDate <= now && promo.Campaign.EndDate >= now)));
         }
 
         // Lưu ý: Khi đi qua CachedProductService, truy vấn có filter.Search được xử lý trên RAM (SearchProductsInMemoryAsync);
@@ -109,6 +110,7 @@ public class ProductService(AppDbContext context, ICloudinaryService cloudinaryS
             .Include(p => p.Category)
             .Include(p => p.Variants)
                 .ThenInclude(v => v.Promotions)
+                    .ThenInclude(promo => promo.Campaign)
             .AsNoTracking();
 
         if (!isAdmin)
@@ -130,6 +132,7 @@ public class ProductService(AppDbContext context, ICloudinaryService cloudinaryS
             .Include(p => p.Category)
             .Include(p => p.Variants)
                 .ThenInclude(v => v.Promotions)
+                    .ThenInclude(promo => promo.Campaign)
             .AsNoTracking()
             .FirstOrDefaultAsync(p => p.ProductId == id)
             ?? throw new KeyNotFoundException($"Không tìm thấy sản phẩm với mã ID: {id}.");

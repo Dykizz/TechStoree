@@ -399,7 +399,9 @@ public static class DbInitializer
             }
         }
 
-        // 6. Seed Vouchers mẫu
+        // 6. Seed Chiến dịch Khuyến mãi mặc định & Vouchers mẫu
+        var defaultCampaign = await EnsureDefaultSeedCampaignAsync(context, data);
+
         if (data.Vouchers != null && data.Vouchers.Count > 0)
         {
             try
@@ -411,6 +413,7 @@ public static class DbInitializer
                     {
                         context.Vouchers.Add(new Voucher
                         {
+                            CampaignId = defaultCampaign.CampaignId,
                             Code = codeUpper,
                             Title = v.Title.Trim(),
                             Description = v.Description?.Trim(),
@@ -421,8 +424,6 @@ public static class DbInitializer
                             UsageLimit = v.UsageLimit,
                             UsedCount = 0,
                             LimitPerUser = v.LimitPerUser,
-                            StartDate = v.StartDate,
-                            EndDate = v.EndDate,
                             IsActive = v.IsActive,
                             IsPublic = v.IsPublic,
                             CreatedAt = DateTime.UtcNow
@@ -438,7 +439,7 @@ public static class DbInitializer
             }
         }
 
-        // 7. Seed Chương trình Khuyến mãi (Promotions) & gắn biến thể
+        // 7. Seed Khuyến mãi Sản phẩm (ProductPromotions) & Khuyến mãi Hóa đơn (OrderPromotions)
         if (data.Promotions != null && data.Promotions.Count > 0)
         {
             try
@@ -446,32 +447,52 @@ public static class DbInitializer
                 foreach (var promoDto in data.Promotions)
                 {
                     var promoName = promoDto.Name.Trim();
-                    var promo = await context.Promotions
+                    var normalizedScope = string.IsNullOrWhiteSpace(promoDto.Scope)
+                        ? "PRODUCT"
+                        : promoDto.Scope.Trim().ToUpperInvariant();
+
+                    if (normalizedScope == "ORDER")
+                    {
+                        var existsOrderPromo = await context.OrderPromotions.AnyAsync(p => p.Name == promoName);
+                        if (!existsOrderPromo)
+                        {
+                            var orderPromo = new OrderPromotion
+                            {
+                                CampaignId = defaultCampaign.CampaignId,
+                                Name = promoName,
+                                Description = promoDto.Description?.Trim(),
+                                MinOrderValue = promoDto.MinOrderValue,
+                                MaxDiscountAmount = promoDto.MaxDiscountAmount,
+                                DiscountType = promoDto.DiscountType,
+                                DiscountValue = promoDto.DiscountValue,
+                                IsActive = promoDto.IsActive,
+                                CreatedAt = DateTime.UtcNow
+                            };
+                            context.OrderPromotions.Add(orderPromo);
+                            await context.SaveChangesAsync();
+                            logger.LogInformation("🔥 [DbInitializer] Đã nạp KM Hóa đơn mẫu: {Name}", orderPromo.Name);
+                        }
+                        continue;
+                    }
+
+                    var productPromo = await context.ProductPromotions
                         .Include(p => p.Variants)
                         .FirstOrDefaultAsync(p => p.Name == promoName);
 
-                    if (promo == null)
+                    if (productPromo == null)
                     {
-                        var normalizedScope = string.IsNullOrWhiteSpace(promoDto.Scope)
-                            ? "PRODUCT"
-                            : promoDto.Scope.Trim().ToUpperInvariant();
-
-                        promo = new Promotion
+                        productPromo = new ProductPromotion
                         {
+                            CampaignId = defaultCampaign.CampaignId,
                             Name = promoName,
                             Description = promoDto.Description?.Trim(),
-                            Scope = normalizedScope,
-                            MinOrderValue = normalizedScope == "ORDER" ? promoDto.MinOrderValue : 0m,
-                            MaxDiscountAmount = normalizedScope == "ORDER" ? promoDto.MaxDiscountAmount : null,
                             DiscountType = promoDto.DiscountType,
                             DiscountValue = promoDto.DiscountValue,
-                            StartDate = promoDto.StartDate,
-                            EndDate = promoDto.EndDate,
                             IsActive = promoDto.IsActive,
                             CreatedAt = DateTime.UtcNow
                         };
 
-                        if (normalizedScope == "PRODUCT" && promoDto.VariantIds != null && promoDto.VariantIds.Count > 0)
+                        if (promoDto.VariantIds != null && promoDto.VariantIds.Count > 0)
                         {
                             var variantsToAttach = await context.ProductVariants
                                 .Where(pv => promoDto.VariantIds.Contains(pv.VariantId))
@@ -479,13 +500,13 @@ public static class DbInitializer
 
                             foreach (var v in variantsToAttach)
                             {
-                                promo.Variants.Add(v);
+                                productPromo.Variants.Add(v);
                             }
                         }
 
-                        context.Promotions.Add(promo);
+                        context.ProductPromotions.Add(productPromo);
                         await context.SaveChangesAsync();
-                        logger.LogInformation("🔥 [DbInitializer] Đã nạp Khuyến mãi mẫu: {Name} ({Type}: {Value})", promo.Name, promo.DiscountType, promo.DiscountValue);
+                        logger.LogInformation("🔥 [DbInitializer] Đã nạp KM Sản phẩm mẫu: {Name} ({Type}: {Value})", productPromo.Name, productPromo.DiscountType, productPromo.DiscountValue);
                     }
                 }
             }
@@ -608,8 +629,14 @@ public static class DbInitializer
                     IF EXISTS (SELECT 1 FROM pg_tables WHERE tablename = 'vouchers') THEN
                         PERFORM setval(pg_get_serial_sequence('vouchers', 'voucher_id'), COALESCE(MAX(voucher_id), 1)) FROM vouchers;
                     END IF;
-                    IF EXISTS (SELECT 1 FROM pg_tables WHERE tablename = 'promotions') THEN
-                        PERFORM setval(pg_get_serial_sequence('promotions', 'promotion_id'), COALESCE(MAX(promotion_id), 1)) FROM promotions;
+                    IF EXISTS (SELECT 1 FROM pg_tables WHERE tablename = 'promotion_campaigns') THEN
+                        PERFORM setval(pg_get_serial_sequence('promotion_campaigns', 'campaign_id'), COALESCE(MAX(campaign_id), 1)) FROM promotion_campaigns;
+                    END IF;
+                    IF EXISTS (SELECT 1 FROM pg_tables WHERE tablename = 'product_promotions') THEN
+                        PERFORM setval(pg_get_serial_sequence('product_promotions', 'product_promotion_id'), COALESCE(MAX(product_promotion_id), 1)) FROM product_promotions;
+                    END IF;
+                    IF EXISTS (SELECT 1 FROM pg_tables WHERE tablename = 'order_promotions') THEN
+                        PERFORM setval(pg_get_serial_sequence('order_promotions', 'order_promotion_id'), COALESCE(MAX(order_promotion_id), 1)) FROM order_promotions;
                     END IF;
                     IF EXISTS (SELECT 1 FROM pg_tables WHERE tablename = 'purchase_orders') THEN
                         PERFORM setval(pg_get_serial_sequence('purchase_orders', 'purchase_order_id'), COALESCE(MAX(purchase_order_id), 1)) FROM purchase_orders;
@@ -761,6 +788,44 @@ public static class DbInitializer
         }
 
         logger.LogInformation("✅ [DbInitializer] Hoàn tất đồng bộ vai trò và quyền hạn hệ thống.");
+    }
+
+    private static async Task<PromotionCampaign> EnsureDefaultSeedCampaignAsync(
+        AppDbContext context,
+        FullDummyData data)
+    {
+        var existing = await context.PromotionCampaigns.OrderBy(c => c.CampaignId).FirstOrDefaultAsync();
+        if (existing != null) return existing;
+
+        var starts = new List<DateTime>();
+        var ends = new List<DateTime>();
+        if (data.Vouchers != null)
+        {
+            starts.AddRange(data.Vouchers.Select(v => v.StartDate));
+            ends.AddRange(data.Vouchers.Select(v => v.EndDate));
+        }
+        if (data.Promotions != null)
+        {
+            starts.AddRange(data.Promotions.Select(p => p.StartDate));
+            ends.AddRange(data.Promotions.Select(p => p.EndDate));
+        }
+
+        var startDate = starts.Count > 0 ? starts.Min() : DateTime.UtcNow.AddDays(-1);
+        var endDate = ends.Count > 0 ? ends.Max() : DateTime.UtcNow.AddYears(1);
+        if (endDate <= startDate) endDate = startDate.AddYears(1);
+
+        var campaign = new PromotionCampaign
+        {
+            Name = "Chiến dịch Ưu đãi Tổng hợp 2026",
+            Description = "Đợt khuyến mãi mặc định bao gồm ưu đãi sản phẩm, hóa đơn và voucher.",
+            StartDate = DateTimeHelper.NormalizeToUtc(startDate),
+            EndDate = DateTimeHelper.NormalizeToUtc(endDate),
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow
+        };
+        context.PromotionCampaigns.Add(campaign);
+        await context.SaveChangesAsync();
+        return campaign;
     }
 
     private static async Task EnsureDefaultAdminAccountAsync(AppDbContext context, ILogger logger)

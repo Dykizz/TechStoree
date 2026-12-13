@@ -21,6 +21,7 @@ public class SurveyService(AppDbContext context, IVoucherService voucherService)
     {
         var query = context.Surveys
             .Include(s => s.RewardVoucher)
+                .ThenInclude(v => v!.Campaign)
             .Include(s => s.Assignments)
             .AsNoTracking()
             .AsQueryable();
@@ -56,6 +57,7 @@ public class SurveyService(AppDbContext context, IVoucherService voucherService)
         var s = await context.Surveys
             .AsSplitQuery()
             .Include(s => s.RewardVoucher)
+                .ThenInclude(v => v!.Campaign)
             .Include(s => s.Questions.OrderBy(q => q.OrderNum))
                 .ThenInclude(q => q.Options.OrderBy(o => o.OrderNum))
             .Include(s => s.Assignments)
@@ -514,6 +516,7 @@ public class SurveyService(AppDbContext context, IVoucherService voucherService)
         var assignments = await context.SurveyAssignments
             .Include(a => a.Survey)
                 .ThenInclude(s => s.RewardVoucher)
+                    .ThenInclude(v => v!.Campaign)
             .Where(a => a.UserId == userId
                         && a.Survey.IsActive
                         && (!a.Survey.StartAt.HasValue || a.Survey.StartAt.Value <= now))
@@ -530,6 +533,7 @@ public class SurveyService(AppDbContext context, IVoucherService voucherService)
         var assignment = await context.SurveyAssignments
             .Include(a => a.Survey)
                 .ThenInclude(s => s.RewardVoucher)
+                    .ThenInclude(v => v!.Campaign)
             .Include(a => a.Survey)
                 .ThenInclude(s => s.Questions.OrderBy(q => q.OrderNum))
                     .ThenInclude(q => q.Options.OrderBy(o => o.OrderNum))
@@ -551,6 +555,7 @@ public class SurveyService(AppDbContext context, IVoucherService voucherService)
         var assignment = await context.SurveyAssignments
             .Include(a => a.Survey)
                 .ThenInclude(s => s.RewardVoucher)
+                    .ThenInclude(v => v!.Campaign)
             .Include(a => a.Survey)
                 .ThenInclude(s => s.Questions)
                     .ThenInclude(q => q.Options)
@@ -806,6 +811,7 @@ public class SurveyService(AppDbContext context, IVoucherService voucherService)
         var survey = await context.Surveys
             .AsSplitQuery()
             .Include(s => s.RewardVoucher)
+                .ThenInclude(v => v!.Campaign)
             .Include(s => s.Questions.OrderBy(q => q.OrderNum))
                 .ThenInclude(q => q.Options.OrderBy(o => o.OrderNum))
             .Include(s => s.Assignments)

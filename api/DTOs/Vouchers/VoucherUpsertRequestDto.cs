@@ -8,6 +8,10 @@ namespace WebBanHang.Api.DTOs.Vouchers;
 /// </summary>
 public class VoucherUpsertRequestDto : IValidatableObject
 {
+    [Required(ErrorMessage = "Đợt khuyến mãi cha không được để trống.")]
+    [Range(1, int.MaxValue, ErrorMessage = "Mã đợt khuyến mãi không hợp lệ.")]
+    public int CampaignId { get; set; }
+
     /// <summary>
     /// Mã code giảm giá viết hoa, không dấu (VD: CELLPHONES100K)
     /// </summary>
@@ -76,20 +80,6 @@ public class VoucherUpsertRequestDto : IValidatableObject
     public int LimitPerUser { get; set; } = 1;
 
     /// <summary>
-    /// Thời gian bắt đầu hiệu lực (UTC)
-    /// </summary>
-    /// <example>2026-10-01T00:00:00Z</example>
-    [Required(ErrorMessage = "Thời gian bắt đầu không được để trống.")]
-    public DateTime StartDate { get; set; }
-
-    /// <summary>
-    /// Thời gian kết thúc hiệu lực (UTC)
-    /// </summary>
-    /// <example>2026-10-15T23:59:59Z</example>
-    [Required(ErrorMessage = "Thời gian kết thúc không được để trống.")]
-    public DateTime EndDate { get; set; }
-
-    /// <summary>
     /// Trạng thái kích hoạt
     /// </summary>
     /// <example>true</example>
@@ -103,13 +93,6 @@ public class VoucherUpsertRequestDto : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (StartDate >= EndDate)
-        {
-            yield return new ValidationResult(
-                "Thời gian kết thúc phải lớn hơn thời gian bắt đầu.",
-                [nameof(EndDate)]);
-        }
-
         if (DiscountType == DiscountType.PERCENTAGE && DiscountValue > 100)
         {
             yield return new ValidationResult(

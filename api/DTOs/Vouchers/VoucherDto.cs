@@ -10,6 +10,12 @@ public class VoucherBaseDto
 {
     public int VoucherId { get; set; }
 
+    public int CampaignId { get; set; }
+
+    public string CampaignCode => $"CT{CampaignId:D4}";
+
+    public string CampaignName { get; set; } = string.Empty;
+
     /// <example>CELLPHONES100K</example>
     public string Code { get; set; } = string.Empty;
 

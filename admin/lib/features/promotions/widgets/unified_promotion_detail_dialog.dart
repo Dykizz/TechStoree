@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/models/order_promotion.dart';
 import '../../../core/models/promotion.dart';
 import '../../../core/models/voucher.dart';
 import '../../../core/providers/auth_provider.dart';
@@ -39,12 +40,14 @@ class _UnifiedPromotionDetailDialogState
 
   bool _isLoadingDetail = true;
   Promotion? _promotion;
+  OrderPromotion? _orderPromotion;
   Voucher? _voucher;
 
   @override
   void initState() {
     super.initState();
     _promotion = widget.item.promotion;
+    _orderPromotion = widget.item.orderPromotion;
     _voucher = widget.item.voucher;
     _fetchFullDetail();
   }
@@ -54,13 +57,21 @@ class _UnifiedPromotionDetailDialogState
     final token = Provider.of<AuthProvider>(context, listen: false).token;
 
     try {
-      if (widget.item.isPromotionRecord) {
+      if (widget.item.isProduct) {
         final full = await apiService.getPromotionById(
           widget.item.id,
           token: token,
         );
         if (mounted && full != null) {
           setState(() => _promotion = full);
+        }
+      } else if (widget.item.isOrder) {
+        final full = await apiService.getOrderPromotionById(
+          widget.item.id,
+          token: token,
+        );
+        if (mounted && full != null) {
+          setState(() => _orderPromotion = full);
         }
       } else {
         final full = await apiService.getVoucherById(
@@ -93,11 +104,13 @@ class _UnifiedPromotionDetailDialogState
     final textSecondary =
         isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
-    final item = widget.item.isPromotionRecord && _promotion != null
+    final item = widget.item.isProduct && _promotion != null
         ? UnifiedPromotionItem.fromPromotion(_promotion!)
-        : (widget.item.isVoucher && _voucher != null
-            ? UnifiedPromotionItem.fromVoucher(_voucher!)
-            : widget.item);
+        : (widget.item.isOrder && _orderPromotion != null
+            ? UnifiedPromotionItem.fromOrderPromotion(_orderPromotion!)
+            : (widget.item.isVoucher && _voucher != null
+                ? UnifiedPromotionItem.fromVoucher(_voucher!)
+                : widget.item));
 
     return Dialog(
       key: const ValueKey('unified_promotion_detail_dialog'),
@@ -212,7 +225,7 @@ class _UnifiedPromotionDetailDialogState
                     else if (item.isOrder)
                       _buildOrderDetails(
                         item: item,
-                        promotion: _promotion,
+                        orderPromotion: _orderPromotion,
                         surfaceColor: surfaceColor,
                         borderColor: borderColor,
                         textPrimary: textPrimary,
@@ -292,6 +305,12 @@ class _UnifiedPromotionDetailDialogState
           textPrimary: textPrimary,
           textSecondary: textSecondary,
           items: [
+            _DetailStat(
+              label: 'Đợt khuyến mãi',
+              value: item.campaignName.isNotEmpty
+                  ? '${item.campaignCode} — ${item.campaignName}'
+                  : item.campaignCode,
+            ),
             _DetailStat(
               label: 'Mức giảm giá',
               value: item.formattedDiscount(_currencyFormat),
@@ -388,13 +407,44 @@ class _UnifiedPromotionDetailDialogState
               separatorBuilder: (_, _) => Divider(height: 1, color: borderColor),
               itemBuilder: (context, index) {
                 final v = variants[index];
+                final imageUrl = v.imageUrl?.trim();
                 return Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 11,
+                    vertical: 10,
                   ),
                   child: Row(
                     children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF1E293B)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: borderColor),
+                        ),
+                        child: (imageUrl != null && imageUrl.isNotEmpty)
+                            ? ClipRRect(
+                                borderRadius: BorderRadius.circular(7),
+                                child: Image.network(
+                                  imageUrl,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => Icon(
+                                    Icons.devices_outlined,
+                                    size: 20,
+                                    color: textSecondary,
+                                  ),
+                                ),
+                              )
+                            : Icon(
+                                Icons.image_outlined,
+                                size: 20,
+                                color: textSecondary,
+                              ),
+                      ),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -455,16 +505,16 @@ class _UnifiedPromotionDetailDialogState
 
   Widget _buildOrderDetails({
     required UnifiedPromotionItem item,
-    required Promotion? promotion,
+    required OrderPromotion? orderPromotion,
     required Color surfaceColor,
     required Color borderColor,
     required Color textPrimary,
     required Color textSecondary,
   }) {
-    final minOrderValue = promotion?.minOrderValue ?? item.minOrderValue ?? 0;
-    final maxDiscount = promotion?.maxDiscountAmount ?? item.maxDiscountAmount;
-    final usedCount = promotion?.usedCount ?? 0;
-    final description = (promotion?.description ?? '').trim();
+    final minOrderValue = orderPromotion?.minOrderValue ?? item.minOrderValue ?? 0;
+    final maxDiscount = orderPromotion?.maxDiscountAmount ?? item.maxDiscountAmount;
+    final usedCount = orderPromotion?.usedCount ?? 0;
+    final description = (orderPromotion?.description ?? '').trim();
 
     final minOrderText = minOrderValue > 0
         ? _currencyFormat.format(minOrderValue)
@@ -482,6 +532,12 @@ class _UnifiedPromotionDetailDialogState
           textPrimary: textPrimary,
           textSecondary: textSecondary,
           items: [
+            _DetailStat(
+              label: 'Đợt khuyến mãi',
+              value: item.campaignName.isNotEmpty
+                  ? '${item.campaignCode} — ${item.campaignName}'
+                  : item.campaignCode,
+            ),
             _DetailStat(
               label: 'Mức giảm giá',
               value: item.formattedDiscount(_currencyFormat),
@@ -568,6 +624,12 @@ class _UnifiedPromotionDetailDialogState
           textPrimary: textPrimary,
           textSecondary: textSecondary,
           items: [
+            _DetailStat(
+              label: 'Đợt khuyến mãi',
+              value: item.campaignName.isNotEmpty
+                  ? '${item.campaignCode} — ${item.campaignName}'
+                  : item.campaignCode,
+            ),
             _DetailStat(
               label: 'Mức giảm giá',
               value: item.formattedDiscount(_currencyFormat),

@@ -67,12 +67,12 @@ class PromotionVariantItem {
 
 class Promotion {
   final int promotionId;
+  final int campaignId;
+  final String campaignCode;
+  final String campaignName;
   final String promotionCode;
   final String name;
   final String description;
-  final String scope; // 'PRODUCT' or 'ORDER'
-  final double minOrderValue;
-  final double? maxDiscountAmount;
   final String discountType; // 'PERCENTAGE' or 'FIXED_AMOUNT'
   final double discountValue;
   final DateTime startDate;
@@ -87,37 +87,41 @@ class Promotion {
 
   Promotion({
     required this.promotionId,
+    this.campaignId = 0,
+    String? campaignCode,
+    this.campaignName = '',
     String? promotionCode,
     required this.name,
     this.description = '',
-    this.scope = 'PRODUCT',
-    this.minOrderValue = 0.0,
-    this.maxDiscountAmount,
     required this.discountType,
     required this.discountValue,
-    required this.startDate,
-    required this.endDate,
+    DateTime? startDate,
+    DateTime? endDate,
     this.isActive = true,
-    required this.createdAt,
+    DateTime? createdAt,
     this.status = 'ACTIVE',
     this.variantCount = 0,
     this.usedCount = 0,
     List<PromotionVariantItem>? variants,
     List<int>? variantIds,
-  })  : promotionCode = (promotionCode != null && promotionCode.trim().isNotEmpty)
+  })  : campaignCode = (campaignCode != null && campaignCode.trim().isNotEmpty)
+            ? campaignCode.trim()
+            : 'CT${campaignId.toString().padLeft(4, '0')}',
+        promotionCode = (promotionCode != null && promotionCode.trim().isNotEmpty)
             ? promotionCode.trim()
-            : 'KM${promotionId.toString().padLeft(4, '0')}',
+            : 'SP${promotionId.toString().padLeft(4, '0')}',
+        startDate = startDate ?? DateTime.now(),
+        endDate = endDate ?? DateTime.now().add(const Duration(days: 7)),
+        createdAt = createdAt ?? DateTime.now(),
         variants = variants ?? [],
         variantIds = variantIds ?? [];
 
   String get displayCode => promotionCode.isNotEmpty
       ? promotionCode
-      : 'KM${promotionId.toString().padLeft(4, '0')}';
+      : 'SP${promotionId.toString().padLeft(4, '0')}';
 
   bool get isPercentage => discountType == 'PERCENTAGE';
   bool get isFixedAmount => discountType == 'FIXED_AMOUNT';
-  bool get isOrderScope => scope.toUpperCase() == 'ORDER';
-  bool get isProductScope => !isOrderScope;
 
   String formattedDiscountValue(NumberFormat currencyFormat) {
     if (isPercentage) {
@@ -139,18 +143,21 @@ class Promotion {
         ? JsonParseHelper.parseIntList(json['variantIds'])
         : parsedVariants.map((v) => v.variantId).toList();
 
-    final parsedPromotionId =
-        JsonParseHelper.parseInt(json['promotionId'] ?? json['id']);
+    final parsedPromotionId = JsonParseHelper.parseInt(
+      json['productPromotionId'] ?? json['promotionId'] ?? json['id'],
+    );
+    final parsedCampaignId = JsonParseHelper.parseInt(json['campaignId']);
     final rawCode = (json['promotionCode'] ?? json['code'] ?? '').toString().trim();
+    final rawCampCode = (json['campaignCode'] ?? '').toString().trim();
 
     return Promotion(
       promotionId: parsedPromotionId,
+      campaignId: parsedCampaignId,
+      campaignCode: rawCampCode.isNotEmpty ? rawCampCode : null,
+      campaignName: (json['campaignName'] ?? '').toString(),
       promotionCode: rawCode.isNotEmpty ? rawCode : null,
       name: (json['name'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
-      scope: (json['scope'] ?? 'PRODUCT').toString().toUpperCase(),
-      minOrderValue: JsonParseHelper.parseDouble(json['minOrderValue']),
-      maxDiscountAmount: JsonParseHelper.parseNullableDouble(json['maxDiscountAmount']),
       discountType: (json['discountType'] ?? 'PERCENTAGE').toString(),
       discountValue: JsonParseHelper.parseDouble(json['discountValue']),
       startDate: JsonParseHelper.parseDate(json['startDate']),
@@ -160,7 +167,7 @@ class Promotion {
       ),
       isActive: JsonParseHelper.parseBool(json['isActive'], fallback: true),
       createdAt: JsonParseHelper.parseDate(json['createdAt']),
-      status: (json['status'] ?? 'ACTIVE').toString(),
+      status: _parseStatus(json['status']),
       variantCount: JsonParseHelper.parseInt(json['variantCount'], parsedVariants.length),
       usedCount: JsonParseHelper.parseInt(json['usedCount']),
       variants: parsedVariants,
@@ -168,14 +175,29 @@ class Promotion {
     );
   }
 
+  static String _parseStatus(dynamic raw) {
+    if (raw is int) {
+      switch (raw) {
+        case 0:
+          return 'UPCOMING';
+        case 2:
+          return 'EXPIRED';
+        default:
+          return 'ACTIVE';
+      }
+    }
+    final str = (raw ?? 'ACTIVE').toString().trim().toUpperCase();
+    return str.isEmpty ? 'ACTIVE' : str;
+  }
+
   Promotion copyWith({
     int? promotionId,
+    int? campaignId,
+    String? campaignCode,
+    String? campaignName,
     String? promotionCode,
     String? name,
     String? description,
-    String? scope,
-    double? minOrderValue,
-    double? maxDiscountAmount,
     String? discountType,
     double? discountValue,
     DateTime? startDate,
@@ -190,12 +212,12 @@ class Promotion {
   }) {
     return Promotion(
       promotionId: promotionId ?? this.promotionId,
+      campaignId: campaignId ?? this.campaignId,
+      campaignCode: campaignCode ?? this.campaignCode,
+      campaignName: campaignName ?? this.campaignName,
       promotionCode: promotionCode ?? this.promotionCode,
       name: name ?? this.name,
       description: description ?? this.description,
-      scope: scope ?? this.scope,
-      minOrderValue: minOrderValue ?? this.minOrderValue,
-      maxDiscountAmount: maxDiscountAmount ?? this.maxDiscountAmount,
       discountType: discountType ?? this.discountType,
       discountValue: discountValue ?? this.discountValue,
       startDate: startDate ?? this.startDate,
@@ -212,18 +234,13 @@ class Promotion {
 
   Map<String, dynamic> toUpsertJson() {
     return {
-      'name': name,
+      'campaignId': campaignId,
+      'name': name.trim(),
       'description': description.isNotEmpty ? description : null,
-      'scope': scope.toUpperCase(),
-      'minOrderValue': isOrderScope ? minOrderValue : 0,
-      if (isOrderScope && isPercentage && maxDiscountAmount != null)
-        'maxDiscountAmount': maxDiscountAmount,
       'discountType': discountType,
       'discountValue': discountValue,
-      'startDate': startDate.toUtc().toIso8601String(),
-      'endDate': endDate.toUtc().toIso8601String(),
       'isActive': isActive,
-      'variantIds': isOrderScope ? <int>[] : variantIds,
+      'variantIds': variantIds,
     };
   }
 }

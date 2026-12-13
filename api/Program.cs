@@ -77,11 +77,13 @@ builder.Services.AddScoped<IProductService>(sp =>
         sp.GetRequiredService<ICacheService>()));
 builder.Services.AddScoped<IPurchaseOrderService, PurchaseOrderService>();
 builder.Services.AddScoped<ICartService, CartService>();
-builder.Services.AddScoped<PromotionService>();
-builder.Services.AddScoped<IPromotionService>(sp =>
-    new CachedPromotionService(
-        sp.GetRequiredService<PromotionService>(),
+builder.Services.AddScoped<IPromotionCampaignService, PromotionCampaignService>();
+builder.Services.AddScoped<ProductPromotionService>();
+builder.Services.AddScoped<IProductPromotionService>(sp =>
+    new CachedProductPromotionService(
+        sp.GetRequiredService<ProductPromotionService>(),
         sp.GetRequiredService<ICacheService>()));
+builder.Services.AddScoped<IOrderPromotionService, OrderPromotionService>();
 builder.Services.AddScoped<VoucherService>();
 builder.Services.AddScoped<IVoucherService>(sp =>
     new CachedVoucherService(
