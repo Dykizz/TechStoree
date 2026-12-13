@@ -68,16 +68,20 @@ export function mapOrder(data: BackendOrder): Order {
 
 export async function cancelOrderApi(
   orderId: string,
-  reason: string
+  reason = "Khách hàng yêu cầu hủy đơn."
 ): Promise<void> {
+  const normalizedReason = reason.trim() || "Khách hàng yêu cầu hủy đơn.";
   const response = await fetch(`/api/orders/${orderId}/cancel`, {
-    method: "PUT",
+    method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ reason: reason.trim() }),
+    body: JSON.stringify({ reason: normalizedReason }),
   });
-  const result = await response.json();
-  if (!response.ok || !result.success) {
-    throw new Error(result.message || "Không thể hủy đơn hàng.");
+  const result = (await response.json().catch(() => null)) as {
+    success?: boolean;
+    message?: string;
+  } | null;
+  if (!response.ok || !result?.success) {
+    throw new Error(result?.message || "Không thể hủy đơn hàng.");
   }
 }
 

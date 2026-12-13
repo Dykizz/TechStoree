@@ -11,6 +11,7 @@ import {
 } from "@/lib/orders-api";
 import { formatPrice } from "@/lib/products-client";
 import type { Order } from "@/lib/types/order";
+import CancelOrderModal from "@/components/orders/CancelOrderModal";
 
 const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   PENDING: { label: "Chờ xác nhận", cls: "bg-[#fef3c7] text-[#92400e] border-[#fde68a]" },
@@ -44,6 +45,7 @@ export default function OrderDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const loadOrder = async () => {
@@ -71,15 +73,20 @@ export default function OrderDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.status, id]);
 
-  const handleCancel = async () => {
+  const handleCancel = () => {
     if (!order || cancelling) return;
-    const reason = window.prompt("Nhập lý do hủy đơn hàng:", "Khách hàng thay đổi nhu cầu");
-    if (reason === null) return;
+    setCancelModalOpen(true);
+  };
+
+  const handleConfirmCancel = async (reason: string) => {
+    if (!order || cancelling) return;
     setCancelling(true);
     try {
-      await cancelOrderApi(order.orderId, reason || "Khách hàng hủy đơn");
+      await cancelOrderApi(order.orderId, reason);
+      setCancelModalOpen(false);
       await loadOrder();
     } catch (e) {
+      setCancelModalOpen(false);
       window.alert(e instanceof Error ? e.message : "Không thể hủy đơn hàng.");
     } finally {
       setCancelling(false);
@@ -331,6 +338,14 @@ export default function OrderDetailPage() {
           )}
         </article>
       </div>
+
+      <CancelOrderModal
+        open={cancelModalOpen}
+        orderCode={order.orderCode}
+        isSubmitting={cancelling}
+        onClose={() => setCancelModalOpen(false)}
+        onConfirm={(reason) => void handleConfirmCancel(reason)}
+      />
     </main>
   );
 }

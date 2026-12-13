@@ -21,6 +21,7 @@ import Pagination from "@/components/ui/Pagination";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import OrderFilterBar from "@/components/orders/OrderFilterBar";
 import OrderCard from "@/components/orders/OrderCard";
+import CancelOrderModal from "@/components/orders/CancelOrderModal";
 
 function OrdersContent() {
   const query = useSearchParams();
@@ -38,6 +39,7 @@ function OrdersContent() {
   const [actionId, setActionId] = useState("");
   const [actionError, setActionError] = useState("");
   const [copyToast, setCopyToast] = useState("");
+  const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
 
   const handleResetFilters = () => {
     setSortBy("created_desc");
@@ -123,24 +125,31 @@ function OrdersContent() {
     }
   }, [session, ordersData]);
 
-  const { mutate: cancelOrder } = useCancelOrder();
+  const { mutate: cancelOrder, isPending: isCancelling } = useCancelOrder();
 
   const handleCancelOrder = (order: Order) => {
-    const reason = window.prompt("Nhập lý do hủy đơn hàng:");
-    if (!reason || !reason.trim()) return;
+    setActionError("");
+    setCancelTarget(order);
+  };
+
+  const handleConfirmCancel = (reason: string) => {
+    if (!cancelTarget || isCancelling) return;
+    const order = cancelTarget;
 
     setActionId(order.orderId);
     cancelOrder(
-      { orderId: order.orderId, reason: reason.trim() },
+      { orderId: order.orderId, reason },
       {
         onSuccess: () => {
           setNotice(`Đã hủy đơn hàng ${order.orderCode} thành công.`);
           setActionError("");
           setActionId("");
+          setCancelTarget(null);
         },
         onError: (e) => {
           setActionError(e.message || "Có lỗi khi hủy đơn hàng.");
           setActionId("");
+          setCancelTarget(null);
         },
       }
     );
@@ -273,7 +282,7 @@ function OrdersContent() {
           <div role="status" className="bg-white border border-[#ebebeb] rounded-[14px] p-10 sm:p-[60px_24px] text-center text-[#666666] flex flex-col items-center gap-3">
             Đang tải đơn hàng…
           </div>
-        ) : !error && !orders.length ? (
+        ) : !queryError && !orders.length ? (
           <div className="bg-white border border-[#ebebeb] rounded-[14px] p-10 sm:p-[60px_24px] text-center text-[#666666] flex flex-col items-center gap-3 [&>h2]:text-[1.05rem] [&>h2]:font-semibold [&>h2]:text-[#222222] [&>h2]:m-0 [&>p]:text-[0.88rem] [&>p]:text-[#777777] [&>p]:max-w-[420px] [&>p]:m-0 [&>a]:inline-block [&>a]:mt-2 [&>a]:bg-[#111111] [&>a]:text-white [&>a]:px-[22px] [&>a]:py-2.5 [&>a]:rounded-lg [&>a]:no-underline [&>a]:text-[0.88rem] [&>a]:font-semibold [&>a]:hover:bg-brand [&>a]:transition-colors [&>a]:duration-200">
             <h2>Chưa có đơn hàng phù hợp</h2>
             <p>
@@ -286,7 +295,7 @@ function OrdersContent() {
             </Link>
           </div>
         ) : (
-          !error && (
+          !queryError && (
             <OrderReviewProvider itemIds={orders.filter((order) => order.status === "DELIVERED").flatMap((order) => order.items.map((item) => String(item.orderItemId)))}>
               <div className="flex flex-col gap-5">
                 {orders.map((order) => (
@@ -308,7 +317,7 @@ function OrdersContent() {
           )
         )}
 
-        {!loading && !error && (
+        {!loading && !queryError && (
           <Pagination
             currentPage={page}
             totalPages={totalPages}
@@ -316,6 +325,14 @@ function OrdersContent() {
           />
         )}
       </div>
+
+      <CancelOrderModal
+        open={Boolean(cancelTarget)}
+        orderCode={cancelTarget?.orderCode ?? ""}
+        isSubmitting={isCancelling}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={handleConfirmCancel}
+      />
 
       {copyToast && (
         <div className="fixed bottom-5 right-5 z-50 bg-[#111827] text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg">
