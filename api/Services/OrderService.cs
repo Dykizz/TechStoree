@@ -340,12 +340,7 @@ public class OrderService(
 
         await transaction.CommitAsync();
 
-        // Xóa cache sản phẩm (và voucher nếu có dùng) để tồn kho cập nhật ngay lập tức
-        cache.RemoveByPrefix(CacheKeys.Products.Prefix);
-        if (order.VoucherId.HasValue)
-        {
-            cache.RemoveByPrefix(CacheKeys.Vouchers.Prefix);
-        }
+        InvalidateOrderCaches(order);
 
         return (await GetOrderByIdAsync(order.OrderId))!;
     }
@@ -439,12 +434,7 @@ public class OrderService(
 
         await dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
-
-        cache.RemoveByPrefix(CacheKeys.Products.Prefix);
-        if (order.VoucherId.HasValue)
-        {
-            cache.RemoveByPrefix(CacheKeys.Vouchers.Prefix);
-        }
+        InvalidateOrderCaches(order);
 
         return (await GetOrderByIdAsync(order.OrderId, includeCostInfo: true))!;
     }
@@ -613,12 +603,7 @@ public class OrderService(
 
         await dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
-
-        cache.RemoveByPrefix(CacheKeys.Products.Prefix);
-        if (order.VoucherId.HasValue)
-        {
-            cache.RemoveByPrefix(CacheKeys.Vouchers.Prefix);
-        }
+        InvalidateOrderCaches(order);
 
         return (await GetOrderByIdAsync(order.OrderId, includeCostInfo: isAdmin))!;
     }
@@ -691,12 +676,7 @@ public class OrderService(
 
         await dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
-
-        cache.RemoveByPrefix(CacheKeys.Products.Prefix);
-        if (order.VoucherId.HasValue)
-        {
-            cache.RemoveByPrefix(CacheKeys.Vouchers.Prefix);
-        }
+        InvalidateOrderCaches(order);
 
         return (await GetOrderByIdAsync(order.OrderId, includeCostInfo: true))!;
     }
@@ -1190,4 +1170,14 @@ public class OrderService(
                     .ThenInclude(v => v!.Product)
                         .ThenInclude(p => p!.Category)
             .Include(o => o.Invoice);
+
+    private void InvalidateOrderCaches(Order order)
+    {
+        cache.RemoveByPrefix(CacheKeys.Products.Prefix);
+        cache.RemoveByPrefix(CacheKeys.Promotions.Prefix);
+        if (order.VoucherId.HasValue)
+        {
+            cache.RemoveByPrefix(CacheKeys.Vouchers.Prefix);
+        }
+    }
 }

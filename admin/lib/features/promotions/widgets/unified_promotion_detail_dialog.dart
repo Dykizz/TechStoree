@@ -54,7 +54,7 @@ class _UnifiedPromotionDetailDialogState
     final token = Provider.of<AuthProvider>(context, listen: false).token;
 
     try {
-      if (widget.item.isProduct) {
+      if (widget.item.isPromotionRecord) {
         final full = await apiService.getPromotionById(
           widget.item.id,
           token: token,
@@ -93,7 +93,7 @@ class _UnifiedPromotionDetailDialogState
     final textSecondary =
         isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
-    final item = widget.item.isProduct && _promotion != null
+    final item = widget.item.isPromotionRecord && _promotion != null
         ? UnifiedPromotionItem.fromPromotion(_promotion!)
         : (widget.item.isVoucher && _voucher != null
             ? UnifiedPromotionItem.fromVoucher(_voucher!)
@@ -134,7 +134,7 @@ class _UnifiedPromotionDetailDialogState
                           ],
                         ),
                         const SizedBox(height: 10),
-                        if (item.isVoucher && item.code != null)
+                        if (item.code != null && item.code!.isNotEmpty)
                           Row(
                             children: [
                               Flexible(
@@ -150,7 +150,9 @@ class _UnifiedPromotionDetailDialogState
                               ),
                               const SizedBox(width: 6),
                               IconButton(
-                                tooltip: 'Sao chép mã voucher',
+                                tooltip: item.isVoucher
+                                    ? 'Sao chép mã voucher'
+                                    : 'Sao chép mã khuyến mãi',
                                 visualDensity: VisualDensity.compact,
                                 icon: Icon(
                                   Icons.copy_rounded,
@@ -172,11 +174,9 @@ class _UnifiedPromotionDetailDialogState
                         Text(
                           item.title,
                           style: TextStyle(
-                            fontSize: item.isVoucher ? 14 : 19,
-                            fontWeight: item.isVoucher
-                                ? FontWeight.w500
-                                : FontWeight.w800,
-                            color: item.isVoucher ? textSecondary : textPrimary,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                            color: textSecondary,
                           ),
                         ),
                       ],
@@ -204,6 +204,15 @@ class _UnifiedPromotionDetailDialogState
                         item: item,
                         promotion: _promotion,
                         isDark: isDark,
+                        surfaceColor: surfaceColor,
+                        borderColor: borderColor,
+                        textPrimary: textPrimary,
+                        textSecondary: textSecondary,
+                      )
+                    else if (item.isOrder)
+                      _buildOrderDetails(
+                        item: item,
+                        promotion: _promotion,
                         surfaceColor: surfaceColor,
                         borderColor: borderColor,
                         textPrimary: textPrimary,
@@ -302,6 +311,10 @@ class _UnifiedPromotionDetailDialogState
             _DetailStat(
               label: 'Sản phẩm áp dụng',
               value: '$variantCount biến thể',
+            ),
+            _DetailStat(
+              label: 'Lượt đã sử dụng',
+              value: '${promotion?.usedCount ?? 0} đơn hàng',
             ),
             _DetailStat(
               label: 'Ngày tạo',
@@ -436,6 +449,90 @@ class _UnifiedPromotionDetailDialogState
               },
             ),
           ),
+      ],
+    );
+  }
+
+  Widget _buildOrderDetails({
+    required UnifiedPromotionItem item,
+    required Promotion? promotion,
+    required Color surfaceColor,
+    required Color borderColor,
+    required Color textPrimary,
+    required Color textSecondary,
+  }) {
+    final minOrderValue = promotion?.minOrderValue ?? item.minOrderValue ?? 0;
+    final maxDiscount = promotion?.maxDiscountAmount ?? item.maxDiscountAmount;
+    final usedCount = promotion?.usedCount ?? 0;
+    final description = (promotion?.description ?? '').trim();
+
+    final minOrderText = minOrderValue > 0
+        ? _currencyFormat.format(minOrderValue)
+        : 'Không yêu cầu';
+    final maxDiscountText = maxDiscount != null && maxDiscount > 0
+        ? _currencyFormat.format(maxDiscount)
+        : 'Không giới hạn';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildInfoGrid(
+          surfaceColor: surfaceColor,
+          borderColor: borderColor,
+          textPrimary: textPrimary,
+          textSecondary: textSecondary,
+          items: [
+            _DetailStat(
+              label: 'Mức giảm giá',
+              value: item.formattedDiscount(_currencyFormat),
+              highlight: true,
+            ),
+            if (item.discountType.toUpperCase() == 'PERCENTAGE')
+              _DetailStat(
+                label: 'Giảm tối đa',
+                value: maxDiscountText,
+              ),
+            _DetailStat(
+              label: 'Đơn hàng tối thiểu',
+              value: minOrderText,
+            ),
+            _DetailStat(
+              label: 'Lượt đã sử dụng',
+              value: '$usedCount đơn hàng',
+            ),
+            const _DetailStat(
+              label: 'Cơ chế áp dụng',
+              value: 'Tự động áp dụng khi đủ điều kiện',
+            ),
+            _DetailStat(
+              label: 'Thời gian hiệu lực',
+              value:
+                  '${_dateFormat.format(item.startDate)} – ${_dateFormat.format(item.endDate)}',
+            ),
+            _DetailStat(
+              label: 'Ngày tạo',
+              value: _dateTimeFormat.format(item.createdAt),
+            ),
+          ],
+        ),
+        if (description.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          _buildSectionTitle('Mô tả chương trình', textPrimary),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: surfaceColor,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: borderColor),
+            ),
+            child: Text(
+              description,
+              style: TextStyle(fontSize: 13.5, color: textPrimary, height: 1.45),
+            ),
+          ),
+        ],
       ],
     );
   }

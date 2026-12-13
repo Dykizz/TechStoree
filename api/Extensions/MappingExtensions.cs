@@ -422,7 +422,7 @@ public static class MappingExtensions
         return PromotionStatus.ACTIVE;
     }
 
-    public static T PopulatePromotionBase<T>(this Promotion p, T dto, DateTime? currentTime = null, int? variantCount = null)
+    public static T PopulatePromotionBase<T>(this Promotion p, T dto, DateTime? currentTime = null, int? variantCount = null, int usedCount = 0)
         where T : PromotionBaseDto
     {
         var now = currentTime ?? DateTime.UtcNow;
@@ -440,15 +440,16 @@ public static class MappingExtensions
         dto.CreatedAt = p.CreatedAt;
         dto.Status = p.GetPromotionStatus(now);
         dto.VariantCount = variantCount ?? (p.Variants?.Count ?? 0);
+        dto.UsedCount = usedCount;
         return dto;
     }
 
-    public static PromotionBaseDto ToPromotionBaseDto(this Promotion p, DateTime? currentTime = null, int? variantCount = null) =>
-        p.PopulatePromotionBase(new PromotionBaseDto(), currentTime, variantCount);
+    public static PromotionBaseDto ToPromotionBaseDto(this Promotion p, DateTime? currentTime = null, int? variantCount = null, int usedCount = 0) =>
+        p.PopulatePromotionBase(new PromotionBaseDto(), currentTime, variantCount, usedCount);
 
-    public static PromotionDetailDto ToPromotionDetailDto(this Promotion p, DateTime? currentTime = null)
+    public static PromotionDetailDto ToPromotionDetailDto(this Promotion p, DateTime? currentTime = null, int usedCount = 0)
     {
-        var detail = p.PopulatePromotionBase(new PromotionDetailDto(), currentTime);
+        var detail = p.PopulatePromotionBase(new PromotionDetailDto(), currentTime, usedCount: usedCount);
         detail.Variants = p.Variants?.Select(v => v.ToPromotionVariantItemDto(p)).ToList() ?? new List<PromotionVariantItemDto>();
         return detail;
     }

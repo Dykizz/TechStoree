@@ -791,10 +791,10 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
                                 ),
                               ],
                               rows: pageItems.map((item) {
-                                final canUpdate = item.isProduct
+                                final canUpdate = item.isPromotionRecord
                                     ? authProvider.can('Promotions.Update')
                                     : authProvider.can('Vouchers.Update');
-                                final canDelete = item.isProduct
+                                final canDelete = item.isPromotionRecord
                                     ? authProvider.can('Promotions.Delete')
                                     : authProvider.can('Vouchers.Delete');
                                 final isToggling = _togglingKeys.contains(item.uniqueKey);
@@ -842,7 +842,9 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
                                             Text(
                                               item.isVoucher
                                                   ? item.title
-                                                  : '${item.promotion?.variantCount ?? 0} biến thể áp dụng',
+                                                  : item.isOrder
+                                                      ? '${item.code ?? ''} • Tự động áp dụng${(item.minOrderValue ?? 0) > 0 ? ' từ ${_currencyFormat.format(item.minOrderValue)}' : ''}'
+                                                      : '${item.code ?? ''} • ${item.promotion?.variantCount ?? 0} biến thể áp dụng',
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
@@ -1029,10 +1031,10 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
     }
 
     final displayItem = _detailCache[selected.uniqueKey] ?? selected;
-    final canUpdate = displayItem.isProduct
+    final canUpdate = displayItem.isPromotionRecord
         ? authProvider.can('Promotions.Update')
         : authProvider.can('Vouchers.Update');
-    final canDelete = displayItem.isProduct
+    final canDelete = displayItem.isPromotionRecord
         ? authProvider.can('Promotions.Delete')
         : authProvider.can('Vouchers.Delete');
 

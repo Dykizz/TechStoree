@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using WebBanHang.Api.Common;
 using WebBanHang.Api.Data;
 using WebBanHang.Api.DTOs.Promotions;
+using WebBanHang.Api.Enums;
 using WebBanHang.Api.Exceptions;
 using WebBanHang.Api.Extensions;
 using WebBanHang.Api.Models;
@@ -49,12 +50,23 @@ public class PromotionService(AppDbContext dbContext) : IPromotionService
                 query = query.Where(p => p.StartDate <= toUtc);
             }
 
-            // 4. Tìm kiếm theo tên hoặc mô tả
+            // 4. Tìm kiếm theo mã khuyến mãi (KM0001), tên hoặc mô tả
             if (!string.IsNullOrWhiteSpace(filter.Search))
             {
                 var search = filter.Search.Trim().ToLower();
-                query = query.Where(p => p.Name.ToLower().Contains(search) || 
-                                        (p.Description != null && p.Description.ToLower().Contains(search)));
+                if (TryParsePromotionCodeSearchId(search, out var searchPromotionId))
+                {
+                    query = query.Where(p =>
+                        p.PromotionId == searchPromotionId ||
+                        p.Name.ToLower().Contains(search) ||
+                        (p.Description != null && p.Description.ToLower().Contains(search)));
+                }
+                else
+                {
+                    query = query.Where(p =>
+                        p.Name.ToLower().Contains(search) ||
+                        (p.Description != null && p.Description.ToLower().Contains(search)));
+                }
             }
 
             // 5. Lọc theo phạm vi áp dụng (PRODUCT | ORDER)
@@ -75,7 +87,25 @@ public class PromotionService(AppDbContext dbContext) : IPromotionService
             })
             .ToListAsync();
 
-        return list.Select(x => x.Promotion.ToPromotionBaseDto(now, x.VariantCount));
+        var orderPromoIds = list
+            .Where(x => string.Equals(x.Promotion.Scope, "ORDER", StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.Promotion.PromotionId)
+            .ToList();
+        var productPromoIds = list
+            .Where(x => !string.Equals(x.Promotion.Scope, "ORDER", StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.Promotion.PromotionId)
+            .ToList();
+
+        var orderPromoCounts = await LoadOrderPromotionUsageCountsAsync(orderPromoIds);
+        var productPromoCounts = await LoadProductPromotionUsageCountsAsync(productPromoIds);
+
+        return list.Select(x =>
+        {
+            var isOrderScope = string.Equals(x.Promotion.Scope, "ORDER", StringComparison.OrdinalIgnoreCase);
+            var countsMap = isOrderScope ? orderPromoCounts : productPromoCounts;
+            var usedCount = countsMap.GetValueOrDefault(x.Promotion.PromotionId, 0);
+            return x.Promotion.ToPromotionBaseDto(now, x.VariantCount, usedCount);
+        });
     }
 
     public async Task<PromotionDetailDto?> GetPromotionByIdAsync(int id)
@@ -87,7 +117,67 @@ public class PromotionService(AppDbContext dbContext) : IPromotionService
             .AsNoTracking()
             .FirstOrDefaultAsync(p => p.PromotionId == id);
 
-        return promotion?.ToPromotionDetailDto();
+        if (promotion == null) return null;
+
+        var isOrderScope = string.Equals(promotion.Scope, "ORDER", StringComparison.OrdinalIgnoreCase);
+        var counts = isOrderScope
+            ? await LoadOrderPromotionUsageCountsAsync([id])
+            : await LoadProductPromotionUsageCountsAsync([id]);
+        var usedCount = counts.GetValueOrDefault(id, 0);
+
+        return promotion.ToPromotionDetailDto(usedCount: usedCount);
+    }
+
+    private async Task<Dictionary<int, int>> LoadOrderPromotionUsageCountsAsync(
+        IReadOnlyCollection<int> orderPromotionIds)
+    {
+        if (orderPromotionIds.Count == 0)
+        {
+            return new Dictionary<int, int>();
+        }
+
+        return await dbContext.Orders
+            .AsNoTracking()
+            .Where(o => o.OrderPromotionId != null
+                     && orderPromotionIds.Contains(o.OrderPromotionId.Value)
+                     && o.OrderStatus != OrderStatus.CANCELLED
+                     && o.OrderStatus != OrderStatus.RETURNED)
+            .GroupBy(o => o.OrderPromotionId!.Value)
+            .Select(g => new { PromoId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.PromoId, x => x.Count);
+    }
+
+    private async Task<Dictionary<int, int>> LoadProductPromotionUsageCountsAsync(
+        IReadOnlyCollection<int> productPromotionIds)
+    {
+        if (productPromotionIds.Count == 0)
+        {
+            return new Dictionary<int, int>();
+        }
+
+        return await dbContext.OrderItems
+            .AsNoTracking()
+            .Where(oi => oi.PromotionId != null
+                      && productPromotionIds.Contains(oi.PromotionId.Value)
+                      && oi.Order.OrderStatus != OrderStatus.CANCELLED
+                      && oi.Order.OrderStatus != OrderStatus.RETURNED)
+            .Select(oi => new { PromoId = oi.PromotionId!.Value, oi.OrderId })
+            .Distinct()
+            .GroupBy(x => x.PromoId)
+            .Select(g => new { PromoId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.PromoId, x => x.Count);
+    }
+
+    private static bool TryParsePromotionCodeSearchId(string normalizedSearch, out int promotionId)
+    {
+        promotionId = 0;
+        if (!normalizedSearch.StartsWith("km", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var numericPart = normalizedSearch[2..].TrimStart('-');
+        return int.TryParse(numericPart, out promotionId) && promotionId > 0;
     }
 
     public async Task<PromotionDetailDto> CreatePromotionAsync(PromotionUpsertRequestDto request)

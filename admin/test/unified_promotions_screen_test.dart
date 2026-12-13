@@ -169,6 +169,11 @@ class _FakePromotionsApiService extends ApiService {
     vouchers.add(saved);
     return ApiResult(success: true, message: 'OK', data: saved);
   }
+
+  @override
+  Future<Promotion?> getPromotionById(int id, {String? token}) async {
+    return promotions.where((p) => p.promotionId == id).firstOrNull;
+  }
 }
 
 Widget _buildTestApp({
@@ -508,6 +513,84 @@ void main() {
         find.descendant(of: find.byType(DataTable), matching: find.text('KM Sản Phẩm 1')),
         findsNothing,
       );
+    },
+  );
+
+  testWidgets(
+    'Order-scope promotion detail shows KM code, min order, usedCount, and hides wallet stats',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final api = _FakePromotionsApiService(
+        initialPromotions: [
+          Promotion(
+            promotionId: 1,
+            name: 'Sale Tai Nghe',
+            scope: 'PRODUCT',
+            discountType: 'PERCENTAGE',
+            discountValue: 10,
+            startDate: DateTime.now().subtract(const Duration(days: 1)),
+            endDate: DateTime.now().add(const Duration(days: 10)),
+            isActive: true,
+            createdAt: DateTime.now().subtract(const Duration(days: 2)),
+            status: 'ACTIVE',
+            variantCount: 3,
+            usedCount: 3,
+          ),
+          Promotion(
+            promotionId: 2,
+            name: 'Giảm 700K Đơn Từ 15 Triệu',
+            scope: 'ORDER',
+            minOrderValue: 15000000,
+            discountType: 'FIXED_AMOUNT',
+            discountValue: 700000,
+            startDate: DateTime.now().subtract(const Duration(days: 1)),
+            endDate: DateTime.now().add(const Duration(days: 10)),
+            isActive: true,
+            createdAt: DateTime.now().subtract(const Duration(days: 1)),
+            status: 'ACTIVE',
+            usedCount: 5,
+          ),
+        ],
+      );
+      final auth = _FakeAuthProvider(
+        permissions: {'Promotions.View', 'Promotions.Update', 'Vouchers.View'},
+      );
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          authProvider: auth,
+          apiService: api,
+          child: const UnifiedPromotionsScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Chọn dòng Hóa đơn -> mở Quick View -> bấm "Chi tiết"
+      await tester.tap(find.text('Giảm 700K Đơn Từ 15 Triệu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chi tiết'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('unified_promotion_detail_dialog')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('unified_promotion_detail_dialog')),
+          matching: find.text('KM0002'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('unified_promotion_detail_dialog')),
+          matching: find.text('5 đơn hàng'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Đã lưu vào ví khách'), findsNothing);
+      expect(find.text('Giới hạn mỗi khách'), findsNothing);
     },
   );
 }

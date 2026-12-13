@@ -88,7 +88,7 @@ class UnifiedPromotionItem {
       kind: p.isOrderScope ? PromotionHubKind.order : PromotionHubKind.product,
       id: p.promotionId,
       title: p.name,
-      code: null,
+      code: p.displayCode,
       discountType: p.discountType,
       discountValue: p.discountValue,
       minOrderValue: p.isOrderScope ? p.minOrderValue : null,
@@ -124,26 +124,8 @@ class UnifiedPromotionItem {
   /// Tạo bản sao cập nhật trạng thái [isActive] tại chỗ mà không làm mất vị trí dòng trên bảng.
   UnifiedPromotionItem copyWithIsActive(bool nextIsActive) {
     if (isPromotionRecord && promotion != null) {
-      final p = promotion!;
       return UnifiedPromotionItem.fromPromotion(
-        Promotion(
-          promotionId: p.promotionId,
-          name: p.name,
-          description: p.description,
-          scope: p.scope,
-          minOrderValue: p.minOrderValue,
-          maxDiscountAmount: p.maxDiscountAmount,
-          discountType: p.discountType,
-          discountValue: p.discountValue,
-          startDate: p.startDate,
-          endDate: p.endDate,
-          isActive: nextIsActive,
-          createdAt: p.createdAt,
-          status: p.status,
-          variantCount: p.variantCount,
-          variants: p.variants,
-          variantIds: p.variantIds,
-        ),
+        promotion!.copyWith(isActive: nextIsActive),
       );
     }
     if (isVoucher && voucher != null) {

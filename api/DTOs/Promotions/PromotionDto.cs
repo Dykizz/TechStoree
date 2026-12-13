@@ -14,6 +14,12 @@ public class PromotionBaseDto
     public int PromotionId { get; set; }
 
     /// <summary>
+    /// Mã khuyến mãi chuẩn hóa dùng để tra cứu và hiển thị trên Admin (VD: KM0001)
+    /// </summary>
+    /// <example>KM0001</example>
+    public string PromotionCode => $"KM{PromotionId:D4}";
+
+    /// <summary>
     /// Tên chương trình khuyến mãi
     /// </summary>
     /// <example>Flash Sale Cuối Tuần</example>
@@ -86,6 +92,12 @@ public class PromotionBaseDto
     /// </summary>
     /// <example>5</example>
     public int VariantCount { get; set; }
+
+    /// <summary>
+    /// Số lượt (đơn hàng hợp lệ) đã áp dụng chương trình khuyến mãi này
+    /// </summary>
+    /// <example>12</example>
+    public int UsedCount { get; set; }
 }
 
 /// <summary>

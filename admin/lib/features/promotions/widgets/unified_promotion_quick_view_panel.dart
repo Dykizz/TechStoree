@@ -118,6 +118,13 @@ class UnifiedPromotionQuickViewPanel extends StatelessWidget {
                       textPrimary: textPrimary,
                       textSecondary: textSecondary,
                     )
+                  else if (item.isOrder)
+                    _buildOrderUsageSection(
+                      subCardBg: subCardBg,
+                      borderColor: borderColor,
+                      textPrimary: textPrimary,
+                      textSecondary: textSecondary,
+                    )
                   else
                     _buildVoucherQuotaSection(
                       isDark: isDark,
@@ -257,12 +264,12 @@ class UnifiedPromotionQuickViewPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (item.isVoucher && (item.code ?? '').isNotEmpty) ...[
+          if ((item.code ?? '').isNotEmpty) ...[
             Row(
               children: [
                 Expanded(
                   child: Text(
-                    item.title,
+                    item.isVoucher ? item.title : item.code!,
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
@@ -313,6 +320,15 @@ class UnifiedPromotionQuickViewPanel extends StatelessWidget {
             textSecondary,
             valueColor: AppColors.primary,
           ),
+          if (item.isProduct) ...[
+            const SizedBox(height: 8),
+            _infoRow(
+              'Đã sử dụng',
+              '${item.promotion?.usedCount ?? 0} đơn hàng',
+              textPrimary,
+              textSecondary,
+            ),
+          ],
           if ((item.minOrderValue ?? 0) > 0) ...[
             const SizedBox(height: 8),
             _infoRow(
@@ -555,6 +571,46 @@ class UnifiedPromotionQuickViewPanel extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildOrderUsageSection({
+    required Color subCardBg,
+    required Color borderColor,
+    required Color textPrimary,
+    required Color textSecondary,
+  }) {
+    final usedCount = item.promotion?.usedCount ?? 0;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: subCardBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor.withValues(alpha: 0.7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Áp dụng khuyến mãi hóa đơn',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: textPrimary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          _infoRow('Đã sử dụng', '$usedCount đơn hàng', textPrimary, textSecondary),
+          const SizedBox(height: 8),
+          _infoRow(
+            'Cơ chế',
+            'Tự động áp dụng khi đủ điều kiện',
+            textPrimary,
+            textSecondary,
+          ),
+        ],
+      ),
     );
   }
 
