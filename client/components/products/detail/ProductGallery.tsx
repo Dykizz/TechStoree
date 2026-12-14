@@ -91,8 +91,14 @@ export default function ProductGallery({
             <button
               type="button"
               className="absolute top-1/2 -translate-y-1/2 left-3 w-[42px] h-[42px] rounded-full bg-white/95 border border-black/10 shadow-[0_4px_14px_rgba(0,0,0,0.12)] flex items-center justify-center text-[#111111] cursor-pointer z-[5] opacity-0 group-hover:opacity-100 hover:bg-white hover:-translate-y-1/2 hover:scale-110 hover:shadow-[0_6px_18px_rgba(0,0,0,0.18)] transition-all duration-200"
-              onClick={onSlidePrev}
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSlidePrev();
+              }}
               title="Ảnh trước"
+              aria-label="Ảnh trước"
             >
               <svg
                 width="20"
@@ -108,8 +114,14 @@ export default function ProductGallery({
             <button
               type="button"
               className="absolute top-1/2 -translate-y-1/2 right-3 w-[42px] h-[42px] rounded-full bg-white/95 border border-black/10 shadow-[0_4px_14px_rgba(0,0,0,0.12)] flex items-center justify-center text-[#111111] cursor-pointer z-[5] opacity-0 group-hover:opacity-100 hover:bg-white hover:-translate-y-1/2 hover:scale-110 hover:shadow-[0_6px_18px_rgba(0,0,0,0.18)] transition-all duration-200"
-              onClick={onSlideNext}
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSlideNext();
+              }}
               title="Ảnh tiếp theo"
+              aria-label="Ảnh tiếp theo"
             >
               <svg
                 width="20"
@@ -128,6 +140,8 @@ export default function ProductGallery({
         {images.length > 1 && (
           <div
             className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 bg-[#0f172a]/55 backdrop-blur-md px-3 py-1.5 rounded-[20px] z-[4] shadow-[0_2px_10px_rgba(0,0,0,0.15)]"
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
             {images.map((_, i) => (
