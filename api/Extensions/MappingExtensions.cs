@@ -355,6 +355,7 @@ public static class MappingExtensions
             ProductId = item.Variant?.ProductId ?? 0,
             ProductName = item.Variant?.Product?.ProductName ?? string.Empty,
             VariantName = item.Variant?.VariantName ?? string.Empty,
+            ImageUrl = item.Variant?.GetDisplayImageUrl(),
             ImportPrice = item.ImportPrice,
             Quantity = item.Quantity
         };

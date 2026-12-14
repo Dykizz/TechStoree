@@ -6,6 +6,7 @@ import '../../../core/constants/app_tokens.dart';
 import '../../../core/models/purchase_order.dart';
 import '../../../core/providers/theme_provider.dart';
 import '../../../core/widgets/app_button.dart';
+import 'purchase_order_item_thumbnail.dart';
 import 'purchase_order_status_badge.dart';
 
 /// Khung xem nhanh thông tin phiếu nhập hàng (Adaptive Master-Detail Panel).
@@ -361,19 +362,10 @@ class PurchaseOrderQuickViewPanel extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF0F172A) : Colors.white,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: borderColor, width: 0.8),
-                  ),
-                  child: const Icon(
-                    Icons.devices_other_rounded,
-                    size: 17,
-                    color: AppColors.primary,
-                  ),
+                PurchaseOrderItemThumbnail(
+                  imageUrl: item.imageUrl,
+                  isDark: isDark,
+                  borderColor: borderColor,
                 ),
                 const SizedBox(width: 10),
                 Expanded(

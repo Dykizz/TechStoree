@@ -9,6 +9,7 @@ import '../../../core/providers/theme_provider.dart';
 import '../../../core/utils/app_date_formatter.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/data_table_container.dart';
+import '../widgets/purchase_order_item_thumbnail.dart';
 import '../widgets/purchase_order_status_badge.dart';
 
 /// Hộp thoại xem chi tiết đầy đủ phiếu nhập hàng và danh sách biến thể nhập kho.
@@ -37,6 +38,8 @@ class PurchaseOrderDetailDialog extends StatelessWidget {
         isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
     final textSecondary =
         isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final borderColor =
+        isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder;
     final po = purchaseOrder;
 
     return AlertDialog(
@@ -175,8 +178,8 @@ class PurchaseOrderDetailDialog extends StatelessWidget {
                   columnSpacing: 14,
                   horizontalMargin: 12,
                   headingRowHeight: 36,
-                  dataRowMinHeight: 40,
-                  dataRowMaxHeight: 44,
+                  dataRowMinHeight: 48,
+                  dataRowMaxHeight: 56,
                   columns: const [
                     DataColumn(
                       label: Text(
@@ -228,15 +231,32 @@ class PurchaseOrderDetailDialog extends StatelessWidget {
                     return DataRow(
                       cells: [
                         DataCell(
-                          Text(
-                            item.productName.isNotEmpty
-                                ? item.productName
-                                : item.fullName,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: textPrimary,
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              PurchaseOrderItemThumbnail(
+                                imageUrl: item.imageUrl,
+                                isDark: isDark,
+                                borderColor: borderColor,
+                                size: 36,
+                              ),
+                              const SizedBox(width: 10),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 260),
+                                child: Text(
+                                  item.productName.isNotEmpty
+                                      ? item.productName
+                                      : item.fullName,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         DataCell(

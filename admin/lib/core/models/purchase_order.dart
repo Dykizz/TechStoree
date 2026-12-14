@@ -6,6 +6,7 @@ class PurchaseOrderItem {
   final int? productId;
   final String productName;
   final String variantName;
+  final String? imageUrl;
   final double importPrice;
   final int quantity;
 
@@ -15,6 +16,7 @@ class PurchaseOrderItem {
     this.productId,
     this.productName = '',
     this.variantName = '',
+    this.imageUrl,
     required this.importPrice,
     required this.quantity,
   });
@@ -30,12 +32,15 @@ class PurchaseOrderItem {
   }
 
   factory PurchaseOrderItem.fromJson(Map<String, dynamic> json) {
+    final rawImage = json['imageUrl'] ?? json['image_url'];
+    final parsedImage = rawImage?.toString().trim();
     return PurchaseOrderItem(
       poItemId: JsonParseHelper.parseNullableInt(json['poItemId'] ?? json['id']),
       variantId: JsonParseHelper.parseInt(json['variantId'] ?? json['variant_id'], 0),
       productId: JsonParseHelper.parseNullableInt(json['productId'] ?? json['product_id']),
       productName: json['productName']?.toString() ?? '',
       variantName: json['variantName']?.toString() ?? '',
+      imageUrl: parsedImage != null && parsedImage.isNotEmpty ? parsedImage : null,
       importPrice: JsonParseHelper.parseDouble(json['importPrice'] ?? json['price']),
       quantity: JsonParseHelper.parseInt(json['quantity'], 1),
     );

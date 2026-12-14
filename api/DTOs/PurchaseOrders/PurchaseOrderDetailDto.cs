@@ -51,6 +51,11 @@ public class PurchaseOrderItemDto
             : $"{ProductName} ({VariantName})";
 
     /// <summary>
+    /// URL hình ảnh hiển thị của biến thể hoặc sản phẩm cha
+    /// </summary>
+    public string? ImageUrl { get; set; }
+
+    /// <summary>
     /// Đơn giá nhập của biến thể tại thời điểm lập phiếu (VNĐ)
     /// </summary>
     /// <example>18500000</example>
