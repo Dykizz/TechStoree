@@ -143,6 +143,9 @@ function CheckoutContent() {
   );
   const [orderError, setOrderError] = useState<string>("");
   const [buyNowQty, setBuyNowQty] = useState<number>(initialBuyNowQty);
+  const [buyNowQtyInput, setBuyNowQtyInput] = useState<string>(
+    String(initialBuyNowQty),
+  );
   const [serverVoucherCode, setServerVoucherCode] = useState<string>(
     () => (useServerPreview ? voucherParam : "")
   );
@@ -163,6 +166,7 @@ function CheckoutContent() {
   ) {
     setPrevBuyNowParams({ rawVariantId, initialBuyNowQty });
     setBuyNowQty(initialBuyNowQty);
+    setBuyNowQtyInput(String(initialBuyNowQty));
   }
 
   // Tải tạm tính trực tiếp từ server khi Mua ngay hoặc chọn một phần Giỏ hàng
@@ -423,14 +427,25 @@ function CheckoutContent() {
     setVoucherError("");
   };
 
-  const handleBuyNowQtyChange = (nextQty: number) => {
-    const clamped = Math.max(1, nextQty);
+  const handleBuyNowQtyChange = (nextQty: number, maxStock?: number) => {
+    const upperBound = maxStock && maxStock > 0 ? maxStock : nextQty;
+    const clamped = Math.max(1, Math.min(nextQty, upperBound));
     setBuyNowQty(clamped);
+    setBuyNowQtyInput(String(clamped));
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       params.set("qty", String(clamped));
       window.history.replaceState(null, "", `/checkout?${params.toString()}`);
     }
+  };
+
+  const commitBuyNowQty = (maxStock: number) => {
+    const parsed = Number.parseInt(buyNowQtyInput, 10);
+    if (!Number.isFinite(parsed)) {
+      setBuyNowQtyInput(String(buyNowQty));
+      return;
+    }
+    handleBuyNowQtyChange(parsed, maxStock);
   };
 
   // Auto-fill logged in user info
@@ -984,25 +999,50 @@ function CheckoutContent() {
                         {formatPrice(it.totalPrice)}
                       </span>
                       {isBuyNow && (
-                        <div className="inline-flex items-center border border-[#d5d5d5] rounded-md overflow-hidden bg-white">
+                        <div className="inline-flex items-center border border-[#d5d5d5] focus-within:border-[#8c8c94] rounded-md overflow-hidden bg-white transition-colors">
                           <button
                             type="button"
                             disabled={loadingPreview || buyNowQty <= 1}
-                            onClick={() => handleBuyNowQtyChange(buyNowQty - 1)}
+                            onClick={() =>
+                              handleBuyNowQtyChange(buyNowQty - 1, it.stockQuantity)
+                            }
                             aria-label="Giảm số lượng"
-                            className="w-6 h-6 flex items-center justify-center border-none bg-transparent text-ink text-xs cursor-pointer hover:enabled:bg-[#f5f5f7] disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="w-6 h-6 flex items-center justify-center border-none bg-transparent text-ink text-xs cursor-pointer hover:enabled:bg-[#f5f5f7] disabled:opacity-40 disabled:cursor-not-allowed focus-visible:!outline-none"
                           >
                             -
                           </button>
-                          <span className="w-7 text-center text-xs font-semibold tabular-nums">
-                            {buyNowQty}
-                          </span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label="Số lượng sản phẩm"
+                            disabled={loadingPreview || isSubmitting}
+                            value={buyNowQtyInput}
+                            onFocus={(e) => e.currentTarget.select()}
+                            onChange={(e) =>
+                              setBuyNowQtyInput(e.target.value.replace(/\D/g, ""))
+                            }
+                            onBlur={() => commitBuyNowQty(it.stockQuantity)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                commitBuyNowQty(it.stockQuantity);
+                                e.currentTarget.blur();
+                              } else if (e.key === "Escape") {
+                                e.preventDefault();
+                                setBuyNowQtyInput(String(buyNowQty));
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            className="w-10 h-6 px-1 text-center text-xs font-semibold tabular-nums text-ink border-y-0 border-x border-[#e5e5e7] bg-transparent outline-none focus:outline-none focus-visible:!outline-none focus:bg-[#f7f7f9] disabled:opacity-50"
+                          />
                           <button
                             type="button"
                             disabled={loadingPreview || buyNowQty >= it.stockQuantity}
-                            onClick={() => handleBuyNowQtyChange(buyNowQty + 1)}
+                            onClick={() =>
+                              handleBuyNowQtyChange(buyNowQty + 1, it.stockQuantity)
+                            }
                             aria-label="Tăng số lượng"
-                            className="w-6 h-6 flex items-center justify-center border-none bg-transparent text-ink text-xs cursor-pointer hover:enabled:bg-[#f5f5f7] disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="w-6 h-6 flex items-center justify-center border-none bg-transparent text-ink text-xs cursor-pointer hover:enabled:bg-[#f5f5f7] disabled:opacity-40 disabled:cursor-not-allowed focus-visible:!outline-none"
                           >
                             +
                           </button>
