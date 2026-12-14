@@ -222,7 +222,7 @@ export default function ProductCard({ product }: ProductCardProps) {
             src={product.imageUrl}
             alt={product.productName}
             fill
-            className="object-contain p-5 transition-transform duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)] text-transparent group-hover:scale-105"
+            className="object-contain p-2.5 mix-blend-multiply transition-transform duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)] text-transparent group-hover:scale-105"
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
             onError={() => setImageError(true)}
           />
