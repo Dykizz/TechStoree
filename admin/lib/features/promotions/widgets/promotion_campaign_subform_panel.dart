@@ -3,12 +3,13 @@ import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/models/promotion_campaign.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_select.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../models/unified_promotion_item.dart';
 
 /// Subform bên phải trong bố cục Main–Subform 2 cấp:
 /// Hiển thị thông tin Đợt khuyến mãi cha và 3 tab con (Sản phẩm | Hóa đơn | Voucher).
-class PromotionCampaignSubformPanel extends StatelessWidget {
+class PromotionCampaignSubformPanel extends StatefulWidget {
   final PromotionCampaign campaign;
   final PromotionHubKind activeTab;
   final bool isLoadingDetail;
@@ -55,6 +56,72 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
   });
 
   @override
+  State<PromotionCampaignSubformPanel> createState() =>
+      _PromotionCampaignSubformPanelState();
+}
+
+class _PromotionCampaignSubformPanelState
+    extends State<PromotionCampaignSubformPanel> {
+  final TextEditingController _childSearchCtrl = TextEditingController();
+  String _childSearchQuery = '';
+  String _childStatusFilter = 'ALL';
+
+  @override
+  void didUpdateWidget(covariant PromotionCampaignSubformPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.campaign.campaignId != oldWidget.campaign.campaignId ||
+        widget.activeTab != oldWidget.activeTab) {
+      if (_childSearchQuery.isNotEmpty || _childStatusFilter != 'ALL') {
+        _childSearchCtrl.clear();
+        _childSearchQuery = '';
+        _childStatusFilter = 'ALL';
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _childSearchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _resetChildFilters() {
+    _childSearchCtrl.clear();
+    setState(() {
+      _childSearchQuery = '';
+      _childStatusFilter = 'ALL';
+    });
+  }
+
+  String get _childSearchHint {
+    switch (widget.activeTab) {
+      case PromotionHubKind.product:
+        return 'Tìm mã (SP0001), tên khuyến mãi...';
+      case PromotionHubKind.order:
+        return 'Tìm mã (HD0001), tên khuyến mãi hóa đơn...';
+      case PromotionHubKind.voucher:
+        return 'Tìm mã voucher, tiêu đề ưu đãi...';
+    }
+  }
+
+  bool _matchesChildFilter(_CompactChildRow row) {
+    if (_childStatusFilter != 'ALL' &&
+        row.item.effectiveStatus != _childStatusFilter) {
+      return false;
+    }
+    final q = _childSearchQuery.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    final desc = (row.item.promotion?.description ??
+            row.item.orderPromotion?.description ??
+            row.item.voucher?.description ??
+            '')
+        .toLowerCase();
+    return row.codeLabel.toLowerCase().contains(q) ||
+        row.title.toLowerCase().contains(q) ||
+        desc.contains(q);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = isDark ? AppColors.darkCard : Colors.white;
@@ -74,6 +141,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
       decimalDigits: 0,
     );
 
+    final campaign = widget.campaign;
     final effectiveStatus =
         !campaign.isActive ? 'INACTIVE' : campaign.status.toUpperCase();
 
@@ -133,7 +201,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
                       tooltip: 'Đóng (ESC)',
                       padding: const EdgeInsets.all(4),
                       constraints: const BoxConstraints(),
-                      onPressed: onClose,
+                      onPressed: widget.onClose,
                       icon: Icon(Icons.close_rounded, color: textSecondary, size: 18),
                     ),
                   ],
@@ -170,7 +238,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (canManagePromotions) ...[
+                    if (widget.canManagePromotions) ...[
                       Tooltip(
                         message: 'Sửa đợt',
                         child: IconButton(
@@ -178,7 +246,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
                           icon: Icon(Icons.edit_outlined, size: 16, color: textSecondary),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                          onPressed: onEditCampaign,
+                          onPressed: widget.onEditCampaign,
                         ),
                       ),
                       const SizedBox(width: 2),
@@ -186,7 +254,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
                         message: campaign.isActive ? 'Tạm dừng đợt' : 'Kích hoạt đợt',
                         child: IconButton(
                           key: const ValueKey('subform_toggle_campaign_btn'),
-                          icon: isTogglingCampaign
+                          icon: widget.isTogglingCampaign
                               ? const SizedBox(
                                   width: 14,
                                   height: 14,
@@ -203,7 +271,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
                                 ),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                          onPressed: isTogglingCampaign ? null : onToggleCampaignActive,
+                          onPressed: widget.isTogglingCampaign ? null : widget.onToggleCampaignActive,
                         ),
                       ),
                       if (campaign.productPromotions.isEmpty &&
@@ -221,7 +289,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
                             ),
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                            onPressed: onDeleteCampaign,
+                            onPressed: widget.onDeleteCampaign,
                           ),
                         ),
                       ],
@@ -245,47 +313,47 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
-                        if (canManagePromotions) ...[
+                        if (widget.canManagePromotions) ...[
                           _ChildTabChip(
                             key: const ValueKey('subform_tab_product'),
                             label: 'Sản phẩm',
                             count: campaign.productPromotions.length,
-                            selected: activeTab == PromotionHubKind.product,
+                            selected: widget.activeTab == PromotionHubKind.product,
                             accentColor: AppColors.primary,
-                            onTap: () => onTabChanged(PromotionHubKind.product),
+                            onTap: () => widget.onTabChanged(PromotionHubKind.product),
                           ),
                           const SizedBox(width: 6),
                           _ChildTabChip(
                             key: const ValueKey('subform_tab_order'),
                             label: 'Hóa đơn',
                             count: campaign.orderPromotions.length,
-                            selected: activeTab == PromotionHubKind.order,
+                            selected: widget.activeTab == PromotionHubKind.order,
                             accentColor: const Color(0xFF059669),
-                            onTap: () => onTabChanged(PromotionHubKind.order),
+                            onTap: () => widget.onTabChanged(PromotionHubKind.order),
                           ),
                           const SizedBox(width: 6),
                         ],
-                        if (canManageVouchers)
+                        if (widget.canManageVouchers)
                           _ChildTabChip(
                             key: const ValueKey('subform_tab_voucher'),
                             label: 'Voucher',
                             count: campaign.vouchers.length,
-                            selected: activeTab == PromotionHubKind.voucher,
+                            selected: widget.activeTab == PromotionHubKind.voucher,
                             accentColor: const Color(0xFF7C3AED),
-                            onTap: () => onTabChanged(PromotionHubKind.voucher),
+                            onTap: () => widget.onTabChanged(PromotionHubKind.voucher),
                           ),
                       ],
                     ),
                   ),
                 ),
-                if (canCreateAnyChild) ...[
+                if (widget.canCreateAnyChild) ...[
                   const SizedBox(width: 8),
                   AppButton(
                     key: const ValueKey('subform_add_child_btn'),
                     label: 'Thêm',
                     icon: Icons.add_rounded,
                     variant: AppButtonVariant.primary,
-                    onPressed: () => onAddChild(activeTab),
+                    onPressed: () => widget.onAddChild(widget.activeTab),
                   ),
                 ],
               ],
@@ -299,6 +367,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
             child: _buildBody(
               context: context,
               isDark: isDark,
+              cardBg: cardBg,
               surfaceBg: surfaceBg,
               borderColor: borderColor,
               textPrimary: textPrimary,
@@ -314,13 +383,14 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
   Widget _buildBody({
     required BuildContext context,
     required bool isDark,
+    required Color cardBg,
     required Color surfaceBg,
     required Color borderColor,
     required Color textPrimary,
     required Color textSecondary,
     required NumberFormat currencyFmt,
   }) {
-    if (isLoadingDetail) {
+    if (widget.isLoadingDetail) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(32),
@@ -329,7 +399,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
       );
     }
 
-    if (errorMessage != null) {
+    if (widget.errorMessage != null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -339,7 +409,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
               const Icon(Icons.error_outline_rounded, size: 36, color: AppColors.danger),
               const SizedBox(height: 8),
               Text(
-                errorMessage!,
+                widget.errorMessage!,
                 textAlign: TextAlign.center,
                 style: TextStyle(color: textPrimary, fontSize: 13),
               ),
@@ -347,7 +417,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
               AppButton(
                 label: 'Thử lại',
                 icon: Icons.refresh_rounded,
-                onPressed: onRetryLoad,
+                onPressed: widget.onRetryLoad,
               ),
             ],
           ),
@@ -357,6 +427,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
 
     return _buildCompactChildList(
       isDark: isDark,
+      cardBg: cardBg,
       surfaceBg: surfaceBg,
       borderColor: borderColor,
       textPrimary: textPrimary,
@@ -367,16 +438,18 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
 
   Widget _buildCompactChildList({
     required bool isDark,
+    required Color cardBg,
     required Color surfaceBg,
     required Color borderColor,
     required Color textPrimary,
     required Color textSecondary,
     required NumberFormat currencyFmt,
   }) {
+    final campaign = widget.campaign;
     late final List<_CompactChildRow> rows;
     late final String emptyMessage;
 
-    if (activeTab == PromotionHubKind.product) {
+    if (widget.activeTab == PromotionHubKind.product) {
       emptyMessage = 'Đợt này chưa có khuyến mãi sản phẩm nào.';
       rows = campaign.productPromotions.map((p) {
         final item = UnifiedPromotionItem.fromPromotion(p);
@@ -387,10 +460,10 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
           title: p.name,
           discountLabel: item.formattedDiscount(currencyFmt),
           summaryLine: '${p.variantCount} sản phẩm áp dụng • Đã dùng ${p.usedCount} lượt',
-          canManage: canManagePromotions,
+          canManage: widget.canManagePromotions,
         );
       }).toList();
-    } else if (activeTab == PromotionHubKind.order) {
+    } else if (widget.activeTab == PromotionHubKind.order) {
       emptyMessage = 'Đợt này chưa có khuyến mãi hóa đơn tự động nào.';
       rows = campaign.orderPromotions.map((op) {
         final item = UnifiedPromotionItem.fromOrderPromotion(op);
@@ -407,7 +480,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
           title: op.name,
           discountLabel: item.formattedDiscount(currencyFmt),
           summaryLine: '$minOrderText$maxCap • Đã dùng ${op.usedCount} lượt',
-          canManage: canManagePromotions,
+          canManage: widget.canManagePromotions,
         );
       }).toList();
     } else {
@@ -427,7 +500,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
           title: v.title,
           discountLabel: item.formattedDiscount(currencyFmt),
           summaryLine: '$minText$usageText',
-          canManage: canManageVouchers,
+          canManage: widget.canManageVouchers,
         );
       }).toList();
     }
@@ -436,98 +509,250 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
       return _buildEmptyChildState(emptyMessage, textSecondary);
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(12),
-      itemCount: rows.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final row = rows[index];
-        return Material(
-          color: surfaceBg,
-          borderRadius: BorderRadius.circular(10),
-          child: InkWell(
-            onTap: () => onViewChildDetail(row.item),
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: borderColor),
+    final filteredRows = rows.where(_matchesChildFilter).toList();
+    final hasActiveFilter =
+        _childSearchQuery.trim().isNotEmpty || _childStatusFilter != 'ALL';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 36,
+                  child: TextField(
+                    key: const ValueKey('subform_child_search_field'),
+                    controller: _childSearchCtrl,
+                    style: TextStyle(fontSize: 12.5, color: textPrimary),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: _childSearchHint,
+                      hintStyle: TextStyle(
+                        fontSize: 12.5,
+                        color: textSecondary.withValues(alpha: 0.7),
+                      ),
+                      prefixIcon: Icon(
+                        Icons.search_rounded,
+                        size: 16,
+                        color: textSecondary,
+                      ),
+                      prefixIconConstraints: const BoxConstraints(
+                        minWidth: 34,
+                        minHeight: 34,
+                      ),
+                      suffixIcon: _childSearchQuery.isNotEmpty
+                          ? IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 28,
+                                minHeight: 28,
+                              ),
+                              icon: const Icon(Icons.clear, size: 15),
+                              onPressed: () {
+                                _childSearchCtrl.clear();
+                                setState(() => _childSearchQuery = '');
+                              },
+                            )
+                          : null,
+                      filled: true,
+                      fillColor: surfaceBg,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: borderColor),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: borderColor),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: AppColors.primary),
+                      ),
+                    ),
+                    onChanged: (val) => setState(() => _childSearchQuery = val),
+                  ),
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: row.accentColor.withValues(
-                            alpha: isDark ? 0.22 : 0.1,
-                          ),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: Text(
-                          row.codeLabel,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: row.accentColor,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          row.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: textPrimary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        row.discountLabel,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: row.accentColor,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      _CampaignStatusBadge(status: row.item.effectiveStatus),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          row.summaryLine,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: textSecondary,
-                          ),
-                        ),
-                      ),
-                      _buildChildActions(row.item, row.canManage),
-                    ],
-                  ),
-                ],
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 148,
+                child: AppSelect<String>(
+                  key: const ValueKey('subform_child_status_select'),
+                  value: _childStatusFilter,
+                  groupLabel: 'Trạng thái',
+                  placeholder: 'Tất cả',
+                  height: 36,
+                  isPill: false,
+                  options: const [
+                    AppSelectOption(value: 'ALL', label: 'Tất cả trạng thái'),
+                    AppSelectOption(value: 'ACTIVE', label: 'Đang diễn ra'),
+                    AppSelectOption(value: 'UPCOMING', label: 'Sắp diễn ra'),
+                    AppSelectOption(value: 'INACTIVE', label: 'Tạm dừng'),
+                    AppSelectOption(value: 'EXPIRED', label: 'Đã kết thúc'),
+                  ],
+                  onChanged: (val) => setState(() => _childStatusFilter = val),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (hasActiveFilter)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 2, 14, 2),
+            child: Text(
+              'Tìm thấy ${filteredRows.length}/${rows.length} ưu đãi',
+              style: TextStyle(
+                fontSize: 11,
+                color: textSecondary,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
-        );
-      },
+        Expanded(
+          child: filteredRows.isEmpty
+              ? _buildNoMatchChildState(cardBg, textSecondary)
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                  itemCount: filteredRows.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    final row = filteredRows[index];
+                    return Material(
+                      color: surfaceBg,
+                      borderRadius: BorderRadius.circular(10),
+                      child: InkWell(
+                        onTap: () => widget.onViewChildDetail(row.item),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: borderColor),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: row.accentColor.withValues(
+                                        alpha: isDark ? 0.22 : 0.1,
+                                      ),
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    child: Text(
+                                      row.codeLabel,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: row.accentColor,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      row.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    row.discountLabel,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: row.accentColor,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _CampaignStatusBadge(
+                                    status: row.item.effectiveStatus,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      row.summaryLine,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                  _buildChildActions(row.item, row.canManage),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNoMatchChildState(Color cardBg, Color textSecondary) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.search_off_rounded,
+              size: 36,
+              color: textSecondary.withValues(alpha: 0.5),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Không tìm thấy ưu đãi nào phù hợp.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                color: textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 10),
+            AppButton(
+              label: 'Xóa bộ lọc',
+              icon: Icons.filter_alt_off_outlined,
+              variant: AppButtonVariant.secondary,
+              onPressed: _resetChildFilters,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -566,7 +791,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
     if (!canManage) {
       return const SizedBox.shrink();
     }
-    final isToggling = togglingChildKeys.contains(item.uniqueKey);
+    final isToggling = widget.togglingChildKeys.contains(item.uniqueKey);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -580,7 +805,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
             ),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            onPressed: () => onEditChild(item),
+            onPressed: () => widget.onEditChild(item),
           ),
         ),
         const SizedBox(width: 4),
@@ -604,7 +829,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
                   ),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            onPressed: isToggling ? null : () => onToggleChildActive(item),
+            onPressed: isToggling ? null : () => widget.onToggleChildActive(item),
           ),
         ),
         const SizedBox(width: 4),
@@ -618,7 +843,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
             ),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            onPressed: () => onDeleteChild(item),
+            onPressed: () => widget.onDeleteChild(item),
           ),
         ),
       ],
