@@ -33,7 +33,7 @@ export default function SiteChrome({
         <div
           role="alert"
           aria-live="assertive"
-          className="fixed top-[84px] right-6 max-md:top-[72px] max-md:right-4 max-md:left-4 z-[120] w-full max-w-[400px] max-md:max-w-none bg-white border border-[#f5c2c7] rounded-2xl shadow-[0_14px_36px_rgba(0,0,0,0.12)] p-4 flex items-start gap-3 animate-[popoverFadeIn_0.2s_ease-out]"
+          className="fixed top-[74px] right-6 max-md:top-[66px] max-md:right-4 max-md:left-4 z-[120] w-full max-w-[400px] max-md:max-w-none bg-white border border-[#f5c2c7] rounded-2xl shadow-[0_14px_36px_rgba(0,0,0,0.12)] p-4 flex items-start gap-3 animate-[popoverFadeIn_0.2s_ease-out]"
         >
           <span
             className="w-9 h-9 rounded-xl bg-[#fff5f5] text-brand flex items-center justify-center shrink-0"

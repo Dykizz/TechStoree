@@ -12,6 +12,7 @@ import {
 import { formatPrice } from "@/lib/products-client";
 import type { Order } from "@/lib/types/order";
 import CancelOrderModal from "@/components/orders/CancelOrderModal";
+import { ToastContainer, useToast } from "@/components/ui/Toast";
 
 const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   PENDING: { label: "Chờ xác nhận", cls: "bg-[#fef3c7] text-[#92400e] border-[#fde68a]" },
@@ -47,6 +48,7 @@ export default function OrderDetailPage() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const { toasts, showToast, dismissToast } = useToast();
 
   const loadOrder = async () => {
     if (!id) return;
@@ -85,9 +87,17 @@ export default function OrderDetailPage() {
       await cancelOrderApi(order.orderId, reason);
       setCancelModalOpen(false);
       await loadOrder();
+      showToast({
+        type: "success",
+        message: `Đã hủy đơn hàng ${order.orderCode} thành công.`,
+      });
     } catch (e) {
       setCancelModalOpen(false);
-      window.alert(e instanceof Error ? e.message : "Không thể hủy đơn hàng.");
+      showToast({
+        type: "error",
+        message: e instanceof Error ? e.message : "Không thể hủy đơn hàng.",
+        duration: 5000,
+      });
     } finally {
       setCancelling(false);
     }
@@ -136,6 +146,11 @@ export default function OrderDetailPage() {
       void navigator.clipboard.writeText(order.orderCode);
     }
     setCopied(true);
+    showToast({
+      type: "info",
+      message: `Đã sao chép mã đơn ${order.orderCode}`,
+      duration: 2500,
+    });
     setTimeout(() => setCopied(false), 1800);
   };
 
@@ -346,6 +361,8 @@ export default function OrderDetailPage() {
         onClose={() => setCancelModalOpen(false)}
         onConfirm={(reason) => void handleConfirmCancel(reason)}
       />
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </main>
   );
 }

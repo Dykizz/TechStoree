@@ -7,6 +7,7 @@ import ReviewCard, { reviewDate } from "../../components/reviews/ReviewCard";
 import ReviewComposer from "../../components/reviews/ReviewComposer";
 import ReviewThumbnail from "../../components/reviews/ReviewThumbnail";
 import Pagination from "../../components/ui/Pagination";
+import { ToastContainer, useToast } from "../../components/ui/Toast";
 import {
   canEditReview,
   reviewRequest,
@@ -20,7 +21,6 @@ import {
   ArrowLeftIcon,
   ArrowUpRightIcon,
   CalendarIcon,
-  CheckCircleIcon,
   EditIcon,
   ShoppingBagIcon,
   StarIcon,
@@ -44,11 +44,11 @@ export default function ReviewsClient() {
   const [result, setResult] = useState<{ key: string; lists: Lists } | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [notice, setNotice] = useState("");
   const [composer, setComposer] = useState<{
     item?: PendingReviewItem;
     review?: MyReview;
   } | null>(null);
+  const { toasts, showToast, dismissToast } = useToast();
   const key = `${userId}:${tab}:${page}:${target}:${attempt}`;
 
   useEffect(() => {
@@ -136,10 +136,12 @@ export default function ReviewsClient() {
   }
 
   function saved(review: MyReview) {
+    const isEdit = Boolean(composer?.review);
     setComposer(null);
-    setNotice(
-      `Đã ${composer?.review ? "cập nhật" : "gửi"} đánh giá cho ${review.productName}.`,
-    );
+    showToast({
+      type: "success",
+      message: `Đã ${isEdit ? "cập nhật" : "gửi"} đánh giá cho ${review.productName}.`,
+    });
     setError("");
     setAttempt((value) => value + 1);
     router.replace(`/reviews?tab=reviewed&orderItem=${review.orderItemId}`, {
@@ -253,13 +255,6 @@ export default function ReviewsClient() {
         </div>
 
         <div className={styles.feed}>
-          {notice && (
-            <div className={styles.noticeCard} role="status">
-              <CheckCircleIcon className={styles.btnIcon} />
-              <span>{notice}</span>
-            </div>
-          )}
-
           {!!target && (
             <div className={styles.targetBanner}>
               <span>Đang xem sản phẩm từ đơn hàng bạn đã chọn.</span>
@@ -434,6 +429,8 @@ export default function ReviewsClient() {
           />
         )}
       </div>
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </main>
   );
 }

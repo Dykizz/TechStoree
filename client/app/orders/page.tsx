@@ -19,6 +19,7 @@ import { formatPrice } from "@/lib/products-client";
 import { OrderReviewProvider } from "@/components/reviews/OrderReviewActions";
 import Pagination from "@/components/ui/Pagination";
 import { ArrowRightIcon } from "@/components/ui/icons";
+import { ToastContainer, useToast } from "@/components/ui/Toast";
 import OrderFilterBar from "@/components/orders/OrderFilterBar";
 import OrderCard from "@/components/orders/OrderCard";
 import CancelOrderModal from "@/components/orders/CancelOrderModal";
@@ -35,11 +36,9 @@ function OrdersContent() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [page, setPage] = useState(1);
-  const [notice, setNotice] = useState("");
   const [actionId, setActionId] = useState("");
-  const [actionError, setActionError] = useState("");
-  const [copyToast, setCopyToast] = useState("");
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
+  const { toasts, showToast, dismissToast } = useToast();
 
   const handleResetFilters = () => {
     setSortBy("created_desc");
@@ -110,9 +109,9 @@ function OrdersContent() {
 
   const orders = ordersData?.orders || [];
   const totalPages = ordersData?.totalPages || 1;
-  const error =
-    actionError ||
-    (queryError ? (queryError as Error).message || "Không thể tải đơn hàng." : "");
+  const loadError = queryError
+    ? (queryError as Error).message || "Không thể tải đơn hàng."
+    : "";
 
   // Bắn thông báo nếu có cập nhật trạng thái đơn
   useEffect(() => {
@@ -128,7 +127,6 @@ function OrdersContent() {
   const { mutate: cancelOrder, isPending: isCancelling } = useCancelOrder();
 
   const handleCancelOrder = (order: Order) => {
-    setActionError("");
     setCancelTarget(order);
   };
 
@@ -141,13 +139,19 @@ function OrdersContent() {
       { orderId: order.orderId, reason },
       {
         onSuccess: () => {
-          setNotice(`Đã hủy đơn hàng ${order.orderCode} thành công.`);
-          setActionError("");
+          showToast({
+            type: "success",
+            message: `Đã hủy đơn hàng ${order.orderCode} thành công.`,
+          });
           setActionId("");
           setCancelTarget(null);
         },
         onError: (e) => {
-          setActionError(e.message || "Có lỗi khi hủy đơn hàng.");
+          showToast({
+            type: "error",
+            message: e.message || "Có lỗi khi hủy đơn hàng.",
+            duration: 5000,
+          });
           setActionId("");
           setCancelTarget(null);
         },
@@ -179,11 +183,19 @@ function OrdersContent() {
         true
       );
       if (ok) {
-        setNotice(`Đã thêm "${item.productName}" vào giỏ hàng.`);
-        setActionError("");
+        showToast({
+          type: "success",
+          message: `Đã thêm "${item.productName}" vào giỏ hàng.`,
+          actionLabel: "Xem giỏ hàng",
+          actionHref: "/cart",
+        });
       }
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : "Không thể mua lại sản phẩm.");
+      showToast({
+        type: "error",
+        message: e instanceof Error ? e.message : "Không thể mua lại sản phẩm.",
+        duration: 5000,
+      });
     } finally {
       setActionId("");
     }
@@ -266,23 +278,22 @@ function OrdersContent() {
           onResetFilters={handleResetFilters}
         />
 
-        {notice && (
-          <p role="status" className="p-4 my-5 rounded-[10px] bg-[#eef8f1] text-[#205e39]">
-            {notice}
-          </p>
-        )}
-        {error && (
-          <div role="alert" className="p-4 my-5 rounded-[10px] bg-[#fff0f1] text-[#8b1926] [&>p]:m-0 [&>button]:mt-2 [&>button]:px-3 [&>button]:py-1.5 [&>button]:bg-white [&>button]:border [&>button]:border-[#fecdd3] [&>button]:rounded-md [&>button]:cursor-pointer">
-            <p>{error}</p>
-            <button onClick={() => { setActionError(""); void refetch(); }}>Thử lại</button>
-          </div>
-        )}
-
         {loading ? (
           <div role="status" className="bg-white border border-[#ebebeb] rounded-[14px] p-10 sm:p-[60px_24px] text-center text-[#666666] flex flex-col items-center gap-3">
             Đang tải đơn hàng…
           </div>
-        ) : !queryError && !orders.length ? (
+        ) : loadError ? (
+          <div role="alert" className="bg-white border border-[#fecdd3] rounded-[14px] p-8 text-center text-[#8b1926] flex flex-col items-center gap-3">
+            <p className="m-0 font-medium">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="px-4 py-2 bg-[#fff0f1] border border-[#fecdd3] rounded-lg text-sm font-semibold text-[#8b1926] hover:bg-[#ffe4e6] cursor-pointer transition-colors"
+            >
+              Thử lại
+            </button>
+          </div>
+        ) : !orders.length ? (
           <div className="bg-white border border-[#ebebeb] rounded-[14px] p-10 sm:p-[60px_24px] text-center text-[#666666] flex flex-col items-center gap-3 [&>h2]:text-[1.05rem] [&>h2]:font-semibold [&>h2]:text-[#222222] [&>h2]:m-0 [&>p]:text-[0.88rem] [&>p]:text-[#777777] [&>p]:max-w-[420px] [&>p]:m-0 [&>a]:inline-block [&>a]:mt-2 [&>a]:bg-[#111111] [&>a]:text-white [&>a]:px-[22px] [&>a]:py-2.5 [&>a]:rounded-lg [&>a]:no-underline [&>a]:text-[0.88rem] [&>a]:font-semibold [&>a]:hover:bg-brand [&>a]:transition-colors [&>a]:duration-200">
             <h2>Chưa có đơn hàng phù hợp</h2>
             <p>
@@ -307,8 +318,11 @@ function OrdersContent() {
                     onReorder={handleReorder}
                     onCancel={handleCancelOrder}
                     onCopyCode={(code) => {
-                      setCopyToast(`Đã sao chép mã đơn ${code}`);
-                      setTimeout(() => setCopyToast(""), 2000);
+                      showToast({
+                        type: "info",
+                        message: `Đã sao chép mã đơn ${code}`,
+                        duration: 2500,
+                      });
                     }}
                   />
                 ))}
@@ -334,11 +348,7 @@ function OrdersContent() {
         onConfirm={handleConfirmCancel}
       />
 
-      {copyToast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#111827] text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg">
-          {copyToast}
-        </div>
-      )}
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </main>
   );
 }
