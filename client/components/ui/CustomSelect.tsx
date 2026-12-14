@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useClickOutside } from "@/hooks/useClickOutside";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +17,10 @@ interface CustomSelectProps {
   disabled?: boolean;
   placeholder?: string;
   ariaLabel?: string;
+  prefix?: string;
+  icon?: ReactNode;
+  tone?: "brand" | "neutral";
+  variant?: "pill" | "rounded";
   className?: string;
 }
 
@@ -28,6 +32,10 @@ export default function CustomSelect({
   disabled = false,
   placeholder = "Chọn...",
   ariaLabel,
+  prefix,
+  icon,
+  tone = "brand",
+  variant = "pill",
   className,
 }: CustomSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -64,6 +72,8 @@ export default function CustomSelect({
     }
   };
 
+  const isNeutral = tone === "neutral";
+
   return (
     <div className={cn("relative w-full min-w-0", className)} ref={containerRef}>
       <button
@@ -76,19 +86,34 @@ export default function CustomSelect({
         aria-expanded={isOpen}
         aria-label={ariaLabel}
         className={cn(
-          "w-full h-10 px-4 rounded-full border-[1.5px] bg-white text-[0.88rem] text-left flex items-center justify-between gap-2 transition-all duration-200 select-none shadow-[0_2px_8px_rgba(0,0,0,0.04)] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus-visible:outline-none",
-          isOpen
-            ? "border-brand shadow-[0_0_0_4px_rgba(189,32,45,0.12),0_4px_16px_rgba(0,0,0,0.08)]"
-            : "border-slate-200 hover:border-slate-300 focus-visible:border-brand focus-visible:shadow-[0_0_0_4px_rgba(189,32,45,0.12)]"
+          "w-full h-10 text-[0.86rem] text-left flex items-center justify-between gap-2.5 transition-all duration-200 select-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus-visible:outline-none",
+          variant === "rounded"
+            ? "px-3.5 rounded-xl border"
+            : "px-4 rounded-full border-[1.5px] shadow-[0_2px_8px_rgba(0,0,0,0.04)]",
+          isNeutral
+            ? isOpen
+              ? "bg-white border-[#64748b] ring-2 ring-[#111827]/10 shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
+              : "bg-[#f9fafb] border-[#e5e7eb] hover:bg-white hover:border-[#cbd5e1] focus-visible:border-[#64748b] focus-visible:ring-2 focus-visible:ring-[#111827]/10"
+            : isOpen
+              ? "bg-white border-brand shadow-[0_0_0_4px_rgba(189,32,45,0.12),0_4px_16px_rgba(0,0,0,0.08)]"
+              : "bg-white border-slate-200 hover:border-slate-300 focus-visible:border-brand focus-visible:shadow-[0_0_0_4px_rgba(189,32,45,0.12)]"
         )}
       >
-        <span
-          className={cn(
-            "truncate",
-            activeOption ? "font-semibold text-ink" : "font-normal text-[#909098]"
+        <span className="flex items-center gap-2 min-w-0">
+          {(icon || prefix) && (
+            <span className="inline-flex items-center gap-1.5 text-[#6b7280] font-medium shrink-0">
+              {icon}
+              {prefix && <span className="text-[0.82rem]">{prefix}</span>}
+            </span>
           )}
-        >
-          {activeOption ? activeOption.label : placeholder}
+          <span
+            className={cn(
+              "truncate",
+              activeOption ? "font-semibold text-ink" : "font-normal text-[#909098]"
+            )}
+          >
+            {activeOption ? activeOption.label : placeholder}
+          </span>
         </span>
         <svg
           width="14"
@@ -101,7 +126,7 @@ export default function CustomSelect({
           strokeLinejoin="round"
           className={cn(
             "text-muted shrink-0 transition-transform duration-200",
-            isOpen && "rotate-180 text-brand"
+            isOpen && (isNeutral ? "rotate-180 text-[#111827]" : "rotate-180 text-brand")
           )}
           aria-hidden="true"
         >
@@ -113,7 +138,7 @@ export default function CustomSelect({
         <ul
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-0 min-w-full top-[calc(100%+8px)] max-h-[260px] overflow-y-auto bg-white border border-[#e5e5e7] rounded-2xl shadow-[0_12px_32px_rgba(0,0,0,0.1)] p-1.5 z-50 list-none m-0 animate-[popoverFadeIn_0.16s_ease-out]"
+          className="absolute left-0 min-w-full w-max max-w-[calc(100vw-2rem)] top-[calc(100%+8px)] max-h-[260px] overflow-y-auto bg-white border border-[#e5e5e7] rounded-2xl shadow-[0_12px_32px_rgba(0,0,0,0.1)] p-1.5 z-50 list-none m-0 animate-[popoverFadeIn_0.16s_ease-out]"
         >
           {options.map((opt) => {
             const isSelected = opt.value === value;
@@ -128,7 +153,9 @@ export default function CustomSelect({
                   className={cn(
                     "w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-[0.87rem] text-left border-none cursor-pointer transition-colors focus:outline-none focus-visible:outline-none",
                     isSelected
-                      ? "bg-[#fff5f5] text-brand font-semibold"
+                      ? isNeutral
+                        ? "bg-[#f3f4f6] text-[#111827] font-semibold"
+                        : "bg-[#fff5f5] text-brand font-semibold"
                       : "bg-transparent text-ink font-medium hover:bg-[#f5f5f7]"
                   )}
                 >
@@ -143,7 +170,7 @@ export default function CustomSelect({
                       strokeWidth="2.5"
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      className="text-brand shrink-0"
+                      className={cn("shrink-0", isNeutral ? "text-[#111827]" : "text-brand")}
                       aria-hidden="true"
                     >
                       <polyline points="20 6 9 17 4 12" />

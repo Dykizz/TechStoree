@@ -48,11 +48,15 @@ textarea {
   font: inherit;
 }
 a:focus-visible,
-button:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 4px;
+  outline: 2px solid #334155;
+  outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -62,12 +66,6 @@ textarea:focus-visible {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-button:focus-visible,
-input:focus-visible {
-  outline: 2px solid #bd202d;
-  outline-offset: 3px;
 }
 .site-error {
   display: flex;

@@ -1,7 +1,25 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { ArrowRightIcon } from "@/components/ui/icons";
+import { ArrowRightIcon, CalendarIcon } from "@/components/ui/icons";
+import CustomSelect, { type CustomSelectOption } from "@/components/ui/CustomSelect";
+
+const ORDER_SORT_OPTIONS: CustomSelectOption[] = [
+  { value: "created_desc", label: "Thời gian: Gần nhất (Mới nhất)" },
+  { value: "created_asc", label: "Thời gian: Cũ nhất trước" },
+  { value: "price_desc", label: "Giá: Cao nhất đến thấp nhất" },
+  { value: "price_asc", label: "Giá: Thấp nhất đến cao nhất" },
+];
+
+const ORDER_DATE_MODE_OPTIONS: CustomSelectOption[] = [
+  { value: "all", label: "Tất cả thời gian" },
+  { value: "from", label: "Từ mốc ngày... đến nay" },
+  { value: "exact", label: "Tại 1 ngày cụ thể" },
+  { value: "range", label: "Khoảng ngày tùy chọn" },
+  { value: "today", label: "Hôm nay" },
+  { value: "7days", label: "7 ngày qua" },
+  { value: "30days", label: "30 ngày qua" },
+];
 
 export const ORDER_TABS = [
   { key: "", label: "Tất cả" },
@@ -113,7 +131,8 @@ export default function OrderFilterBar({
             </svg>
           </div>
           <input
-            className="w-full pl-[42px] pr-10 py-[11px] border border-[#d1d5db] rounded-[10px] text-[0.92rem] text-[#111827] outline-none bg-[#f9fafb] focus:bg-white focus:border-[#111827] focus:ring-4 focus:ring-neutral-900/10 transition-all duration-200"
+            type="text"
+            className="w-full h-11 pl-[42px] pr-10 border border-[#e5e7eb] rounded-xl text-[0.9rem] text-[#111827] placeholder:text-[#9ca3af] outline-none focus:outline-none focus-visible:outline-none bg-[#f9fafb] hover:border-[#cbd5e1] focus:bg-white focus:border-[#64748b] focus:ring-2 focus:ring-[#111827]/10 transition-all duration-150"
             aria-label="Tìm đơn hàng"
             placeholder="Tìm theo mã đơn (ORD-...), tên người nhận hoặc số điện thoại…"
             value={search}
@@ -122,7 +141,7 @@ export default function OrderFilterBar({
           {search && (
             <button
               type="button"
-              className="absolute right-3 bg-transparent border-0 text-[#9ca3af] text-sm cursor-pointer p-1 flex items-center justify-center rounded-full hover:bg-[#e5e7eb] hover:text-[#1f2937] transition-colors duration-150"
+              className="absolute right-3 bg-transparent border-0 text-[#9ca3af] text-sm cursor-pointer p-1 flex items-center justify-center rounded-full hover:bg-[#e5e7eb] hover:text-[#1f2937] focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]/15 transition-colors duration-150"
               onClick={() => onSearchChange("")}
               title="Xóa tìm kiếm"
             >
@@ -131,9 +150,17 @@ export default function OrderFilterBar({
           )}
         </div>
 
-        <div className="flex flex-col sm:flex-row flex-wrap gap-3 items-stretch sm:items-center">
-          <div className="flex items-center justify-between sm:justify-start gap-2 bg-[#f3f4f6] px-3 py-1.5 rounded-[10px] border border-[#e5e7eb]">
-            <label htmlFor="order-sort-select" className="flex items-center gap-1.5 text-[0.82rem] font-semibold text-[#4b5563] whitespace-nowrap">
+        <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 items-stretch sm:items-center">
+          <CustomSelect
+            id="order-sort-select"
+            value={sortBy}
+            onChange={onSortByChange}
+            ariaLabel="Hiển thị theo"
+            prefix="Hiển thị theo:"
+            tone="neutral"
+            variant="rounded"
+            className="w-full sm:w-auto"
+            icon={
               <svg
                 width="15"
                 height="15"
@@ -141,61 +168,31 @@ export default function OrderFilterBar({
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2"
+                aria-hidden="true"
               >
                 <path d="M3 6h18M6 12h12m-9 6h6" />
               </svg>
-              <span>Hiển thị theo:</span>
-            </label>
-            <select
-              id="order-sort-select"
-              className="bg-white border border-[#d1d5db] rounded-lg px-3 py-1.5 text-[0.84rem] font-medium text-[#111827] outline-none cursor-pointer focus:border-[#111827] transition-colors duration-150"
-              value={sortBy}
-              onChange={(e) => onSortByChange(e.target.value)}
-            >
-              <option value="created_desc">Thời gian: Gần nhất (Mới nhất)</option>
-              <option value="created_asc">Thời gian: Cũ nhất trước</option>
-              <option value="price_desc">Giá: Cao nhất đến thấp nhất</option>
-              <option value="price_asc">Giá: Thấp nhất đến cao nhất</option>
-            </select>
-          </div>
+            }
+            options={ORDER_SORT_OPTIONS}
+          />
 
-          <div className="flex items-center justify-between sm:justify-start gap-2 bg-[#f3f4f6] px-3 py-1.5 rounded-[10px] border border-[#e5e7eb]">
-            <label htmlFor="order-date-mode-select" className="flex items-center gap-1.5 text-[0.82rem] font-semibold text-[#4b5563] whitespace-nowrap">
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                <line x1="16" y1="2" x2="16" y2="6" />
-                <line x1="8" y1="2" x2="8" y2="6" />
-                <line x1="3" y1="10" x2="21" y2="10" />
-              </svg>
-              <span>Mốc thời gian:</span>
-            </label>
-            <select
-              id="order-date-mode-select"
-              className="bg-white border border-[#d1d5db] rounded-lg px-3 py-1.5 text-[0.84rem] font-medium text-[#111827] outline-none cursor-pointer focus:border-[#111827] transition-colors duration-150"
-              value={dateMode}
-              onChange={(e) => onDateModeChange(e.target.value)}
-            >
-              <option value="all">Tất cả thời gian</option>
-              <option value="from">Từ mốc ngày... đến nay</option>
-              <option value="exact">Tại 1 ngày cụ thể</option>
-              <option value="range">Khoảng ngày tùy chọn</option>
-              <option value="today">Hôm nay</option>
-              <option value="7days">7 ngày qua</option>
-              <option value="30days">30 ngày qua</option>
-            </select>
-          </div>
+          <CustomSelect
+            id="order-date-mode-select"
+            value={dateMode}
+            onChange={onDateModeChange}
+            ariaLabel="Mốc thời gian"
+            prefix="Mốc thời gian:"
+            tone="neutral"
+            variant="rounded"
+            className="w-full sm:w-auto"
+            icon={<CalendarIcon className="w-[15px] h-[15px]" />}
+            options={ORDER_DATE_MODE_OPTIONS}
+          />
 
           {isFilterActive && (
             <button
               type="button"
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#fee2e2] border border-[#fca5a5] text-[#b91c1c] rounded-lg text-[0.82rem] font-semibold cursor-pointer hover:bg-[#fecaca] hover:text-[#991b1b] transition-colors duration-150 w-full sm:w-auto sm:ml-auto"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 bg-[#f3f4f6] border border-[#e5e7eb] text-[#374151] rounded-xl text-[0.83rem] font-semibold cursor-pointer hover:bg-[#e5e7eb] hover:text-[#111827] focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]/15 transition-colors duration-150 w-full sm:w-auto sm:ml-auto"
               onClick={onResetFilters}
               title="Khôi phục về mặc định"
             >
@@ -210,7 +207,7 @@ export default function OrderFilterBar({
               <span>Chọn ngày cụ thể:</span>
               <input
                 type="date"
-                className="px-3 py-1.5 border border-[#cbd5e1] rounded-lg text-[0.84rem] text-[#0f172a] bg-white outline-none cursor-pointer focus:border-[#0f172a]"
+                className="px-3 py-1.5 border border-[#cbd5e1] rounded-lg text-[0.84rem] text-[#0f172a] bg-white outline-none focus:outline-none focus-visible:outline-none cursor-pointer focus:border-[#64748b] focus:ring-2 focus:ring-[#111827]/10"
                 value={exactDate}
                 onChange={(e) => onExactDateChange(e.target.value)}
               />
@@ -227,7 +224,7 @@ export default function OrderFilterBar({
               <span>Từ ngày:</span>
               <input
                 type="date"
-                className="px-3 py-1.5 border border-[#cbd5e1] rounded-lg text-[0.84rem] text-[#0f172a] bg-white outline-none cursor-pointer focus:border-[#0f172a]"
+                className="px-3 py-1.5 border border-[#cbd5e1] rounded-lg text-[0.84rem] text-[#0f172a] bg-white outline-none focus:outline-none focus-visible:outline-none cursor-pointer focus:border-[#64748b] focus:ring-2 focus:ring-[#111827]/10"
                 value={fromDate}
                 onChange={(e) => onFromDateChange(e.target.value)}
               />
@@ -245,7 +242,7 @@ export default function OrderFilterBar({
               <span>Từ ngày:</span>
               <input
                 type="date"
-                className="px-3 py-1.5 border border-[#cbd5e1] rounded-lg text-[0.84rem] text-[#0f172a] bg-white outline-none cursor-pointer focus:border-[#0f172a]"
+                className="px-3 py-1.5 border border-[#cbd5e1] rounded-lg text-[0.84rem] text-[#0f172a] bg-white outline-none focus:outline-none focus-visible:outline-none cursor-pointer focus:border-[#64748b] focus:ring-2 focus:ring-[#111827]/10"
                 value={fromDate}
                 onChange={(e) => onFromDateChange(e.target.value)}
               />
@@ -255,7 +252,7 @@ export default function OrderFilterBar({
               <span>Đến ngày:</span>
               <input
                 type="date"
-                className="px-3 py-1.5 border border-[#cbd5e1] rounded-lg text-[0.84rem] text-[#0f172a] bg-white outline-none cursor-pointer focus:border-[#0f172a]"
+                className="px-3 py-1.5 border border-[#cbd5e1] rounded-lg text-[0.84rem] text-[#0f172a] bg-white outline-none focus:outline-none focus-visible:outline-none cursor-pointer focus:border-[#64748b] focus:ring-2 focus:ring-[#111827]/10"
                 value={toDate}
                 onChange={(e) => onToDateChange(e.target.value)}
               />
