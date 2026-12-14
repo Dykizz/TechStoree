@@ -11,6 +11,7 @@ import {
   ArrowUpRightIcon,
   CalendarIcon,
   CheckIcon,
+  ClockIcon,
   CloseIcon,
   CopyIcon,
   GiftIcon,
@@ -63,6 +64,23 @@ function formatDate(iso: string) {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return iso;
     return d.toLocaleDateString("vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+function formatDateTime(iso?: string | null) {
+  if (!iso) return "";
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
@@ -633,6 +651,15 @@ export default function VouchersClient() {
                             HSD <strong>{formatDate(v.endDate)}</strong>
                           </span>
                         </span>
+
+                        {v.assignedAt && (
+                          <span className={styles.metaItem}>
+                            <ClockIcon className={styles.metaIcon} />
+                            <span>
+                              Nhận lúc <strong>{formatDateTime(v.assignedAt)}</strong>
+                            </span>
+                          </span>
+                        )}
                       </div>
 
                       <div className={styles.actionGroup}>
