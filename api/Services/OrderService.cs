@@ -109,7 +109,8 @@ public class OrderService(
                 var applyResult = await voucherService.ApplyVoucherAsync(new ApplyVoucherRequestDto
                 {
                     Code = rawVoucherCode,
-                    SubtotalAmount = amountAfterOrderPromo
+                    SubtotalAmount = amountAfterOrderPromo,
+                    SubtotalBeforeOrderPromo = orderPromoDiscount > 0 ? subtotal : null
                 }, customerUserId.Value);
 
                 voucherMsg = applyResult.Message;
@@ -274,7 +275,12 @@ public class OrderService(
 
         // 4. Xử lý Voucher áp dụng toàn bill (kiểm tra MinOrderValue trên giá trị sau 2 KM tự động)
         var (voucher, userVoucher, voucherDiscount) = !string.IsNullOrWhiteSpace(request.VoucherCode)
-            ? await ApplyVoucherForOrderAsync(userId, request.VoucherCode, amountAfterOrderPromo, now)
+            ? await ApplyVoucherForOrderAsync(
+                userId,
+                request.VoucherCode,
+                amountAfterOrderPromo,
+                now,
+                orderPromoDiscount > 0 ? subtotal : null)
             : (null, null, 0m);
         voucherDiscount = Math.Min(voucherDiscount, amountAfterOrderPromo);
 
@@ -386,7 +392,12 @@ public class OrderService(
         decimal amountAfterOrderPromo = Math.Max(0, subtotal - orderPromoDiscount);
 
         var (voucher, userVoucher, voucherDiscount) = request.CustomerUserId.HasValue && !string.IsNullOrWhiteSpace(request.VoucherCode)
-            ? await ApplyVoucherForOrderAsync(request.CustomerUserId.Value, request.VoucherCode, amountAfterOrderPromo, now)
+            ? await ApplyVoucherForOrderAsync(
+                request.CustomerUserId.Value,
+                request.VoucherCode,
+                amountAfterOrderPromo,
+                now,
+                orderPromoDiscount > 0 ? subtotal : null)
             : (null, null, 0m);
         voucherDiscount = Math.Min(voucherDiscount, amountAfterOrderPromo);
 
@@ -930,7 +941,8 @@ public class OrderService(
         int userId,
         string voucherCode,
         decimal subtotal,
-        DateTime now)
+        DateTime now,
+        decimal? subtotalBeforeOrderPromo = null)
     {
         var cleanCode = voucherCode.Trim().ToUpperInvariant();
         var voucher = await dbContext.Vouchers
@@ -938,7 +950,7 @@ public class OrderService(
             .FirstOrDefaultAsync(v => v.Code == cleanCode)
             ?? throw new BadRequestException($"Mã giảm giá '{cleanCode}' không tồn tại trên hệ thống.");
 
-        ValidateVoucherForCheckout(voucher, subtotal, now);
+        ValidateVoucherForCheckout(voucher, subtotal, now, subtotalBeforeOrderPromo);
 
         var userUsageCount = await dbContext.UserVouchers
             .CountAsync(uv => uv.UserId == userId && uv.VoucherId == voucher.VoucherId && uv.IsUsed);
@@ -1000,7 +1012,11 @@ public class OrderService(
 
 
     // Kiểm tra tính hợp lệ cơ bản của Voucher khi đặt hàng
-    private static void ValidateVoucherForCheckout(Voucher voucher, decimal subtotal, DateTime now)
+    private static void ValidateVoucherForCheckout(
+        Voucher voucher,
+        decimal subtotal,
+        DateTime now,
+        decimal? subtotalBeforeOrderPromo = null)
     {
         if (!voucher.IsActive || !voucher.Campaign.IsActive)
         {
@@ -1024,7 +1040,11 @@ public class OrderService(
 
         if (subtotal < voucher.MinOrderValue)
         {
-            throw new BadRequestException($"Đơn hàng tối thiểu phải từ {voucher.MinOrderValue:N0} VNĐ để áp dụng mã này.");
+            var message = subtotalBeforeOrderPromo.HasValue &&
+                          subtotalBeforeOrderPromo.Value >= voucher.MinOrderValue
+                ? $"Giá trị đơn sau khuyến mãi hóa đơn còn {subtotal:N0} VNĐ, chưa đạt mức tối thiểu {voucher.MinOrderValue:N0} VNĐ để áp dụng mã này."
+                : $"Đơn hàng tối thiểu phải từ {voucher.MinOrderValue:N0} VNĐ để áp dụng mã này.";
+            throw new BadRequestException(message);
         }
     }
 

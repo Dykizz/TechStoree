@@ -344,12 +344,12 @@ public class StatisticsExportService(IStatisticsService statisticsService) : ISt
                         ? $"So với năm {report.Year - 1}: {(kpi.RevenueGrowthRate.Value >= 0 ? "+" : "")}{kpi.RevenueGrowthRate.Value:0.0}%"
                         : "Đơn hàng hoàn thành",
                     PrimaryHex),
-                ("GIÁ VỐN HÀNG BÁN (COGS)", Math.Round(kpi.TotalExpense, 0), null,
+                ("GIÁ VỐN HÀNG BÁN (COGS)", Math.Round(kpi.Cogs, 0), null,
                     $"Nhập kho PO: {FormatCurrency(kpi.TotalImportCost)}",
                     TextPrimaryHex),
-                ("LỢI NHUẬN GỘP", Math.Round(kpi.NetProfit, 0), null,
+                ("LỢI NHUẬN GỘP", Math.Round(kpi.GrossProfit, 0), null,
                     $"Biên lợi nhuận: {kpi.ProfitMargin:0.0}%",
-                    kpi.NetProfit >= 0 ? SuccessHex : DangerHex),
+                    kpi.GrossProfit >= 0 ? SuccessHex : DangerHex),
                 ("QUÝ ĐỈNH DOANH THU", null,
                     kpi.PeakQuarterRevenue > 0 ? $"{kpi.PeakQuarter} ({FormatCurrency(kpi.PeakQuarterRevenue)})" : "Chưa có dữ liệu",
                     $"Phân bổ 4 quý năm {report.Year}",
@@ -602,15 +602,15 @@ public class StatisticsExportService(IStatisticsService statisticsService) : ISt
             row.ConstantItem(8);
             row.RelativeItem().Element(c => ComposePdfKpiBox(c,
                 "GIÁ VỐN HÀNG BÁN (COGS)",
-                FormatCurrency(kpi.TotalExpense),
+                FormatCurrency(kpi.Cogs),
                 $"Nhập kho PO: {FormatCurrency(kpi.TotalImportCost)}",
                 TextPrimaryHex));
             row.ConstantItem(8);
             row.RelativeItem().Element(c => ComposePdfKpiBox(c,
                 "LỢI NHUẬN GỘP",
-                FormatCurrency(kpi.NetProfit),
+                FormatCurrency(kpi.GrossProfit),
                 marginText,
-                kpi.NetProfit >= 0 ? SuccessHex : DangerHex));
+                kpi.GrossProfit >= 0 ? SuccessHex : DangerHex));
             row.ConstantItem(8);
             row.RelativeItem().Element(c => ComposePdfKpiBox(c,
                 "QUÝ ĐỈNH DOANH THU",

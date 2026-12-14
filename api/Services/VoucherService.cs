@@ -341,10 +341,15 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
 
         if (request.SubtotalAmount < voucher.MinOrderValue)
         {
+            var message = request.SubtotalBeforeOrderPromo.HasValue &&
+                          request.SubtotalBeforeOrderPromo.Value >= voucher.MinOrderValue
+                ? $"Giá trị đơn sau khuyến mãi hóa đơn còn {request.SubtotalAmount:N0} VNĐ, chưa đạt mức tối thiểu {voucher.MinOrderValue:N0} VNĐ để áp dụng mã này."
+                : $"Đơn hàng tối thiểu phải từ {voucher.MinOrderValue:N0} VNĐ để áp dụng mã này.";
+
             return new ApplyVoucherResponseDto
             {
                 IsValid = false,
-                Message = $"Đơn hàng tối thiểu phải từ {voucher.MinOrderValue:N0} VNĐ để áp dụng mã này."
+                Message = message
             };
         }
 

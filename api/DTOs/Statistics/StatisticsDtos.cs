@@ -82,9 +82,9 @@ public class StatisticsExportSnapshot
 public class FinancialSummaryKpiDto
 {
     public decimal TotalRevenue { get; set; }
-    public decimal TotalExpense { get; set; }
+    public decimal Cogs { get; set; }
     public decimal TotalImportCost { get; set; }
-    public decimal NetProfit { get; set; }
+    public decimal GrossProfit { get; set; }
     public double ProfitMargin { get; set; }
     public decimal? PrevYearRevenue { get; set; }
     public double? RevenueGrowthRate { get; set; }

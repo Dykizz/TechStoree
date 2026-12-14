@@ -26,6 +26,7 @@ public class DashboardService(
     private sealed record OrderDashboardRow(
         int OrderId,
         DateTime CreatedAt,
+        DateTime? PaidAt,
         decimal TotalAmount,
         OrderStatus OrderStatus,
         PaymentStatus PaymentStatus,
@@ -123,11 +124,16 @@ public class DashboardService(
             : null;
 
         // Phân tách kỳ hiện tại & kỳ trước
+        // Phân bố trạng thái đơn tính theo CreatedAt; doanh thu/COGS/lợi nhuận gộp tính theo PaidAt (đồng bộ với StatisticsService)
         var currOrders = orders.Where(o => o.CreatedAt >= startUtc && o.CreatedAt <= endUtc).ToList();
         var prevOrders = orders.Where(o => o.CreatedAt >= prevStartUtc && o.CreatedAt <= prevEndUtc).ToList();
 
-        var currValidOrders = currOrders.Where(IsCountableOrder).ToList();
-        var prevValidOrders = prevOrders.Where(IsCountableOrder).ToList();
+        var currValidOrders = orders
+            .Where(o => IsCountableOrder(o) && EffectivePaidAt(o) >= startUtc && EffectivePaidAt(o) <= endUtc)
+            .ToList();
+        var prevValidOrders = orders
+            .Where(o => IsCountableOrder(o) && EffectivePaidAt(o) >= prevStartUtc && EffectivePaidAt(o) <= prevEndUtc)
+            .ToList();
 
         var currRevenue = currValidOrders.Sum(o => o.TotalAmount);
         var prevRevenue = prevValidOrders.Sum(o => o.TotalAmount);
@@ -206,14 +212,18 @@ public class DashboardService(
     private static DateTime VnToUtc(DateTime vnLocal) =>
         DateTime.SpecifyKind(vnLocal.Subtract(VnOffset), DateTimeKind.Utc);
 
+    private static DateTime EffectivePaidAt(OrderDashboardRow o) => o.PaidAt ?? o.CreatedAt;
+
     private Task<List<OrderDashboardRow>> LoadOrdersInRangeAsync(DateTime minUtc, DateTime maxUtc)
     {
         return dbContext.Orders
             .AsNoTracking()
-            .Where(o => o.CreatedAt >= minUtc && o.CreatedAt <= maxUtc)
+            .Where(o => (o.CreatedAt >= minUtc && o.CreatedAt <= maxUtc) ||
+                        (o.PaidAt.HasValue && o.PaidAt.Value >= minUtc && o.PaidAt.Value <= maxUtc))
             .Select(o => new OrderDashboardRow(
                 o.OrderId,
                 o.CreatedAt,
+                o.PaidAt,
                 o.TotalAmount,
                 o.OrderStatus,
                 o.PaymentStatus,
@@ -424,7 +434,7 @@ public class DashboardService(
                 var bStartUtc = VnToUtc(bucketStartVn);
                 var bEndUtc = VnToUtc(bucketEndVn);
 
-                var bOrders = validOrders.Where(o => o.CreatedAt >= bStartUtc && o.CreatedAt <= bEndUtc).ToList();
+                var bOrders = validOrders.Where(o => EffectivePaidAt(o) >= bStartUtc && EffectivePaidAt(o) <= bEndUtc).ToList();
                 var bPos = validPOs.Where(po => po.CreatedAt >= bStartUtc && po.CreatedAt <= bEndUtc).ToList();
 
                 points.Add(new RevenueTrendPointDto
@@ -451,7 +461,7 @@ public class DashboardService(
                 var bStartUtc = VnToUtc(dayStartVn);
                 var bEndUtc = VnToUtc(dayEndVn);
 
-                var bOrders = validOrders.Where(o => o.CreatedAt >= bStartUtc && o.CreatedAt <= bEndUtc).ToList();
+                var bOrders = validOrders.Where(o => EffectivePaidAt(o) >= bStartUtc && EffectivePaidAt(o) <= bEndUtc).ToList();
                 var bPos = validPOs.Where(po => po.CreatedAt >= bStartUtc && po.CreatedAt <= bEndUtc).ToList();
 
                 points.Add(new RevenueTrendPointDto
@@ -480,7 +490,7 @@ public class DashboardService(
                 var bStartUtc = VnToUtc(bucketStartVn);
                 var bEndUtc = VnToUtc(bucketEndVn);
 
-                var bOrders = validOrders.Where(o => o.CreatedAt >= bStartUtc && o.CreatedAt <= bEndUtc).ToList();
+                var bOrders = validOrders.Where(o => EffectivePaidAt(o) >= bStartUtc && EffectivePaidAt(o) <= bEndUtc).ToList();
                 var bPos = validPOs.Where(po => po.CreatedAt >= bStartUtc && po.CreatedAt <= bEndUtc).ToList();
 
                 points.Add(new RevenueTrendPointDto
