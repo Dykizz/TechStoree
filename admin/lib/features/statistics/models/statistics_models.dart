@@ -117,9 +117,9 @@ class ProductSalesMatrixRow {
 /// Thẻ tóm lược chỉ số tài chính (KPI điều hành cho Tab 1)
 class FinancialSummaryKpi {
   final double totalRevenue;
-  final double totalExpense; // Giá vốn hàng bán (COGS)
+  final double cogs; // Giá vốn hàng bán (COGS)
   final double totalImportCost; // Chi phí nhập kho thực tế từ PO (Dòng tiền)
-  final double netProfit; // Lợi nhuận gộp = Doanh thu - COGS
+  final double grossProfit; // Lợi nhuận gộp = Doanh thu - COGS
   final double profitMargin; // % Biên lợi nhuận gộp
   final double? prevYearRevenue;
   final double? revenueGrowthRate; // % YoY
@@ -128,9 +128,9 @@ class FinancialSummaryKpi {
 
   const FinancialSummaryKpi({
     required this.totalRevenue,
-    required this.totalExpense,
+    required this.cogs,
     this.totalImportCost = 0.0,
-    required this.netProfit,
+    required this.grossProfit,
     required this.profitMargin,
     this.prevYearRevenue,
     this.revenueGrowthRate,
@@ -274,9 +274,9 @@ class FinancialStatisticsData {
       periodLabels: const ['Q1', 'Q2', 'Q3', 'Q4'],
       kpi: const FinancialSummaryKpi(
         totalRevenue: 0,
-        totalExpense: 0,
+        cogs: 0,
         totalImportCost: 0,
-        netProfit: 0,
+        grossProfit: 0,
         profitMargin: 0,
         peakQuarter: 'Q1',
         peakQuarterRevenue: 0,
@@ -453,9 +453,9 @@ FinancialMetricType _parseMetricType(String? raw) {
 FinancialSummaryKpi _parseFinancialKpi(Map<String, dynamic> kpiMap) {
   return FinancialSummaryKpi(
     totalRevenue: JsonParseHelper.parseDouble(kpiMap['totalRevenue']),
-    totalExpense: JsonParseHelper.parseDouble(kpiMap['totalExpense']),
+    cogs: JsonParseHelper.parseDouble(kpiMap['cogs'] ?? kpiMap['totalExpense']),
     totalImportCost: JsonParseHelper.parseDouble(kpiMap['totalImportCost']),
-    netProfit: JsonParseHelper.parseDouble(kpiMap['netProfit']),
+    grossProfit: JsonParseHelper.parseDouble(kpiMap['grossProfit'] ?? kpiMap['netProfit']),
     profitMargin: JsonParseHelper.parseDouble(kpiMap['profitMargin']),
     prevYearRevenue: JsonParseHelper.parseNullableDouble(kpiMap['prevYearRevenue']),
     revenueGrowthRate: JsonParseHelper.parseNullableDouble(kpiMap['revenueGrowthRate']),

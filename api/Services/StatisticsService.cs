@@ -562,9 +562,9 @@ public class StatisticsService(AppDbContext dbContext) : IStatisticsService
         return new FinancialSummaryKpiDto
         {
             TotalRevenue = totalRevenue,
-            TotalExpense = totalCogs,
+            Cogs = totalCogs,
             TotalImportCost = totalImportCost,
-            NetProfit = grossProfit,
+            GrossProfit = grossProfit,
             ProfitMargin = margin,
             PrevYearRevenue = hasPreviousYear ? prevYearRevenue : null,
             RevenueGrowthRate = growthRate,
