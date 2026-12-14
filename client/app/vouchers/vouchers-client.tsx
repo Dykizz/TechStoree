@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useProtectedSession } from "../../lib/use-protected-session";
 import { formatPrice } from "../../lib/products-client";
+import { ToastContainer, useToast } from "../../components/ui/Toast";
 import {
   AlertCircleIcon,
   ArrowLeftIcon,
@@ -107,11 +108,8 @@ export default function VouchersClient() {
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [claimingId, setClaimingId] = useState<number | null>(null);
-  const [claimFeedback, setClaimFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
   const [reloadSeed, setReloadSeed] = useState(0);
+  const { toasts, showToast, dismissToast } = useToast();
 
   useEffect(() => {
     if (session.status !== "ready") return;
@@ -122,7 +120,7 @@ export default function VouchersClient() {
       setError("");
       try {
         const [walletRes, availRes] = await Promise.all([
-          fetch("/api/vouchers/my-wallet", { cache: "no-store" }),
+          fetch("/api/vouchers/my-wallet?status=USABLE", { cache: "no-store" }),
           fetch("/api/vouchers/available", { cache: "no-store" }),
         ]);
 
@@ -162,33 +160,36 @@ export default function VouchersClient() {
   const handleClaimVoucher = async (voucher: AvailableVoucherItem) => {
     if (claimingId !== null) return;
     setClaimingId(voucher.voucherId);
-    setClaimFeedback(null);
     try {
       const res = await fetch(`/api/vouchers/${voucher.voucherId}/claim`, {
         method: "POST",
       });
       const result = await res.json();
       if (!res.ok || !result.success) {
-        setClaimFeedback({
+        showToast({
           type: "error",
-          text: result.message || "Không thể lưu voucher này.",
+          message: result.message || "Không thể lưu voucher này.",
+          duration: 5000,
         });
         return;
       }
       if (result.data) {
         setVouchers((prev) => {
-          const exists = prev.some((item) => item.voucherId === voucher.voucherId && !item.isUsed);
+          const exists = prev.some(
+            (item) => item.voucherId === voucher.voucherId && item.isUsable && !item.isUsed,
+          );
           return exists ? prev : [result.data as UserVoucherItem, ...prev];
         });
       }
-      setClaimFeedback({
+      showToast({
         type: "success",
-        text: `Đã lưu mã ${voucher.code} vào ví voucher của bạn.`,
+        message: `Đã lưu mã ${voucher.code} vào ví voucher của bạn.`,
       });
     } catch {
-      setClaimFeedback({
+      showToast({
         type: "error",
-        text: "Không thể kết nối máy chủ khi lưu voucher.",
+        message: "Không thể kết nối máy chủ khi lưu voucher.",
+        duration: 5000,
       });
     } finally {
       setClaimingId(null);
@@ -202,19 +203,24 @@ export default function VouchersClient() {
       // Clipboard API may be unavailable in restricted contexts.
     }
     setCopiedCode(code);
+    showToast({
+      type: "info",
+      message: `Đã sao chép mã ${code}`,
+      duration: 2500,
+    });
     window.setTimeout(() => {
       setCopiedCode((prev) => (prev === code ? null : prev));
     }, 2000);
   };
 
   const usableVouchers = useMemo(
-    () => vouchers.filter((v) => v.isUsable),
+    () => vouchers.filter((v) => v.isUsable && !v.isUsed),
     [vouchers],
   );
 
   const claimedVoucherIds = useMemo(
-    () => new Set(vouchers.map((v) => v.voucherId)),
-    [vouchers],
+    () => new Set(usableVouchers.map((v) => v.voucherId)),
+    [usableVouchers],
   );
 
   const filteredVouchers = useMemo(() => {
@@ -309,7 +315,6 @@ export default function VouchersClient() {
               aria-selected={activeTab === "wallet"}
               onClick={() => {
                 setActiveTab("wallet");
-                setClaimFeedback(null);
               }}
               className={`${styles.tabBtn} ${activeTab === "wallet" ? styles.tabBtnActive : ""}`}
             >
@@ -323,34 +328,12 @@ export default function VouchersClient() {
               aria-selected={activeTab === "store"}
               onClick={() => {
                 setActiveTab("store");
-                setClaimFeedback(null);
               }}
               className={`${styles.tabBtn} ${activeTab === "store" ? styles.tabBtnActive : ""}`}
             >
               <TagIcon className={styles.inlineIcon} />
               <span>Kho voucher cửa hàng</span>
               <span className={styles.tabCount}>{availableVouchers.length}</span>
-            </button>
-          </div>
-        )}
-
-        {claimFeedback && (
-          <div
-            role="status"
-            className={`${styles.claimFeedback} ${
-              claimFeedback.type === "success"
-                ? styles.claimFeedbackSuccess
-                : styles.claimFeedbackError
-            }`}
-          >
-            <span>{claimFeedback.text}</span>
-            <button
-              type="button"
-              onClick={() => setClaimFeedback(null)}
-              className={styles.searchClearBtn}
-              aria-label="Đóng thông báo"
-            >
-              <CloseIcon className={styles.inlineIcon} />
             </button>
           </div>
         )}
@@ -735,6 +718,8 @@ export default function VouchersClient() {
           </div>
         )}
       </div>
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </main>
   );
 }

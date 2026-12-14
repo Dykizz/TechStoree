@@ -497,13 +497,15 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
             throw new BadRequestException("Voucher đã hết lượt phát hành trên hệ thống.");
         }
 
-        // Kiểm tra xem khách đã lưu bao nhiêu voucher loại này vào ví chưa dùng
-        var existingCount = await dbContext.UserVouchers
+        // Kiểm tra tổng số lượt khách đã dùng hoặc đang giữ trong ví so với LimitPerUser
+        var usedCount = await dbContext.UserVouchers
+            .CountAsync(uv => uv.UserId == userId && uv.VoucherId == voucherId && uv.IsUsed);
+        var unusedCount = await dbContext.UserVouchers
             .CountAsync(uv => uv.UserId == userId && uv.VoucherId == voucherId && !uv.IsUsed);
 
-        if (existingCount >= voucher.LimitPerUser)
+        if (usedCount + unusedCount >= voucher.LimitPerUser)
         {
-            throw new BadRequestException($"Bạn đã lưu tối đa {voucher.LimitPerUser} lượt khả dụng cho voucher này trong ví.");
+            throw new BadRequestException($"Bạn đã sử dụng hoặc lưu tối đa {voucher.LimitPerUser} lượt cho voucher này.");
         }
 
         var userVoucher = new UserVoucher
@@ -519,7 +521,7 @@ public class VoucherService(AppDbContext dbContext) : IVoucherService
         await dbContext.SaveChangesAsync();
 
         userVoucher.Voucher = voucher;
-        return userVoucher.ToUserVoucherItemDto(now);
+        return userVoucher.ToUserVoucherItemDto(now, usedCount);
     }
 
     public async Task<UserVoucherItemDto?> AwardVoucherAsync(int voucherId, int userId, VoucherAssignedType assignedType = VoucherAssignedType.SURVEY_REWARD)
