@@ -13,9 +13,6 @@ public class PromotionCampaignBaseDto
     public bool IsActive { get; set; }
     public DateTime CreatedAt { get; set; }
     public PromotionStatus Status { get; set; } = PromotionStatus.ACTIVE;
-    public int ProductPromotionCount { get; set; }
-    public int OrderPromotionCount { get; set; }
-    public int VoucherCount { get; set; }
 }
 
 public class PromotionCampaignDetailDto : PromotionCampaignBaseDto

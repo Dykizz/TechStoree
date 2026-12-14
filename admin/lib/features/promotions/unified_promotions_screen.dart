@@ -907,7 +907,6 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
                         _colHeader('Mã đợt', textPrimary),
                         _colHeader('Tên đợt khuyến mãi', textPrimary),
                         _colHeader('Thời gian', textPrimary),
-                        _colHeader('Ưu đãi con', textPrimary),
                         _colHeader('Trạng thái', textPrimary),
                         _colHeader('Thao tác', textPrimary),
                       ],
@@ -1006,16 +1005,6 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
                                 ],
                               ),
                             ),
-                            DataCell(
-                              Text(
-                                '${c.productPromotionCount} SP • ${c.orderPromotionCount} HĐ • ${c.voucherCount} VC',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: textPrimary,
-                                ),
-                              ),
-                            ),
                             DataCell(_buildStatusBadge(effStatus)),
                             DataCell(
                               Row(
@@ -1074,7 +1063,7 @@ class _UnifiedPromotionsScreenState extends State<UnifiedPromotionsScreen> {
                                       ),
                                     ),
                                   ],
-                                  if (canDeleteCampaign && c.totalChildCount == 0) ...[
+                                  if (canDeleteCampaign) ...[
                                     const SizedBox(width: 4),
                                     Tooltip(
                                       message: 'Xóa đợt',

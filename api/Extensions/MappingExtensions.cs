@@ -434,10 +434,7 @@ public static class MappingExtensions
 
     public static PromotionCampaignBaseDto ToCampaignBaseDto(
         this PromotionCampaign c,
-        DateTime? currentTime = null,
-        int? productCount = null,
-        int? orderCount = null,
-        int? voucherCount = null)
+        DateTime? currentTime = null)
     {
         var now = currentTime ?? DateTime.UtcNow;
         return new PromotionCampaignBaseDto
@@ -449,10 +446,7 @@ public static class MappingExtensions
             EndDate = c.EndDate,
             IsActive = c.IsActive,
             CreatedAt = c.CreatedAt,
-            Status = c.GetCampaignStatus(now),
-            ProductPromotionCount = productCount ?? c.ProductPromotions?.Count ?? 0,
-            OrderPromotionCount = orderCount ?? c.OrderPromotions?.Count ?? 0,
-            VoucherCount = voucherCount ?? c.Vouchers?.Count ?? 0
+            Status = c.GetCampaignStatus(now)
         };
     }
 

@@ -206,7 +206,9 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
                           onPressed: isTogglingCampaign ? null : onToggleCampaignActive,
                         ),
                       ),
-                      if (campaign.totalChildCount == 0) ...[
+                      if (campaign.productPromotions.isEmpty &&
+                          campaign.orderPromotions.isEmpty &&
+                          campaign.vouchers.isEmpty) ...[
                         const SizedBox(width: 2),
                         Tooltip(
                           message: 'Xóa đợt',
@@ -247,9 +249,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
                           _ChildTabChip(
                             key: const ValueKey('subform_tab_product'),
                             label: 'Sản phẩm',
-                            count: campaign.productPromotions.isNotEmpty
-                                ? campaign.productPromotions.length
-                                : campaign.productPromotionCount,
+                            count: campaign.productPromotions.length,
                             selected: activeTab == PromotionHubKind.product,
                             accentColor: AppColors.primary,
                             onTap: () => onTabChanged(PromotionHubKind.product),
@@ -258,9 +258,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
                           _ChildTabChip(
                             key: const ValueKey('subform_tab_order'),
                             label: 'Hóa đơn',
-                            count: campaign.orderPromotions.isNotEmpty
-                                ? campaign.orderPromotions.length
-                                : campaign.orderPromotionCount,
+                            count: campaign.orderPromotions.length,
                             selected: activeTab == PromotionHubKind.order,
                             accentColor: const Color(0xFF059669),
                             onTap: () => onTabChanged(PromotionHubKind.order),
@@ -271,9 +269,7 @@ class PromotionCampaignSubformPanel extends StatelessWidget {
                           _ChildTabChip(
                             key: const ValueKey('subform_tab_voucher'),
                             label: 'Voucher',
-                            count: campaign.vouchers.isNotEmpty
-                                ? campaign.vouchers.length
-                                : campaign.voucherCount,
+                            count: campaign.vouchers.length,
                             selected: activeTab == PromotionHubKind.voucher,
                             accentColor: const Color(0xFF7C3AED),
                             onTap: () => onTabChanged(PromotionHubKind.voucher),

@@ -55,22 +55,11 @@ public class PromotionCampaignService(AppDbContext dbContext, ICacheService cach
             }
         }
 
-        var rows = await query
+        var list = await query
             .OrderByDescending(c => c.CreatedAt)
-            .Select(c => new
-            {
-                Campaign = c,
-                ProductCount = c.ProductPromotions.Count(),
-                OrderCount = c.OrderPromotions.Count(),
-                VoucherCount = c.Vouchers.Count()
-            })
             .ToListAsync();
 
-        return rows.Select(r => r.Campaign.ToCampaignBaseDto(
-            now,
-            r.ProductCount,
-            r.OrderCount,
-            r.VoucherCount));
+        return list.Select(c => c.ToCampaignBaseDto(now));
     }
 
     public async Task<PromotionCampaignDetailDto?> GetByIdAsync(int id)
@@ -153,9 +142,6 @@ public class PromotionCampaignService(AppDbContext dbContext, ICacheService cach
             IsActive = campaign.IsActive,
             CreatedAt = campaign.CreatedAt,
             Status = campaign.GetCampaignStatus(now),
-            ProductPromotionCount = productDtos.Count,
-            OrderPromotionCount = orderDtos.Count,
-            VoucherCount = voucherDtos.Count,
             ProductPromotions = productDtos,
             OrderPromotions = orderDtos,
             Vouchers = voucherDtos

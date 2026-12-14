@@ -14,9 +14,6 @@ class PromotionCampaign {
   final bool isActive;
   final DateTime createdAt;
   final String status; // 'UPCOMING', 'ACTIVE', 'EXPIRED'
-  final int productPromotionCount;
-  final int orderPromotionCount;
-  final int voucherCount;
 
   final List<Promotion> productPromotions;
   final List<OrderPromotion> orderPromotions;
@@ -32,9 +29,6 @@ class PromotionCampaign {
     this.isActive = true,
     required this.createdAt,
     this.status = 'ACTIVE',
-    this.productPromotionCount = 0,
-    this.orderPromotionCount = 0,
-    this.voucherCount = 0,
     List<Promotion>? productPromotions,
     List<OrderPromotion>? orderPromotions,
     List<Voucher>? vouchers,
@@ -44,9 +38,6 @@ class PromotionCampaign {
         productPromotions = productPromotions ?? const [],
         orderPromotions = orderPromotions ?? const [],
         vouchers = vouchers ?? const [];
-
-  int get totalChildCount =>
-      productPromotionCount + orderPromotionCount + voucherCount;
 
   factory PromotionCampaign.fromJson(Map<String, dynamic> json) {
     final parsedProducts = JsonParseHelper.parseJsonList(
@@ -78,18 +69,6 @@ class PromotionCampaign {
       isActive: JsonParseHelper.parseBool(json['isActive'], fallback: true),
       createdAt: JsonParseHelper.parseDate(json['createdAt']),
       status: _parseStatus(json['status']),
-      productPromotionCount: JsonParseHelper.parseInt(
-        json['productPromotionCount'],
-        parsedProducts.length,
-      ),
-      orderPromotionCount: JsonParseHelper.parseInt(
-        json['orderPromotionCount'],
-        parsedOrders.length,
-      ),
-      voucherCount: JsonParseHelper.parseInt(
-        json['voucherCount'],
-        parsedVouchers.length,
-      ),
       productPromotions: parsedProducts,
       orderPromotions: parsedOrders,
       vouchers: parsedVouchers,
@@ -121,9 +100,6 @@ class PromotionCampaign {
     bool? isActive,
     DateTime? createdAt,
     String? status,
-    int? productPromotionCount,
-    int? orderPromotionCount,
-    int? voucherCount,
     List<Promotion>? productPromotions,
     List<OrderPromotion>? orderPromotions,
     List<Voucher>? vouchers,
@@ -138,9 +114,6 @@ class PromotionCampaign {
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
       status: status ?? this.status,
-      productPromotionCount: productPromotionCount ?? this.productPromotionCount,
-      orderPromotionCount: orderPromotionCount ?? this.orderPromotionCount,
-      voucherCount: voucherCount ?? this.voucherCount,
       productPromotions: productPromotions ?? this.productPromotions,
       orderPromotions: orderPromotions ?? this.orderPromotions,
       vouchers: vouchers ?? this.vouchers,
