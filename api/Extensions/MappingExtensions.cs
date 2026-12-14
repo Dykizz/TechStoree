@@ -151,13 +151,36 @@ public static class MappingExtensions
     public static ProductPromotion? GetActivePromotion(this ProductVariant variant, DateTime? currentTime = null)
     {
         var now = currentTime ?? DateTime.UtcNow;
-        return variant.Promotions?
-            .FirstOrDefault(p =>
-                p.IsActive &&
-                p.Campaign != null &&
-                p.Campaign.IsActive &&
-                p.Campaign.StartDate <= now &&
-                p.Campaign.EndDate >= now);
+        if (variant.Promotions == null || variant.Promotions.Count == 0)
+        {
+            return null;
+        }
+
+        ProductPromotion? bestPromo = null;
+        decimal bestDiscount = -1m;
+
+        foreach (var promo in variant.Promotions)
+        {
+            if (!promo.IsActive ||
+                promo.Campaign == null ||
+                !promo.Campaign.IsActive ||
+                promo.Campaign.StartDate > now ||
+                promo.Campaign.EndDate < now)
+            {
+                continue;
+            }
+
+            var (_, discount) = CalculatePromotionalPrice(variant.Price, promo.DiscountType, promo.DiscountValue);
+            if (bestPromo == null ||
+                discount > bestDiscount ||
+                (discount == bestDiscount && promo.ProductPromotionId > bestPromo.ProductPromotionId))
+            {
+                bestPromo = promo;
+                bestDiscount = discount;
+            }
+        }
+
+        return bestPromo;
     }
 
     public static VariantPromotionDto? ToVariantPromotionDto(this ProductVariant variant, DateTime? currentTime = null)

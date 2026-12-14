@@ -22,6 +22,11 @@ public class ApplyVoucherRequestDto
     [Required(ErrorMessage = "Tổng giá trị đơn hàng không được để trống.")]
     [Range(0.01, double.MaxValue, ErrorMessage = "Tổng giá trị đơn hàng phải lớn hơn 0.")]
     public decimal SubtotalAmount { get; set; }
+
+    /// <summary>
+    /// Tổng tiền hàng trước khi trừ khuyến mãi hóa đơn (dùng nội bộ để báo lỗi rõ hơn nếu trượt ngưỡng sau Tầng 2)
+    /// </summary>
+    public decimal? SubtotalBeforeOrderPromo { get; set; }
 }
 
 /// <summary>
