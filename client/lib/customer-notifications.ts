@@ -111,17 +111,18 @@ export function subscribeNotifications(userId: number, onChange: () => void) {
 export function publishNotification(
   userId: number,
   input: Omit<CustomerNotification, "createdAt" | "read">,
-) {
-  if (typeof window === "undefined" || !validUser(userId)) return;
+): boolean {
+  if (typeof window === "undefined" || !validUser(userId)) return false;
   const feed = readFeed(userId);
-  if (feed.seenIds.includes(input.id)) return;
+  if (feed.seenIds.includes(input.id)) return false;
   const notification = { ...input, createdAt: new Date().toISOString(), read: false };
-  if (parseNotifications(JSON.stringify([notification])).length !== 1) return;
+  if (parseNotifications(JSON.stringify([notification])).length !== 1) return false;
   writeFeed(userId, {
     items: [notification, ...feed.items].slice(0, LIMIT),
     // Retain recent event IDs even when older notices leave the visible list.
     seenIds: [input.id, ...feed.seenIds].slice(0, 500),
   });
+  return true;
 }
 
 export function markNotificationsRead(userId: number, id?: string) {

@@ -120,7 +120,7 @@ export default function SurveysClient({ surveyId }: { surveyId?: string }) {
     if (session.status === "ready" && Array.isArray(list) && !surveyId) {
       list.forEach((item) => {
         if (!item.isCompleted && !item.isNotified && !item.isExpired) {
-          publishNotification(session.user.userId, {
+          const published = publishNotification(session.user.userId, {
             id: `survey-assign:${item.surveyId}`,
             kind: "survey",
             title: `Khảo sát mới: ${item.title}`,
@@ -129,9 +129,11 @@ export default function SurveysClient({ surveyId }: { surveyId?: string }) {
               : "Bạn có một bài khảo sát mới cần thực hiện.",
             href: `/surveys/${item.surveyId}`,
           });
-          fetch(`/api/surveys/${item.surveyId}/mark-notified`, {
-            method: "POST",
-          }).catch(() => {});
+          if (published) {
+            fetch(`/api/surveys/${item.surveyId}/mark-notified`, {
+              method: "POST",
+            }).catch(() => {});
+          }
         }
       });
     }

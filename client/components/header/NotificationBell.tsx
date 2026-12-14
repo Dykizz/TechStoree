@@ -8,9 +8,12 @@ import {
   notifyOrderCancelled,
   notifyPaymentConfirmed,
   parseNotifications,
+  publishNotification,
   subscribeNotifications,
 } from "@/lib/customer-notifications";
 import { useOrders } from "@/hooks/queries/useOrders";
+import { useSurveys } from "@/hooks/queries/useSurveys";
+import type { CustomerSurvey } from "@/lib/surveys-api";
 import { cn } from "@/lib/utils";
 
 const serverSnapshot = () => "[]";
@@ -26,6 +29,10 @@ export default function NotificationBell({ userId }: { userId: number }) {
   const unread = notifications.filter((item) => !item.read).length;
   const [open, setOpen] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [floatingSurveys, setFloatingSurveys] = useState<CustomerSurvey[]>([]);
+  const [isFloatingFading, setIsFloatingFading] = useState(false);
+  const [isFloatingHovered, setIsFloatingHovered] = useState(false);
+  const notifiedSurveyIdsRef = useRef<Set<number>>(new Set());
   const wrapper = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -36,6 +43,10 @@ export default function NotificationBell({ userId }: { userId: number }) {
   const { data: ordersData } = useOrders(bellFilters, Boolean(userId), {
     refetchInterval: 30000,
   });
+  const { data: surveysData } = useSurveys(Boolean(userId), {
+    refetchInterval: 15000,
+    refetchOnWindowFocus: true,
+  });
 
   useEffect(() => {
     if (userId && ordersData?.orders) {
@@ -45,6 +56,47 @@ export default function NotificationBell({ userId }: { userId: number }) {
       });
     }
   }, [userId, ordersData]);
+
+  useEffect(() => {
+    if (!userId || !Array.isArray(surveysData)) return;
+    const newlyReceived: CustomerSurvey[] = [];
+
+    surveysData.forEach((item) => {
+      if (!item.isCompleted && !item.isNotified && !item.isExpired) {
+        const published = publishNotification(userId, {
+          id: `survey-assign:${item.surveyId}`,
+          kind: "survey",
+          title: `Khảo sát mới: ${item.title}`,
+          message: item.rewardVoucherTitle
+            ? `Làm khảo sát ngay để nhận phần thưởng: ${item.rewardVoucherTitle}!`
+            : "Bạn có một bài khảo sát mới cần thực hiện.",
+          href: `/surveys/${item.surveyId}`,
+        });
+
+        if (published) {
+          newlyReceived.push(item);
+        }
+
+        if (!notifiedSurveyIdsRef.current.has(item.surveyId)) {
+          notifiedSurveyIdsRef.current.add(item.surveyId);
+          fetch(`/api/surveys/${item.surveyId}/mark-notified`, {
+            method: "POST",
+          }).catch(() => {
+            notifiedSurveyIdsRef.current.delete(item.surveyId);
+          });
+        }
+      }
+    });
+
+    if (newlyReceived.length > 0) {
+      setIsFloatingFading(false);
+      setFloatingSurveys((prev) => {
+        const existingIds = new Set(prev.map((s) => s.surveyId));
+        const additions = newlyReceived.filter((s) => !existingIds.has(s.surveyId));
+        return additions.length > 0 ? [...additions, ...prev] : prev;
+      });
+    }
+  }, [userId, surveysData]);
 
   useEffect(() => {
     if (!open) return;
@@ -67,6 +119,33 @@ export default function NotificationBell({ userId }: { userId: number }) {
   }, [open]);
 
   const visible = unreadOnly ? notifications.filter((item) => !item.read) : notifications;
+  const activeFloatingSurvey = !open ? floatingSurveys[0] ?? null : null;
+  const activeFloatingSurveyId = activeFloatingSurvey?.surveyId ?? null;
+
+  const dismissFloatingSurvey = () => {
+    setFloatingSurveys([]);
+    setIsFloatingFading(false);
+    setIsFloatingHovered(false);
+  };
+
+  useEffect(() => {
+    if (!activeFloatingSurveyId || isFloatingHovered) return;
+
+    const fadeTimer = window.setTimeout(() => {
+      setIsFloatingFading(true);
+    }, 4300);
+
+    const dismissTimer = window.setTimeout(() => {
+      setFloatingSurveys([]);
+      setIsFloatingFading(false);
+      setIsFloatingHovered(false);
+    }, 5000);
+
+    return () => {
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(dismissTimer);
+    };
+  }, [activeFloatingSurveyId, isFloatingHovered]);
 
   return (
     <div
@@ -87,7 +166,10 @@ export default function NotificationBell({ userId }: { userId: number }) {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          dismissFloatingSurvey();
+          setOpen((value) => !value);
+        }}
       >
         <svg
           className="w-5 h-5"
@@ -114,6 +196,92 @@ export default function NotificationBell({ userId }: { userId: number }) {
       <span className="sr-only" role="status">
         {unread > 0 ? `Bạn có ${unread} thông báo chưa đọc.` : ""}
       </span>
+      {activeFloatingSurvey && (
+        <aside
+          role="status"
+          aria-live="polite"
+          onMouseEnter={() => {
+            setIsFloatingHovered(true);
+            setIsFloatingFading(false);
+          }}
+          onMouseLeave={() => setIsFloatingHovered(false)}
+          className={cn(
+            "absolute top-full mt-3.5 right-0 max-md:fixed max-md:top-[68px] max-md:right-4 w-[332px] max-w-[calc(100vw-2rem)] bg-white border border-neutral-200 rounded-2xl shadow-[0_14px_34px_rgba(0,0,0,0.14)] p-4 z-[60] animate-[popoverFadeIn_0.2s_ease-out] transition-all duration-700 ease-out",
+            isFloatingFading && "opacity-0 -translate-y-1 pointer-events-none"
+          )}
+        >
+          <span
+            className="max-md:hidden absolute -top-[7px] right-[14px] w-3 h-3 rotate-45 bg-white border-l border-t border-neutral-200"
+            aria-hidden="true"
+          />
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-7 h-7 rounded-full bg-red-50 text-brand grid place-items-center shrink-0">
+                <svg
+                  className="w-4 h-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9 11l3 3L22 4" />
+                  <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                </svg>
+              </span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-brand truncate">
+                Khảo sát mới dành cho bạn
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={dismissFloatingSurvey}
+              aria-label="Đóng khung thông báo khảo sát"
+              className="w-6 h-6 rounded-full border-0 bg-neutral-100 text-neutral-500 hover:bg-neutral-200 hover:text-ink flex items-center justify-center cursor-pointer text-xs shrink-0 transition-colors"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="mt-2.5">
+            <p className="text-[0.86rem] font-semibold text-ink leading-snug line-clamp-2">
+              {activeFloatingSurvey.title}
+            </p>
+            <p className="mt-1 text-xs text-neutral-600 leading-relaxed">
+              {activeFloatingSurvey.rewardVoucherTitle
+                ? `Hoàn thành ngay để nhận phần thưởng: ${activeFloatingSurvey.rewardVoucherTitle}`
+                : "Bạn vừa được gửi một bài khảo sát mới. Hãy dành ít phút tham gia nhé!"}
+            </p>
+            {floatingSurveys.length > 1 && (
+              <p className="mt-1 text-[11px] font-medium text-brand">
+                + {floatingSurveys.length - 1} khảo sát mới khác
+              </p>
+            )}
+          </div>
+
+          <div className="mt-3.5 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={dismissFloatingSurvey}
+              className="px-3 py-1.5 rounded-lg border border-neutral-200 bg-white text-xs font-medium text-neutral-600 hover:bg-neutral-50 cursor-pointer transition-colors"
+            >
+              Để sau
+            </button>
+            <Link
+              href={`/surveys/${activeFloatingSurvey.surveyId}`}
+              onClick={() => {
+                markNotificationsRead(userId, `survey-assign:${activeFloatingSurvey.surveyId}`);
+                dismissFloatingSurvey();
+              }}
+              className="px-3.5 py-1.5 rounded-lg bg-brand text-white text-xs font-semibold no-underline hover:bg-brand-hover transition-colors"
+            >
+              Làm khảo sát ngay
+            </Link>
+          </div>
+        </aside>
+      )}
       {open && (
         <section
           ref={panel}
@@ -180,6 +348,7 @@ export default function NotificationBell({ userId }: { userId: number }) {
             <ul className="list-none p-0 px-2 pb-2 m-0">
               {visible.map((item) => {
                 const isCancelled = item.id.startsWith("cancel:");
+                const isSurvey = item.kind === "survey";
                 return (
                   <li key={item.id}>
                     <Link
@@ -199,7 +368,9 @@ export default function NotificationBell({ userId }: { userId: number }) {
                           "shrink-0 w-8 h-8 rounded-full grid place-items-center",
                           isCancelled
                             ? "bg-red-100 text-red-600"
-                            : "bg-green-100 text-green-700"
+                            : isSurvey
+                              ? "bg-amber-100 text-amber-700"
+                              : "bg-green-100 text-green-700"
                         )}
                         aria-hidden="true"
                       >
@@ -216,6 +387,19 @@ export default function NotificationBell({ userId }: { userId: number }) {
                             <circle cx="12" cy="12" r="10" />
                             <line x1="15" y1="9" x2="9" y2="15" />
                             <line x1="9" y1="9" x2="15" y2="15" />
+                          </svg>
+                        ) : isSurvey ? (
+                          <svg
+                            className="w-4 h-4"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M9 11l3 3L22 4" />
+                            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
                           </svg>
                         ) : (
                           <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
