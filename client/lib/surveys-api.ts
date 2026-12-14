@@ -89,5 +89,15 @@ export async function submitSurveyApi(
   if (!response.ok || !body.success) {
     throw new Error(body.message || "Gửi khảo sát không thành công.");
   }
-  return body;
+  const payload =
+    body.data && typeof body.data === "object"
+      ? (body.data as Partial<SurveyResult>)
+      : (body as Partial<SurveyResult>);
+  return {
+    success: payload.success ?? Boolean(body.success),
+    message:
+      payload.message || body.message || "Hoàn thành khảo sát thành công.",
+    completedAt: payload.completedAt || new Date().toISOString(),
+    rewardVoucher: payload.rewardVoucher ?? null,
+  };
 }

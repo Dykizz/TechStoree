@@ -391,15 +391,13 @@ export default function SurveysClient({ surveyId }: { surveyId?: string }) {
                 )}
 
                 <div className="flex flex-wrap items-center justify-center gap-3">
-                  {result.rewardVoucher && (
-                    <Link
-                      href="/vouchers"
-                      className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-[10px] border-0 bg-[var(--brand,#bd202d)] px-5 py-[9px] text-[13px] font-semibold text-white no-underline transition-all duration-150 hover:-translate-y-px hover:bg-[var(--brand-hover,#9e1925)] motion-reduce:transition-none"
-                    >
-                      <TicketIcon className="h-[15px] w-[15px] shrink-0" />
-                      <span>Mở ví voucher</span>
-                    </Link>
-                  )}
+                  <Link
+                    href="/vouchers"
+                    className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-[10px] border-0 bg-[var(--brand,#bd202d)] px-5 py-[9px] text-[13px] font-semibold text-white no-underline transition-all duration-150 hover:-translate-y-px hover:bg-[var(--brand-hover,#9e1925)] motion-reduce:transition-none"
+                  >
+                    <TicketIcon className="h-[15px] w-[15px] shrink-0" />
+                    <span>Xem ví voucher của bạn</span>
+                  </Link>
                   <Link
                     href="/surveys"
                     className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-[#d4d4d8] bg-white px-[18px] py-[9px] text-[13px] font-semibold text-[var(--ink,#1d1d1f)] no-underline transition-colors duration-150 hover:border-[#a1a1aa] hover:bg-[#f4f4f5]"
