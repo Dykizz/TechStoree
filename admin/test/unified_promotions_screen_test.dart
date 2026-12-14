@@ -131,9 +131,6 @@ class _FakePromotionsApiService extends ApiService {
                 isActive: true,
                 createdAt: DateTime(2026, 1, 1),
                 status: 'ACTIVE',
-                productPromotionCount: 1,
-                orderPromotionCount: 1,
-                voucherCount: 1,
               ),
             ];
 
@@ -144,19 +141,7 @@ class _FakePromotionsApiService extends ApiService {
     bool? isActive,
     String? search,
   }) async {
-    return campaigns.map((c) {
-      final prodCount =
-          productPromotions.where((p) => p.campaignId == c.campaignId).length;
-      final ordCount =
-          orderPromotions.where((o) => o.campaignId == c.campaignId).length;
-      final vcCount =
-          vouchers.where((v) => v.campaignId == c.campaignId).length;
-      return c.copyWith(
-        productPromotionCount: prodCount,
-        orderPromotionCount: ordCount,
-        voucherCount: vcCount,
-      );
-    }).toList();
+    return campaigns;
   }
 
   @override
@@ -170,9 +155,6 @@ class _FakePromotionsApiService extends ApiService {
     final ords = orderPromotions.where((o) => o.campaignId == id).toList();
     final vcs = vouchers.where((v) => v.campaignId == id).toList();
     return c.copyWith(
-      productPromotionCount: prods.length,
-      orderPromotionCount: ords.length,
-      voucherCount: vcs.length,
       productPromotions: prods,
       orderPromotions: ords,
       vouchers: vcs,
@@ -308,7 +290,7 @@ void main() {
 
       // Ban đầu mở sẵn bố cục chia đôi 50/50 (không có cột Đã dùng) + Placeholder phải
       expect(find.byKey(const ValueKey('campaign_row_1')), findsOneWidget);
-      expect(find.text('1 SP • 1 HĐ • 1 VC'), findsOneWidget);
+      expect(find.text('Ưu đãi con'), findsNothing);
       expect(find.text('Đã dùng'), findsNothing);
       expect(find.byKey(const ValueKey('campaign_subform_placeholder')), findsOneWidget);
       expect(find.text('Chưa chọn đợt khuyến mãi'), findsOneWidget);
