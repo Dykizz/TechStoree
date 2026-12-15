@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict zd0ZubabDD30jhvQYiSksfCTghIPcMNyMVk1BFbqvjft6QSgIqB3yu1sbxd1tgw
+\restrict 9s3e315agqct4TqhgzylqXvNcQyAC202nA2NBaIATtZ6R5oesrwKdXKkW8bbQQf
 
 -- Dumped from database version 17.11
 -- Dumped by pg_dump version 17.11
@@ -19,7 +19,7 @@ SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
 
-ALTER TABLE IF EXISTS ONLY public.orders DROP CONSTRAINT IF EXISTS fk_orders_promotions_order_promotion_id;
+ALTER TABLE IF EXISTS ONLY public.vouchers DROP CONSTRAINT IF EXISTS "FK_vouchers_promotion_campaigns_campaign_id";
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS "FK_users_users_created_by_user_id";
 ALTER TABLE IF EXISTS ONLY public.user_vouchers DROP CONSTRAINT IF EXISTS "FK_user_vouchers_vouchers_voucher_id";
 ALTER TABLE IF EXISTS ONLY public.user_vouchers DROP CONSTRAINT IF EXISTS "FK_user_vouchers_users_user_id";
@@ -44,16 +44,19 @@ ALTER TABLE IF EXISTS ONLY public.purchase_orders DROP CONSTRAINT IF EXISTS "FK_
 ALTER TABLE IF EXISTS ONLY public.purchase_orders DROP CONSTRAINT IF EXISTS "FK_purchase_orders_suppliers_supplier_id";
 ALTER TABLE IF EXISTS ONLY public.purchase_order_items DROP CONSTRAINT IF EXISTS "FK_purchase_order_items_purchase_orders_purchase_order_id";
 ALTER TABLE IF EXISTS ONLY public.purchase_order_items DROP CONSTRAINT IF EXISTS "FK_purchase_order_items_product_variants_variant_id";
-ALTER TABLE IF EXISTS ONLY public.promotion_variants DROP CONSTRAINT IF EXISTS "FK_promotion_variants_promotions_promotion_id";
-ALTER TABLE IF EXISTS ONLY public.promotion_variants DROP CONSTRAINT IF EXISTS "FK_promotion_variants_product_variants_variant_id";
 ALTER TABLE IF EXISTS ONLY public.products DROP CONSTRAINT IF EXISTS "FK_products_categories_category_id";
 ALTER TABLE IF EXISTS ONLY public.product_variants DROP CONSTRAINT IF EXISTS "FK_product_variants_products_product_id";
+ALTER TABLE IF EXISTS ONLY public.product_promotions DROP CONSTRAINT IF EXISTS "FK_product_promotions_promotion_campaigns_campaign_id";
+ALTER TABLE IF EXISTS ONLY public.product_promotion_variants DROP CONSTRAINT IF EXISTS "FK_product_promotion_variants_product_variants_variant_id";
+ALTER TABLE IF EXISTS ONLY public.product_promotion_variants DROP CONSTRAINT IF EXISTS "FK_product_promotion_variants_product_promotions_product_promo~";
 ALTER TABLE IF EXISTS ONLY public.orders DROP CONSTRAINT IF EXISTS "FK_orders_vouchers_voucher_id";
 ALTER TABLE IF EXISTS ONLY public.orders DROP CONSTRAINT IF EXISTS "FK_orders_users_user_id";
 ALTER TABLE IF EXISTS ONLY public.orders DROP CONSTRAINT IF EXISTS "FK_orders_users_updated_by_user_id";
 ALTER TABLE IF EXISTS ONLY public.orders DROP CONSTRAINT IF EXISTS "FK_orders_users_assigned_staff_id";
-ALTER TABLE IF EXISTS ONLY public.order_items DROP CONSTRAINT IF EXISTS "FK_order_items_promotions_promotion_id";
+ALTER TABLE IF EXISTS ONLY public.orders DROP CONSTRAINT IF EXISTS "FK_orders_order_promotions_order_promotion_id";
+ALTER TABLE IF EXISTS ONLY public.order_promotions DROP CONSTRAINT IF EXISTS "FK_order_promotions_promotion_campaigns_campaign_id";
 ALTER TABLE IF EXISTS ONLY public.order_items DROP CONSTRAINT IF EXISTS "FK_order_items_product_variants_variant_id";
+ALTER TABLE IF EXISTS ONLY public.order_items DROP CONSTRAINT IF EXISTS "FK_order_items_product_promotions_promotion_id";
 ALTER TABLE IF EXISTS ONLY public.order_items DROP CONSTRAINT IF EXISTS "FK_order_items_orders_order_id";
 ALTER TABLE IF EXISTS ONLY public.invoices DROP CONSTRAINT IF EXISTS "FK_invoices_users_user_id";
 ALTER TABLE IF EXISTS ONLY public.invoices DROP CONSTRAINT IF EXISTS "FK_invoices_orders_order_id";
@@ -63,8 +66,8 @@ ALTER TABLE IF EXISTS ONLY public.carts DROP CONSTRAINT IF EXISTS "FK_carts_user
 ALTER TABLE IF EXISTS ONLY public.cart_items DROP CONSTRAINT IF EXISTS "FK_cart_items_product_variants_variant_id";
 ALTER TABLE IF EXISTS ONLY public.cart_items DROP CONSTRAINT IF EXISTS "FK_cart_items_carts_cart_id";
 ALTER TABLE IF EXISTS ONLY public.admins DROP CONSTRAINT IF EXISTS "FK_admins_users_admin_id";
-DROP INDEX IF EXISTS public.ix_orders_order_promotion_id;
 DROP INDEX IF EXISTS public."IX_vouchers_code";
+DROP INDEX IF EXISTS public."IX_vouchers_campaign_id";
 DROP INDEX IF EXISTS public."IX_users_username";
 DROP INDEX IF EXISTS public."IX_users_email";
 DROP INDEX IF EXISTS public."IX_users_created_by_user_id";
@@ -90,15 +93,18 @@ DROP INDEX IF EXISTS public."IX_purchase_orders_po_code";
 DROP INDEX IF EXISTS public."IX_purchase_orders_created_by_user_id";
 DROP INDEX IF EXISTS public."IX_purchase_order_items_variant_id";
 DROP INDEX IF EXISTS public."IX_purchase_order_items_purchase_order_id";
-DROP INDEX IF EXISTS public."IX_promotion_variants_variant_id";
 DROP INDEX IF EXISTS public."IX_products_category_id";
 DROP INDEX IF EXISTS public."IX_product_variants_product_id";
+DROP INDEX IF EXISTS public."IX_product_promotions_campaign_id";
+DROP INDEX IF EXISTS public."IX_product_promotion_variants_variant_id";
 DROP INDEX IF EXISTS public."IX_orders_voucher_id";
 DROP INDEX IF EXISTS public."IX_orders_user_id";
 DROP INDEX IF EXISTS public."IX_orders_updated_by_user_id";
 DROP INDEX IF EXISTS public."IX_orders_order_status";
+DROP INDEX IF EXISTS public."IX_orders_order_promotion_id";
 DROP INDEX IF EXISTS public."IX_orders_order_code";
 DROP INDEX IF EXISTS public."IX_orders_assigned_staff_id";
+DROP INDEX IF EXISTS public."IX_order_promotions_campaign_id";
 DROP INDEX IF EXISTS public."IX_order_items_variant_id";
 DROP INDEX IF EXISTS public."IX_order_items_promotion_id";
 DROP INDEX IF EXISTS public."IX_order_items_order_id";
@@ -111,6 +117,8 @@ DROP INDEX IF EXISTS public."IX_categories_category_name";
 DROP INDEX IF EXISTS public."IX_carts_user_id";
 DROP INDEX IF EXISTS public."IX_cart_items_variant_id";
 DROP INDEX IF EXISTS public."IX_cart_items_cart_id_variant_id";
+ALTER TABLE IF EXISTS ONLY public.promotion_campaigns DROP CONSTRAINT IF EXISTS promotion_campaigns_pkey;
+ALTER TABLE IF EXISTS ONLY public.order_promotions DROP CONSTRAINT IF EXISTS order_promotions_pkey;
 ALTER TABLE IF EXISTS ONLY public.vouchers DROP CONSTRAINT IF EXISTS "PK_vouchers";
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS "PK_users";
 ALTER TABLE IF EXISTS ONLY public.user_vouchers DROP CONSTRAINT IF EXISTS "PK_user_vouchers";
@@ -126,10 +134,10 @@ ALTER TABLE IF EXISTS ONLY public.role_permissions DROP CONSTRAINT IF EXISTS "PK
 ALTER TABLE IF EXISTS ONLY public.reviews DROP CONSTRAINT IF EXISTS "PK_reviews";
 ALTER TABLE IF EXISTS ONLY public.purchase_orders DROP CONSTRAINT IF EXISTS "PK_purchase_orders";
 ALTER TABLE IF EXISTS ONLY public.purchase_order_items DROP CONSTRAINT IF EXISTS "PK_purchase_order_items";
-ALTER TABLE IF EXISTS ONLY public.promotions DROP CONSTRAINT IF EXISTS "PK_promotions";
-ALTER TABLE IF EXISTS ONLY public.promotion_variants DROP CONSTRAINT IF EXISTS "PK_promotion_variants";
 ALTER TABLE IF EXISTS ONLY public.products DROP CONSTRAINT IF EXISTS "PK_products";
 ALTER TABLE IF EXISTS ONLY public.product_variants DROP CONSTRAINT IF EXISTS "PK_product_variants";
+ALTER TABLE IF EXISTS ONLY public.product_promotions DROP CONSTRAINT IF EXISTS "PK_product_promotions";
+ALTER TABLE IF EXISTS ONLY public.product_promotion_variants DROP CONSTRAINT IF EXISTS "PK_product_promotion_variants";
 ALTER TABLE IF EXISTS ONLY public.permissions DROP CONSTRAINT IF EXISTS "PK_permissions";
 ALTER TABLE IF EXISTS ONLY public.orders DROP CONSTRAINT IF EXISTS "PK_orders";
 ALTER TABLE IF EXISTS ONLY public.order_items DROP CONSTRAINT IF EXISTS "PK_order_items";
@@ -155,12 +163,14 @@ DROP TABLE IF EXISTS public.role_permissions;
 DROP TABLE IF EXISTS public.reviews;
 DROP TABLE IF EXISTS public.purchase_orders;
 DROP TABLE IF EXISTS public.purchase_order_items;
-DROP TABLE IF EXISTS public.promotions;
-DROP TABLE IF EXISTS public.promotion_variants;
+DROP TABLE IF EXISTS public.promotion_campaigns;
 DROP TABLE IF EXISTS public.products;
 DROP TABLE IF EXISTS public.product_variants;
+DROP TABLE IF EXISTS public.product_promotions;
+DROP TABLE IF EXISTS public.product_promotion_variants;
 DROP TABLE IF EXISTS public.permissions;
 DROP TABLE IF EXISTS public.orders;
+DROP TABLE IF EXISTS public.order_promotions;
 DROP TABLE IF EXISTS public.order_items;
 DROP TABLE IF EXISTS public.invoices;
 DROP TABLE IF EXISTS public.employees;
@@ -402,6 +412,41 @@ ALTER TABLE public.order_items ALTER COLUMN order_item_id ADD GENERATED BY DEFAU
 
 
 --
+-- Name: order_promotions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.order_promotions (
+    order_promotion_id integer NOT NULL,
+    campaign_id integer NOT NULL,
+    name character varying(200) NOT NULL,
+    description text,
+    min_order_value numeric(18,2) DEFAULT 0 NOT NULL,
+    max_discount_amount numeric(18,2),
+    discount_type character varying(20) NOT NULL,
+    discount_value numeric(18,2) NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT chk_order_promotions_discount_value CHECK ((discount_value >= (0)::numeric)),
+    CONSTRAINT chk_order_promotions_max_discount_amount CHECK (((max_discount_amount IS NULL) OR (max_discount_amount >= (0)::numeric))),
+    CONSTRAINT chk_order_promotions_min_order_value CHECK ((min_order_value >= (0)::numeric))
+);
+
+
+--
+-- Name: order_promotions_order_promotion_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.order_promotions ALTER COLUMN order_promotion_id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.order_promotions_order_promotion_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: orders; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -462,6 +507,33 @@ CREATE TABLE public.permissions (
     permission_name character varying(100) NOT NULL,
     module character varying(50) NOT NULL,
     description character varying(255)
+);
+
+
+--
+-- Name: product_promotion_variants; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.product_promotion_variants (
+    product_promotion_id integer NOT NULL,
+    variant_id integer NOT NULL
+);
+
+
+--
+-- Name: product_promotions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.product_promotions (
+    product_promotion_id integer NOT NULL,
+    name character varying(200) NOT NULL,
+    description text,
+    discount_type character varying(20) NOT NULL,
+    discount_value numeric(18,2) NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    campaign_id integer NOT NULL,
+    CONSTRAINT chk_product_promotions_discount_value CHECK ((discount_value >= (0)::numeric))
 );
 
 
@@ -531,35 +603,32 @@ ALTER TABLE public.products ALTER COLUMN product_id ADD GENERATED BY DEFAULT AS 
 
 
 --
--- Name: promotion_variants; Type: TABLE; Schema: public; Owner: -
+-- Name: promotion_campaigns; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.promotion_variants (
-    promotion_id integer NOT NULL,
-    variant_id integer NOT NULL
-);
-
-
---
--- Name: promotions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.promotions (
-    promotion_id integer NOT NULL,
+CREATE TABLE public.promotion_campaigns (
+    campaign_id integer NOT NULL,
     name character varying(200) NOT NULL,
-    description text,
-    discount_type character varying(20) NOT NULL,
-    discount_value numeric(18,2) NOT NULL,
+    description character varying(1000),
     start_date timestamp with time zone NOT NULL,
     end_date timestamp with time zone NOT NULL,
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    scope character varying(20) DEFAULT 'PRODUCT'::character varying NOT NULL,
-    min_order_value numeric(18,2) DEFAULT 0 NOT NULL,
-    max_discount_amount numeric(18,2),
-    CONSTRAINT chk_promotions_discount_value CHECK ((discount_value >= (0)::numeric)),
-    CONSTRAINT chk_promotions_min_order_value CHECK ((min_order_value >= (0)::numeric)),
-    CONSTRAINT chk_promotions_scope CHECK (((scope)::text = ANY ((ARRAY['PRODUCT'::character varying, 'ORDER'::character varying])::text[])))
+    CONSTRAINT chk_promotion_campaigns_dates CHECK ((end_date > start_date))
+);
+
+
+--
+-- Name: promotion_campaigns_campaign_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.promotion_campaigns ALTER COLUMN campaign_id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.promotion_campaigns_campaign_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
 );
 
 
@@ -567,7 +636,7 @@ CREATE TABLE public.promotions (
 -- Name: promotions_promotion_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
-ALTER TABLE public.promotions ALTER COLUMN promotion_id ADD GENERATED BY DEFAULT AS IDENTITY (
+ALTER TABLE public.product_promotions ALTER COLUMN product_promotion_id ADD GENERATED BY DEFAULT AS IDENTITY (
     SEQUENCE NAME public.promotions_promotion_id_seq
     START WITH 1
     INCREMENT BY 1
@@ -927,11 +996,10 @@ CREATE TABLE public.vouchers (
     usage_limit integer,
     used_count integer DEFAULT 0 NOT NULL,
     limit_per_user integer DEFAULT 1 NOT NULL,
-    start_date timestamp with time zone NOT NULL,
-    end_date timestamp with time zone NOT NULL,
     is_active boolean DEFAULT true NOT NULL,
     is_public boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    campaign_id integer NOT NULL,
     CONSTRAINT chk_vouchers_discount_value CHECK ((discount_value >= (0)::numeric)),
     CONSTRAINT chk_vouchers_limit_per_user CHECK ((limit_per_user > 0)),
     CONSTRAINT chk_vouchers_max_discount_amount CHECK (((max_discount_amount IS NULL) OR (max_discount_amount >= (0)::numeric))),
@@ -984,6 +1052,7 @@ COPY public."__EFMigrationsHistory" ("MigrationId", "ProductVersion") FROM stdin
 20261207160000_NormalizeSchemaAndAddCheckConstraints	10.0.12
 20261207230000_RemoveEmployeeSalaryAndEmploymentType	10.0.12
 20261211140000_AddOrderLevelPromotions	10.0.12
+20261213182316_SplitPromotionsIntoTwoTierSchema	10.0.12
 \.
 
 
@@ -1109,6 +1178,7 @@ COPY public.invoices (invoice_id, invoice_code, order_id, user_id, total_amount,
 53	INV-ORD-20261211-630D3A	57	17	3423000.00	PAID	BANK_TRANSFER	2026-12-11 04:07:05.616431+00	2026-12-11 04:07:05.616431+00	\N
 58	INV-ORD-20261211-16365A	64	5	21790000.00	PAID	BANK_TRANSFER	2026-12-11 14:01:09.531158+00	2026-12-11 14:01:09.531158+00	\N
 59	INV-ORD-20261211-DD6FE2	65	5	12680000.00	PAID	BANK_TRANSFER	2026-12-11 14:19:46.804339+00	2026-12-11 14:19:46.804339+00	\N
+60	INV-ORD-20261214-7937E7	66	5	67770000.00	PAID	COD	2026-12-14 06:59:09.194539+00	2026-12-14 06:59:09.194539+00	\N
 \.
 
 
@@ -1188,6 +1258,18 @@ COPY public.order_items (order_item_id, order_id, variant_id, product_name, vari
 82	57	10	Chuột công thái học không dây Logitech MX Master 3S	Đen Graphite	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/m/x/mx-master-3s.png	2190000.00	1861500.00	3	Combo Phụ Kiện Lập Trình & Gear - Giảm 15%	328500.00	2	3723000.00	f	1640000
 91	64	1	Laptop ASUS Zenbook 14 OLED UX3405	Xanh Ponder Blue - Ultra 5 - 16GB / 512GB	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/t/e/text_ng_n_4__2_70.png	24990000.00	23490000.00	2	Siêu Sale Laptop Đồ Họa & Gaming - Giảm 1.500.000đ	1500000.00	1	23490000.00	f	18740000
 92	65	14	Củ sạc nhanh Anker Prime 67W GaN 3 Cổng (A2669)	Đen Nhám Stealth Black	https://cdn2.cellphones.com.vn/insecure/rs:fill:0:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/c/u/cu-sac-anker-nano-45w-a121d-ip18_2__1.png	1090000.00	872000.00	5	Bứt Phá Năng Lượng - Giảm 20% Cáp Sạc & Pin Anker	218000.00	15	13080000.00	f	820000
+93	66	1	Laptop ASUS Zenbook 14 OLED UX3405	Xanh Ponder Blue - Ultra 5 - 16GB / 512GB	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/t/e/text_ng_n_4__2_70.png	24990000.00	22990000.00	7	Mùa Tựu Trường Back to School - Giảm 2.000.000đ Laptop	2000000.00	3	68970000.00	f	18740000
+\.
+
+
+--
+-- Data for Name: order_promotions; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.order_promotions (order_promotion_id, campaign_id, name, description, min_order_value, max_discount_amount, discount_type, discount_value, is_active, created_at) FROM stdin;
+36	1	Ưu Đãi Đơn Hàng Từ 5 Triệu - Giảm 3% (Tối đa 300K)	Tự động giảm 3% (tối đa 300.000đ) cho mọi đơn hàng đạt giá trị từ 5.000.000đ sau khuyến mãi sản phẩm.	5000000.00	300000.00	PERCENTAGE	3.00	t	2026-12-11 13:58:43.02554+00
+37	1	Đặc Quyền Đơn Lớn Từ 15 Triệu - Giảm 700.000đ	Tự động giảm trực tiếp 700.000đ cho đơn hàng từ 15.000.000đ sau khuyến mãi sản phẩm (có thể cộng dồn Voucher).	15000000.00	\N	FIXED_AMOUNT	700000.00	t	2026-12-11 13:58:43.02554+00
+38	2	Mừng Giáng Sinh - Đơn từ 8 Triệu giảm 5% (Tối đa 500K)	Tự động giảm 5% (tối đa 500.000đ) cho hóa đơn đạt từ 8.000.000đ sau ưu đãi sản phẩm.	8000000.00	500000.00	PERCENTAGE	5.00	t	2026-12-14 06:51:37.234829+00
 \.
 
 
@@ -1199,6 +1281,7 @@ COPY public.orders (order_id, order_code, user_id, receiver_name, receiver_phone
 37	ORD-20261124-Q4LG01	5	Nguyễn Huy Hoàng	0795419019	123 An Dương Vương, TP. Hồ Chí Minh	Đơn hàng Quý 4 - Màn hình LG UltraGear	DELIVERED	BANK_TRANSFER	PAID	19470000.00	\N	\N	\N	0.00	19470000.00	2026-11-24 03:15:00+00	2026-11-25 07:00:00+00	2026-11-24 03:20:00+00	\N	\N	8	8	\N	\N	0.00
 38	ORD-20261126-Q4IP02	5	Nguyễn Huy Hoàng	0795419019	123 Nguyễn Trãi, TP. Hồ Chí Minh	Đơn hàng Quý 4 - iPhone Dou	DELIVERED	BANK_TRANSFER	PAID	129980000.00	\N	\N	\N	0.00	129980000.00	2026-11-26 08:30:00+00	2026-11-27 09:00:00+00	2026-11-26 08:35:00+00	\N	\N	3	3	\N	\N	0.00
 65	ORD-20261211-DD6FE2	5	Nguyễn Huy Hoàng	0795419019	123 Nguyễn Trãi, TP. Hồ Chí Minh	[VIETQR | MBBank - STK: 0372933562 - NGUYEN HONG SON]	DELIVERED	BANK_TRANSFER	PAID	13080000.00	2	TECHSTORE100K	Ưu Đãi Công Nghệ - Giảm 100.000đ	100000.00	12680000.00	2026-12-11 14:19:46.804339+00	2026-12-11 14:22:37.403164+00	2026-12-11 14:19:46.804339+00	\N	\N	1	1	36	Ưu Đãi Đơn Hàng Từ 5 Triệu - Giảm 3% (Tối đa 300K)	300000.00
+66	ORD-20261214-7937E7	5	Nguyễn Huy Hoàng	0795419019	123 Nguyễn Trãi, TP. Hồ Chí Minh	\N	DELIVERED	COD	PAID	68970000.00	9	SINHNHATVIP20	Mừng Sinh Nhật Khách Hàng - Giảm 20%	500000.00	67770000.00	2026-12-14 06:58:16.345727+00	2026-12-14 06:59:09.194539+00	2026-12-14 06:59:09.194539+00	\N	\N	1	1	37	Đặc Quyền Đơn Lớn Từ 15 Triệu - Giảm 700.000đ	700000.00
 9	ORD-20261023-EF3B38	5	Nguyễn Huy Hoàng	0795419019	123 Nguyễn Trãi, TP. Hồ Chí Minh	\N	CANCELLED	COD	PENDING	871200.00	\N	\N	\N	0.00	871200.00	2026-10-23 00:14:21.341464+00	2026-10-23 00:14:44.38202+00	\N	2026-10-23 00:14:44.38202+00	Khách hàng yêu cầu hủy đơn.	5	\N	\N	\N	0.00
 42	ORD-20261208-672043	5	Nguyễn Huy Hoàng	0795419019	123 Nguyễn Trãi, TP. Hồ Chí Minh	\N	DELIVERED	COD	PAID	57768000.00	4	VIPMEGA500K	Đặc Quyền Khách Hàng VIP - Giảm 500.000đ	500000.00	57268000.00	2026-12-08 10:17:17.448002+00	2026-12-08 10:22:46.725177+00	2026-12-08 10:22:46.725177+00	\N	\N	1	8	\N	\N	0.00
 40	ORD-20261208-AD723E	5	Nguyễn Huy Hoàng	0795419019	123 Nguyễn Trãi, TP. Hồ Chí Minh	\N	DELIVERED	COD	PAID	5690000.00	3	FLASHSALE10	Siêu Hội Mua Sắm - Giảm 10% (Tối đa 300K)	300000.00	5390000.00	2026-12-08 09:48:45.227539+00	2026-12-08 10:24:16.223149+00	2026-12-08 10:24:16.223149+00	\N	\N	1	8	\N	\N	0.00
@@ -1310,59 +1393,10 @@ Orders.Create	Tạo đơn bán hàng	Quản lý đơn hàng	Lên đơn hàng m�
 
 
 --
--- Data for Name: product_variants; Type: TABLE DATA; Schema: public; Owner: -
+-- Data for Name: product_promotion_variants; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.product_variants (variant_id, product_id, variant_name, price, stock_quantity, image_url, attributes, created_at, is_active, cost_price) FROM stdin;
-1	1	Xanh Ponder Blue - Ultra 5 - 16GB / 512GB	24990000	23	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/t/e/text_ng_n_4__2_70.png	{"Màu sắc": "Xanh Ponder Blue", "Cấu hình (RAM/SSD)": "Ultra 5 - 16GB / 512GB"}	2026-01-01 00:00:00+00	t	18740000
-16	11	24,000mAh (140W Max)	2490000	0	https://cdn2.cellphones.com.vn/insecure/rs:fill:0:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/g/r/group_561_10__6.png	{"Dung lượng": "24,000mAh (140W Max)"}	2026-01-11 00:00:00+00	t	1870000
-14	10	Đen Nhám Stealth Black	1090000	65	https://cdn2.cellphones.com.vn/insecure/rs:fill:0:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/c/u/cu-sac-anker-nano-45w-a121d-ip18_2__1.png	{"Màu sắc": "Đen Nhám Stealth Black"}	2026-01-10 00:00:00+00	t	820000
-6	4	Gateron Pro Yellow - Polar White	1850000	43	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	{"Switch": "Gateron Pro Yellow", "Màu sắc": "Polar White"}	2026-01-01 00:00:00+00	t	1200000
-5	3	Bạc Ánh Kim Platinum Silver	6990000	34	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	{"Màu sắc": "Bạc Ánh Kim Platinum Silver"}	2026-01-01 00:00:00+00	t	5240000
-21	14	Trời đêm - 512GB	71490000	10	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-duo-512gb.jpg	{"Màu sắc": "Trời đêm", "Dung lượng": "512GB"}	2026-10-22 13:05:50.39264+00	t	53620000
-20	14	Trắng ánh sao - 1TB	64990000	15	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-duo-01.jpg	{"Màu sắc": "Trắng ánh sao", "Dung lượng": "1TB"}	2026-10-22 13:03:35.72043+00	t	48740000
-17	12	Trắng White	990000	39	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/d/e/den-ban-yeelight-smart.png	{"Màu sắc": "Trắng White"}	2026-01-12 00:00:00+00	t	740000
-19	14	Trời đêm - 256GB	64990000	0	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-duo-512gb.jpg	{"Màu sắc": "Trời đêm", "Dung lượng": "256GB"}	2026-10-22 12:40:30.463254+00	t	48740000
-11	7	Trắng White	5690000	37	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/a/p/apple-airpods-pro-2-usb-c.png	{"Màu sắc": "Trắng White"}	2026-01-07 00:00:00+00	t	4270000
-3	2	i5-13420H - 16GB / 512GB - Đen Obsidian	21490000	28	https://res.cloudinary.com/dee3yhjgd/image/upload/v1796199621/techstore/variants/gi6to7t0j4btgls6xmci.png	{"Màu sắc": "Đen Obsidian", "Cấu hình (RAM/SSD)": "i5-13420H - 16GB / 512GB"}	2026-01-01 00:00:00+00	t	16120000
-7	4	Taro Purple - Kailh Box Jellyfish	2190000	16	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	{"Switch": "Kailh Box Jellyfish", "Màu sắc": "Taro Purple"}	2026-01-01 00:00:00+00	t	1640000
-12	8	27 inch 2K QHD (2560x1440)	10990000	18	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/m/a/man-hinh-dell-ultrasharp-u2724d.png	{"Kích thước & Độ phân giải": "27 inch 2K QHD (2560x1440)"}	2026-01-08 00:00:00+00	t	8240000
-2	1	Bạc Foggy Silver - Ultra 7 - 32GB / 1TB	31990000	0	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/t/e/text_ng_n_4__2_70.png	{"Màu sắc": "Bạc Foggy Silver", "Cấu hình (RAM/SSD)": "Ultra 7 - 32GB / 1TB"}	2026-01-01 00:00:00+00	t	23990000
-13	9	165Hz Fast IPS	6490000	27	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/l/g/lg-ultragear-27gr75q.png	{"Tần số quét": "165Hz Fast IPS"}	2026-01-09 00:00:00+00	t	4870000
-9	6	Xám Nhạt Pale Grey	2190000	44	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/m/x/mx-master-3s-grey.png	{"Màu sắc": "Xám Nhạt Pale Grey"}	2026-01-06 00:00:00+00	t	1640000
-15	10	Bạc Titanium Silver	1090000	46	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	{"Màu sắc": "Bạc Titanium Silver"}	2026-01-10 00:00:00+00	t	820000
-4	3	Đen Nhám Midnight Black	6990000	49	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	{"Màu sắc": "Đen Nhám Midnight Black"}	2026-01-01 00:00:00+00	t	5240000
-8	5	Trắng Tinh Khôi - Quốc Tế Trạm Giặt Sấy Toàn Diện	14990000	10	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	{"Màu sắc": "Trắng Tinh Khôi", "Phiên bản": "Quốc Tế Trạm Giặt Sấy Toàn Diện"}	2026-01-05 00:00:00+00	t	11240000
-10	6	Đen Graphite	2190000	58	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/m/x/mx-master-3s.png	{"Màu sắc": "Đen Graphite"}	2026-01-06 00:00:00+00	t	1640000
-\.
-
-
---
--- Data for Name: products; Type: TABLE DATA; Schema: public; Owner: -
---
-
-COPY public.products (product_id, product_name, category_id, description, image_url, variant_attributes, created_at, is_active) FROM stdin;
-3	Tai nghe chụp tai Sony WH-1000XM5	2	Tai nghe chống ồn chủ động đỉnh cao với bộ xử lý V1 và HD QN1, chất âm Hi-Res Audio, thời lượng pin 30h.	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	["Màu sắc"]	2026-01-01 00:00:00+00	t
-7	Tai nghe không dây Apple AirPods Pro 2 (USB-C MagSafe)	2	Tai nghe chống ồn Apple với chip H2, âm thanh không gian cá nhân hóa và cổng sạc USB-C chống bụi kháng nước IP54.	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/a/p/apple-airpods-pro-2-usb-c.png	["Màu sắc"]	2026-01-07 00:00:00+00	t
-9	Màn hình Gaming LG UltraGear 27GR75Q-B 27 inch 2K 165Hz	5	Màn hình gaming Fast IPS 1ms G-Sync Compatible, độ phân giải QHD 2K, 165Hz cho trải nghiệm thể thao điện tử chuẩn esport.	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	["Tần số quét"]	2026-01-09 00:00:00+00	t
-8	Màn hình đồ họa Dell UltraSharp U2724D 27 inch 2K 120Hz	5	Màn hình chuyên nghiệp chuẩn đồ họa tấm nền IPS Black độ tương phản 2000:1, độ phân giải 2K QHD tần số quét 120Hz mượt mà.	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	["Kích thước & Độ phân giải"]	2026-01-08 00:00:00+00	t
-4	Bàn phím cơ không dây FL-Esports GP75	3	Bàn phím cơ layout 75% 3 chế độ kết nối (Bluetooth/2.4G/Dây), mạch xuôi, foam tiêu âm Poron cao cấp.	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	["Màu sắc", "Switch"]	2026-01-01 00:00:00+00	t
-5	Robot hút bụi lau nhà Xiaomi Dreame L10s Ultra	4	Robot dọn nhà thông minh tự động giặt sấy giẻ, tự đổ rác và bơm nước lau sàn, lực hút 5300Pa với AI camera tránh chướng ngại vật.	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	["Màu sắc", "Phiên bản"]	2026-01-01 00:00:00+00	t
-6	Chuột công thái học không dây Logitech MX Master 3S	3	Chuột văn phòng và lập trình đỉnh cao với công nghệ cuộn MagSpeed siêu tốc, cảm biến 8000 DPI Darkfield và Silent Click êm ái.	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	["Màu sắc"]	2026-01-06 00:00:00+00	t
-1	Laptop ASUS Zenbook 14 OLED UX3405	1	Laptop mỏng nhẹ cao cấp màn hình OLED 120Hz, chip Intel Core Ultra thế hệ mới tích hợp NPU AI.	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	["Cấu hình (RAM/SSD)", "Màu sắc"]	2026-01-01 00:00:00+00	t
-10	Củ sạc nhanh Anker Prime 67W GaN 3 Cổng (A2669)	6	Củ sạc công nghệ GaNPrime siêu nhỏ gọn với 2 cổng USB-C và 1 cổng USB-A, hỗ trợ sạc nhanh cho Laptop MacBook, iPhone và iPad.	https://cdn2.cellphones.com.vn/insecure/rs:fill:0:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/c/u/cu-sac-anker-nano-45w-a121d-ip18_3__1.png	["Màu sắc"]	2026-01-10 00:00:00+00	t
-2	Laptop Gaming Acer Nitro V 15	1	Laptop gaming hiệu năng cao card đồ họa RTX 4050, tản nhiệt buồng hơi kép, tần số quét 144Hz.	https://res.cloudinary.com/dee3yhjgd/image/upload/v1796199545/techstore/products/hnditauzkwyviolm3aya.png	["Cấu hình (RAM/SSD)", "Màu sắc"]	2026-01-01 00:00:00+00	t
-14	iPhone Dou	7	Dòng điện thoại thông minh iPhone Dou thiết kế màn hình kép, chip A19 Bionic mạnh mẽ	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-duo-01.jpg	["Màu sắc", "Dung lượng"]	2026-10-22 12:40:30.46324+00	t
-12	Đèn bàn bảo vệ thị lực Xiaomi Yeelight Pro Smart LED	4	Đèn học và làm việc thông minh đạt chuẩn ánh sáng quốc gia AA, tích hợp điều khiển từ xa qua ứng dụng và trợ lý ảo Apple HomeKit.	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	["Màu sắc"]	2026-01-12 00:00:00+00	t
-11	Pin sạc dự phòng Anker 737 PowerCore 24000mAh 140W	6	Pin sạc dự phòng công suất khủng 140W chuẩn PD 3.1 với màn hình hiển thị số thông minh trực quan theo thời gian thực.	https://cdn2.cellphones.com.vn/insecure/rs:fill:0:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/f/r/frame_3_1__2_7.png	["Dung lượng"]	2026-01-11 00:00:00+00	t
-\.
-
-
---
--- Data for Name: promotion_variants; Type: TABLE DATA; Schema: public; Owner: -
---
-
-COPY public.promotion_variants (promotion_id, variant_id) FROM stdin;
+COPY public.product_promotion_variants (product_promotion_id, variant_id) FROM stdin;
 1	4
 1	5
 1	11
@@ -1387,24 +1421,86 @@ COPY public.promotion_variants (promotion_id, variant_id) FROM stdin;
 8	19
 6	11
 6	19
+9	17
+10	20
+10	21
 \.
 
 
 --
--- Data for Name: promotions; Type: TABLE DATA; Schema: public; Owner: -
+-- Data for Name: product_promotions; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.promotions (promotion_id, name, description, discount_type, discount_value, start_date, end_date, is_active, created_at, scope, min_order_value, max_discount_amount) FROM stdin;
-6	Đổi Mới Không Gian Sống SmartHome - Giảm 12%	Ưu đãi 12% cho robot hút bụi lau nhà Xiaomi Dreame L10s Ultra và đèn học thông minh Yeelight Pro.	PERCENTAGE	12.00	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	t	2026-10-18 15:13:30.91039+00	PRODUCT	0.00	\N
-7	Mùa Tựu Trường Back to School - Giảm 2.000.000đ Laptop	Hỗ trợ học sinh, sinh viên và lập trình viên mua laptop cao cấp Asus Zenbook 14 OLED tiết kiệm ngay 2 triệu đồng.	FIXED_AMOUNT	2000000.00	2026-08-01 00:00:00+00	2026-10-31 23:59:59+00	t	2026-10-18 15:13:30.946207+00	PRODUCT	0.00	\N
-5	Bứt Phá Năng Lượng - Giảm 20% Cáp Sạc & Pin Anker	Giảm sâu 20% cho các dòng củ sạc nhanh công nghệ GaN Anker Prime 67W và trạm pin dự phòng Anker 737 140W.	PERCENTAGE	20.00	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	t	2026-10-18 15:13:30.878105+00	PRODUCT	0.00	\N
-1	Lễ Hội Âm Thanh Đỉnh Cao - Giảm 10%	Ưu đãi giảm giá 10% trực tiếp cho các dòng tai nghe chống ồn Sony WH-1000XM5 và Apple AirPods Pro 2 chính hãng.	PERCENTAGE	10.00	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	f	2026-10-18 15:13:30.657334+00	PRODUCT	0.00	\N
-3	Combo Phụ Kiện Lập Trình & Gear - Giảm 15%	Giảm 15% khi mua Chuột công thái học Logitech MX Master 3S hoặc Bàn phím cơ FL-Esports GP75.	PERCENTAGE	15.00	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	t	2026-10-18 15:13:30.814738+00	PRODUCT	0.00	\N
-4	Tuần Lễ Màn Hình Đồ Họa & Gaming - Giảm 800.000đ	Giảm trực tiếp 800.000đ khi mua màn hình đồ họa chuyên nghiệp Dell UltraSharp U2724D hoặc màn hình gaming LG UltraGear 27GR75Q.	FIXED_AMOUNT	800000.00	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	t	2026-10-18 15:13:30.846738+00	PRODUCT	0.00	\N
-2	Siêu Sale Laptop Đồ Họa & Gaming - Giảm 1.500.000đ	Khuyến mãi giảm ngay 1,500,000đ khi đặt mua Laptop Asus Zenbook 14 OLED hoặc Acer Nitro V 15.	FIXED_AMOUNT	1500000.00	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	t	2026-10-18 15:13:30.781046+00	PRODUCT	0.00	\N
-8	Giờ Vàng Thính Giác Sony - Giảm 1.000.000đ	Giảm sốc 1,000,000đ trong khung giờ vàng cho tai nghe chống ồn Sony WH-1000XM5.	FIXED_AMOUNT	1000000.00	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	f	2026-10-18 15:13:30.977264+00	PRODUCT	0.00	\N
-36	Ưu Đãi Đơn Hàng Từ 5 Triệu - Giảm 3% (Tối đa 300K)	Tự động giảm 3% (tối đa 300.000đ) cho mọi đơn hàng đạt giá trị từ 5.000.000đ sau khuyến mãi sản phẩm.	PERCENTAGE	3.00	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	t	2026-12-11 13:58:43.02554+00	ORDER	5000000.00	300000.00
-37	Đặc Quyền Đơn Lớn Từ 15 Triệu - Giảm 700.000đ	Tự động giảm trực tiếp 700.000đ cho đơn hàng từ 15.000.000đ sau khuyến mãi sản phẩm (có thể cộng dồn Voucher).	FIXED_AMOUNT	700000.00	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	t	2026-12-11 13:58:43.02554+00	ORDER	15000000.00	\N
+COPY public.product_promotions (product_promotion_id, name, description, discount_type, discount_value, is_active, created_at, campaign_id) FROM stdin;
+9	Ưu Đãi Smart Home Cuối Năm - Giảm 15%	Giảm trực tiếp 15% cho đèn bàn thông minh Xiaomi Yeelight Pro.	PERCENTAGE	15.00	t	2026-12-14 06:51:37.234829+00	2
+10	Đón Giáng Sinh cùng iPhone Dou - Giảm 2.000.000đ	Giảm thẳng 2.000.000đ cho các phiên bản iPhone Dou dịp lễ hội.	FIXED_AMOUNT	2000000.00	t	2026-12-14 06:51:37.234829+00	2
+6	Đổi Mới Không Gian Sống SmartHome - Giảm 12%	Ưu đãi 12% cho robot hút bụi lau nhà Xiaomi Dreame L10s Ultra và đèn học thông minh Yeelight Pro.	PERCENTAGE	12.00	t	2026-10-18 15:13:30.91039+00	1
+7	Mùa Tựu Trường Back to School - Giảm 2.000.000đ Laptop	Hỗ trợ học sinh, sinh viên và lập trình viên mua laptop cao cấp Asus Zenbook 14 OLED tiết kiệm ngay 2 triệu đồng.	FIXED_AMOUNT	2000000.00	t	2026-10-18 15:13:30.946207+00	1
+5	Bứt Phá Năng Lượng - Giảm 20% Cáp Sạc & Pin Anker	Giảm sâu 20% cho các dòng củ sạc nhanh công nghệ GaN Anker Prime 67W và trạm pin dự phòng Anker 737 140W.	PERCENTAGE	20.00	t	2026-10-18 15:13:30.878105+00	1
+1	Lễ Hội Âm Thanh Đỉnh Cao - Giảm 10%	Ưu đãi giảm giá 10% trực tiếp cho các dòng tai nghe chống ồn Sony WH-1000XM5 và Apple AirPods Pro 2 chính hãng.	PERCENTAGE	10.00	t	2026-10-18 15:13:30.657334+00	1
+3	Combo Phụ Kiện Lập Trình & Gear - Giảm 15%	Giảm 15% khi mua Chuột công thái học Logitech MX Master 3S hoặc Bàn phím cơ FL-Esports GP75.	PERCENTAGE	15.00	t	2026-10-18 15:13:30.814738+00	1
+4	Tuần Lễ Màn Hình Đồ Họa & Gaming - Giảm 800.000đ	Giảm trực tiếp 800.000đ khi mua màn hình đồ họa chuyên nghiệp Dell UltraSharp U2724D hoặc màn hình gaming LG UltraGear 27GR75Q.	FIXED_AMOUNT	800000.00	t	2026-10-18 15:13:30.846738+00	1
+2	Siêu Sale Laptop Đồ Họa & Gaming - Giảm 1.500.000đ	Khuyến mãi giảm ngay 1,500,000đ khi đặt mua Laptop Asus Zenbook 14 OLED hoặc Acer Nitro V 15.	FIXED_AMOUNT	1500000.00	t	2026-10-18 15:13:30.781046+00	1
+8	Giờ Vàng Thính Giác Sony - Giảm 1.000.000đ	Giảm sốc 1,000,000đ trong khung giờ vàng cho tai nghe chống ồn Sony WH-1000XM5.	FIXED_AMOUNT	1000000.00	t	2026-10-18 15:13:30.977264+00	1
+\.
+
+
+--
+-- Data for Name: product_variants; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.product_variants (variant_id, product_id, variant_name, price, stock_quantity, image_url, attributes, created_at, is_active, cost_price) FROM stdin;
+16	11	24,000mAh (140W Max)	2490000	20	https://cdn2.cellphones.com.vn/insecure/rs:fill:0:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/g/r/group_561_10__6.png	{"Dung lượng": "24,000mAh (140W Max)"}	2026-01-11 00:00:00+00	t	1800000
+14	10	Đen	1090000	65	https://cdn2.cellphones.com.vn/insecure/rs:fill:0:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/c/u/cu-sac-anker-nano-45w-a121d-ip18_2__1.png	{"Màu sắc": "Đen"}	2026-01-10 00:00:00+00	t	820000
+1	1	Ultra 7 - 16GB / 512GB - Xanh Ponder Blue	24990000	20	https://cdn2.fptshop.com.vn/unsafe/1920x0/filters:format(webp):quality(75)/2024_1_29_638421333819450310_asus-zenbook-14-oled-ux3405ma-pp152w-ultra-7-155h-xanh-1.jpg	{"Màu sắc": "Xanh Ponder Blue", "Cấu hình (RAM/SSD)": "Ultra 7 - 16GB / 512GB"}	2026-01-01 00:00:00+00	t	18740000
+5	3	Đỏ mận	6990000	34	https://cdn2.cellphones.com.vn/insecure/rs:fill:0:358/q:100/plain/https://cellphones.com.vn/media/catalog/product/p/l/plum.png	{"Màu sắc": "Đỏ mận"}	2026-01-01 00:00:00+00	t	5240000
+6	4	Gateron Pro Yellow - Polar Night	1850000	43	https://down-vn.img.susercontent.com/file/vn-11134201-23030-kan8qr4k0fov0f.webp	{"Switch": "Gateron Pro Yellow", "Màu sắc": "Polar Night"}	2026-01-01 00:00:00+00	t	1200000
+20	14	Trắng ánh sao - 1TB	64990000	15	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-duo-01.jpg	{"Màu sắc": "Trắng ánh sao", "Dung lượng": "1TB"}	2026-10-22 13:03:35.72043+00	t	48740000
+7	4	Kailh Box Jellyfish - Taro Purple	2190000	16	https://down-vn.img.susercontent.com/file/vn-11134201-23030-n5t61r4k0fovca.webp	{"Switch": "Kailh Box Jellyfish", "Màu sắc": "Taro Purple"}	2026-01-01 00:00:00+00	t	1640000
+11	7	Trắng White	5690000	37	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/a/p/apple-airpods-pro-2-usb-c.png	{"Màu sắc": "Trắng White"}	2026-01-07 00:00:00+00	t	4270000
+3	2	i5-13420H - 16GB / 512GB - Đen Obsidian	21490000	28	https://res.cloudinary.com/dee3yhjgd/image/upload/v1796199621/techstore/variants/gi6to7t0j4btgls6xmci.png	{"Màu sắc": "Đen Obsidian", "Cấu hình (RAM/SSD)": "i5-13420H - 16GB / 512GB"}	2026-01-01 00:00:00+00	t	16120000
+19	14	Trời đêm - 256GB	64990000	20	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-duo-512gb.jpg	{"Màu sắc": "Trời đêm", "Dung lượng": "256GB"}	2026-10-22 12:40:30.463254+00	t	40000000
+21	14	Trời đêm - 512GB	71490000	20	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-duo-512gb.jpg	{"Màu sắc": "Trời đêm", "Dung lượng": "512GB"}	2026-10-22 13:05:50.39264+00	t	50810000
+17	12	Trắng White	990000	39	https://smarthomekit.vn/wp-content/uploads/2021/11/yeelight-z1-pro-2.jpg.webp	{"Màu sắc": "Trắng White"}	2026-01-12 00:00:00+00	t	740000
+12	8	27 inch 2K QHD (2560x1440)	10990000	18	https://anphat.com.vn/media/product/46996_dell_ultrasharp_u2724d_upweb_5.jpg	{"Kích thước & Độ phân giải": "27 inch 2K QHD (2560x1440)"}	2026-01-08 00:00:00+00	t	8240000
+15	10	Bạc Titanium Silver	1090000	46	https://cdn2.cellphones.com.vn/insecure/rs:fill:300:300/q:100/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-18-pro-max-01.jpg	{"Màu sắc": "Bạc Titanium Silver"}	2026-01-10 00:00:00+00	f	820000
+13	9	165Hz Fast IPS	6490000	27	https://cdn2.cellphones.com.vn/insecure/rs:fill:0:358/q:100/plain/https://cellphones.com.vn/media/catalog/product/m/a/man-hinh-gaming-lg-ultragear-27gr75q-27-inch_8_.png	{"Tần số quét": "165Hz Fast IPS"}	2026-01-09 00:00:00+00	t	4870000
+10	6	Đen	2190000	58	https://cdn2.cellphones.com.vn/insecure/rs:fill:0:358/q:100/plain/https://cellphones.com.vn/media/catalog/product/c/h/chuot-khong-day-bluetooth-logitech-mx-master-3s-3.jpg	{"Màu sắc": "Đen"}	2026-01-06 00:00:00+00	t	1640000
+9	6	Xám	2190000	44	https://meta.vn/Data/image/2026/09/19/chuot-khong-day-logitech-mx-master-3s-xam.jpg	{"Màu sắc": "Xám"}	2026-01-06 00:00:00+00	t	1640000
+8	5	Trắng	14990000	20	https://cdn2.cellphones.com.vn/insecure/rs:fill:0:358/q:100/plain/https://cellphones.com.vn/media/catalog/product/r/o/robot-hut-bui-dreame-l10s-ultra-gen-3-0_13_.png	{"Màu sắc": "Trắng"}	2026-01-05 00:00:00+00	t	11220000
+2	1	Ultra 7 - 32GB / 1TB - Bạc Foggy Silver	31990000	20	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/t/e/text_ng_n_4__2_70.png	{"Màu sắc": "Bạc Foggy Silver", "Cấu hình (RAM/SSD)": "Ultra 7 - 32GB / 1TB"}	2026-01-01 00:00:00+00	f	24000000
+4	3	Đen Nhám Midnight Black	6990000	49	https://cdn.shopify.com/s/files/1/0298/6259/2571/files/WH1000XM5_BME_msc6t.png?v=1784027421	{"Màu sắc": "Đen Nhám Midnight Black"}	2026-01-01 00:00:00+00	t	5240000
+\.
+
+
+--
+-- Data for Name: products; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.products (product_id, product_name, category_id, description, image_url, variant_attributes, created_at, is_active) FROM stdin;
+7	Tai nghe không dây Apple AirPods Pro 2 (USB-C MagSafe)	2	Tai nghe chống ồn Apple với chip H2, âm thanh không gian cá nhân hóa và cổng sạc USB-C chống bụi kháng nước IP54.	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/a/p/apple-airpods-pro-2-usb-c.png	["Màu sắc"]	2026-01-07 00:00:00+00	t
+6	Chuột công thái học không dây Logitech MX Master 3S	3	Chuột văn phòng và lập trình đỉnh cao với công nghệ cuộn MagSpeed siêu tốc, cảm biến 8000 DPI Darkfield và Silent Click êm ái.	https://resource.logitech.com/w_544,h_544,ar_1,c_fill,q_auto,f_auto,dpr_2.0/d_transparent.gif/content/dam/logitech/en/products/mice/mx-master-3s/2025-update/mx-master-3s-graphite-sustainability-gallery-4.png	["Màu sắc"]	2026-01-06 00:00:00+00	t
+5	Robot hút bụi lau nhà Xiaomi Dreame L10s Ultra	4	Robot dọn nhà thông minh tự động giặt sấy giẻ, tự đổ rác và bơm nước lau sàn, lực hút 5300Pa với AI camera tránh chướng ngại vật.	https://cdn2.cellphones.com.vn/insecure/rs:fill:0:358/q:100/plain/https://cellphones.com.vn/media/catalog/product/r/o/robot-hut-bui-dreame-l10s-ultra-gen-3-0-123462405.jpg	["Màu sắc"]	2026-01-01 00:00:00+00	t
+1	Laptop ASUS Zenbook 14 OLED UX3405	1	Laptop mỏng nhẹ cao cấp màn hình OLED 120Hz, chip Intel Core Ultra thế hệ mới tích hợp NPU AI.	https://lapvip.com.vn/upload/anh-san-pham/asus-zenbook-14-1742546640-800x.jpeg	["Cấu hình (RAM/SSD)", "Màu sắc"]	2026-01-01 00:00:00+00	t
+3	Tai nghe chụp tai Sony WH-1000XM5	2	Tai nghe chống ồn chủ động đỉnh cao với bộ xử lý V1 và HD QN1, chất âm Hi-Res Audio, thời lượng pin 30h.	https://cdn.shopify.com/s/files/1/0298/6259/2571/files/01_70b09324-e4c2-4170-ae9e-97fa9a90dcb0.png?v=1766480286	["Màu sắc"]	2026-01-01 00:00:00+00	t
+4	Bàn phím cơ không dây FL-Esports GP75	3	Bàn phím cơ layout 75% 3 chế độ kết nối (Bluetooth/2.4G/Dây), mạch xuôi, foam tiêu âm Poron cao cấp.	https://down-vn.img.susercontent.com/file/vn-11134201-23030-jlg8wq4k0fov36.webp	["Màu sắc", "Switch"]	2026-01-01 00:00:00+00	t
+2	Laptop Gaming Acer Nitro V 15	1	Laptop gaming hiệu năng cao card đồ họa RTX 4050, tản nhiệt buồng hơi kép, tần số quét 144Hz.	https://res.cloudinary.com/dee3yhjgd/image/upload/v1796199545/techstore/products/hnditauzkwyviolm3aya.png	["Cấu hình (RAM/SSD)", "Màu sắc"]	2026-01-01 00:00:00+00	t
+10	Củ sạc nhanh Anker Prime 67W GaN 3 Cổng (A2669)	6	Củ sạc công nghệ GaNPrime siêu nhỏ gọn với 2 cổng USB-C và 1 cổng USB-A, hỗ trợ sạc nhanh cho Laptop MacBook, iPhone và iPad.	https://product.hstatic.net/1000153276/product/sac_3_cong_anker_prime_67w_gan_-_a2669_3_d3a5e6ce1f7f41c08b12fe7bcddae14d_grande.png	["Màu sắc"]	2026-01-10 00:00:00+00	t
+9	Màn hình Gaming LG UltraGear 27GR75Q-B 27 inch 2K 165Hz	5	Màn hình gaming Fast IPS 1ms G-Sync Compatible, độ phân giải QHD 2K, 165Hz cho trải nghiệm thể thao điện tử chuẩn esport.	https://cdn2.cellphones.com.vn/insecure/rs:fill:0:358/q:100/plain/https://cellphones.com.vn/media/catalog/product/m/a/man-hinh-gaming-lg-ultragear-27gr75q-27-inch_10_.png	["Tần số quét"]	2026-01-09 00:00:00+00	t
+8	Màn hình đồ họa Dell UltraSharp U2724D 27 inch 2K 120Hz	5	Màn hình chuyên nghiệp chuẩn đồ họa tấm nền IPS Black độ tương phản 2000:1, độ phân giải 2K QHD tần số quét 120Hz mượt mà.	https://anphat.com.vn/media/product/46996_dell_ultrasharp_u2724d_upweb_2.jpg	["Kích thước & Độ phân giải"]	2026-01-08 00:00:00+00	t
+14	iPhone Dou	7	Dòng điện thoại thông minh iPhone Dou thiết kế màn hình kép, chip A19 Bionic mạnh mẽ	https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/i/p/iphone-duo-01.jpg	["Màu sắc", "Dung lượng"]	2026-10-22 12:40:30.46324+00	t
+11	Pin sạc dự phòng Anker 737 PowerCore 24000mAh 140W	6	Pin sạc dự phòng công suất khủng 140W chuẩn PD 3.1 với màn hình hiển thị số thông minh trực quan theo thời gian thực.	https://cdn2.cellphones.com.vn/insecure/rs:fill:0:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/f/r/frame_3_1__2_7.png	["Dung lượng"]	2026-01-11 00:00:00+00	t
+12	Đèn bàn bảo vệ thị lực Xiaomi Yeelight Pro Smart LED	4	Đèn học và làm việc thông minh đạt chuẩn ánh sáng quốc gia AA, tích hợp điều khiển từ xa qua ứng dụng và trợ lý ảo Apple HomeKit.	https://smarthomekit.vn/wp-content/uploads/2021/11/yeelight-z1-pro-1.jpg.webp	["Màu sắc"]	2026-01-12 00:00:00+00	t
+\.
+
+
+--
+-- Data for Name: promotion_campaigns; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.promotion_campaigns (campaign_id, name, description, start_date, end_date, is_active, created_at) FROM stdin;
+1	Chiến dịch Ưu đãi Tổng hợp 2026	Chiến dịch mặc định chứa các ưu đãi sản phẩm, hóa đơn và voucher được chuyển đổi.	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	t	2026-12-14 03:20:16.812931+00
+2	Giáng Sinh & Chào Năm Mới 2027	Đợt ưu đãi đặc biệt dịp Giáng Sinh và Tết Dương Lịch 2027, kết hợp giảm giá sản phẩm, ưu đãi theo mức hóa đơn và mã voucher.	2026-12-14 00:00:00+00	2027-01-15 23:59:59+00	t	2026-12-14 06:51:37.234829+00
 \.
 
 
@@ -1427,6 +1523,11 @@ COPY public.purchase_order_items (po_item_id, purchase_order_id, variant_id, imp
 1	1	20	49000000	4
 2	1	19	49000000	4
 4	2	21	54000000	4
+33	19	2	24000000	20
+34	19	16	1800000	20
+35	19	19	40000000	20
+36	19	8	11200000	10
+37	19	21	48000000	10
 \.
 
 
@@ -1442,6 +1543,7 @@ COPY public.purchase_orders (purchase_order_id, po_code, supplier_id, created_by
 14	PO-2026Q3-001	4	2	342000000	COMPLETED	Nhập hàng cao điểm mùa tựu trường Q3/2026	2026-07-04 03:00:00+00
 1	PO-20261022-001	1	1	392000000	COMPLETED	\N	2026-10-22 13:54:18.977672+00
 2	PO-20261022-002	1	1	216000000	COMPLETED	\N	2026-10-22 13:57:18.006368+00
+19	PO-20261214-007FB1	4	1	1908000000	COMPLETED	\N	2026-12-14 04:37:41.026444+00
 \.
 
 
@@ -1771,6 +1873,7 @@ COPY public.user_vouchers (user_voucher_id, user_id, voucher_id, assigned_type, 
 8	17	3	CLAIMED	2026-12-11 04:07:05.616431+00	t	2026-12-11 04:07:05.616431+00	57
 13	5	5	CLAIMED	2026-12-11 14:01:09.531158+00	t	2026-12-11 14:01:09.531158+00	64
 14	5	2	CLAIMED	2026-12-11 14:19:46.804339+00	t	2026-12-11 14:19:46.804339+00	65
+17	5	9	CLAIMED	2026-12-14 06:58:16.345727+00	t	2026-12-14 06:58:16.345727+00	66
 \.
 
 
@@ -1781,7 +1884,7 @@ COPY public.user_vouchers (user_voucher_id, user_id, voucher_id, assigned_type, 
 COPY public.users (user_id, username, password_hash, email, full_name, phone, is_locked, created_at, refresh_token, refresh_token_expiry_time, created_by_user_id) FROM stdin;
 7	huyngoo	$2a$11$l871QxsGezFaW1jhjvOJkeoZcShEb/oqre8lAVDda.c3jNvOFZq4q	huyngoo@gmail.com	Ngô Đức Huy	098765432	f	2026-10-22 04:09:16.215839+00	\N	\N	4
 15	nguyenduc0609	$2a$11$HKF5KayLeftGow8QZWLWFOd.p4DFgwAe.s2MdXvEOZbXAFluYfUTi	nguyenduc06092005@gmail.com	Nguyễn Thành Đức	0923219754	f	2026-11-19 00:48:41.085717+00	\N	\N	4
-1	admin	$2a$11$iNe9EKbIl6CH18Y6CBmGyu6ek2p26HtUqVFmDOAcTGMAgG/MHAKG.	admin@techstoree.vn	Hoàng Mạnh Thanh Hà	0123456789	f	2026-10-18 15:13:28.958156+00	cBom7ll9/kOrJzObA/ZJSpzSY0viColx88dX9kP7xJAaPbpuZB+8Q3tJv9XECcv8APidx0/2NQwQ9u0o66egaA==	2026-12-18 14:48:05.793941+00	\N
+1	admin	$2a$11$iNe9EKbIl6CH18Y6CBmGyu6ek2p26HtUqVFmDOAcTGMAgG/MHAKG.	admin@techstoree.vn	Hoàng Mạnh Thanh Hà	0123456789	f	2026-10-18 15:13:28.958156+00	PO8iVcyWZsKPmztWn6+GwITOj+TRSlfcE0b50upKYj5LxC6bnSu9p9VQUgUsKYvMbT8/LQbQe/VeAeHbwSNR7w==	2026-12-21 16:56:02.036595+00	\N
 16	son7nui	$2a$11$u5aOYSUHamH.CDtBnBksn.VrzGOFJ2OwdB5R.YtHSriAttMRy4wC2	nguyenhongson@gmail.com	Nguyễn Hồng Sơn	\N	t	2026-11-19 01:10:12.607686+00	\N	\N	\N
 6	cskh	$2a$11$/Pn./Mk3opMLUAV0P7oGxOVLNK1GKrj75Dle.erfG1xgNl6pX7rsS	survey02@techstore.vn	Phạm Quỳnh Như	0795419019	f	2026-10-20 08:43:48.864524+00	\N	\N	1
 8	sales02	$2a$11$Ve9waVA6Mt8wRI/e/Igm5e5l0iQTaVy/m6DFRD6sOmHusp.Qo0E3G	sales02@techstoree.vn	Huỳnh Hoàng Gia Bảo	0981235678	f	2026-11-03 07:04:46.014748+00	\N	\N	1
@@ -1789,7 +1892,7 @@ COPY public.users (user_id, username, password_hash, email, full_name, phone, is
 3	sales01	$2a$11$Ve9waVA6Mt8wRI/e/Igm5e5l0iQTaVy/m6DFRD6sOmHusp.Qo0E3G	sales01@techstoree.vn	Lê Phan Minh Hằng	0900000003	f	2026-10-18 15:13:29.597702+00	qgRsIfMSJKPrV3ykLLj3cDpsc3YjjyQF2X9+mdnGCdrWFq94KeHe1EDJcH14ng2p+oMn+YfoWp5wti+iZwUm7A==	2026-12-18 13:54:58.786838+00	\N
 17	taiphung	$2a$11$G0h9O3swuLuQYOVXe1tY3OnUi.0YV5vjpYFuKVj9ICS.3nHYQ4UFa	taiphung@gmail.com	Phùng Phú Tài	0987654321	f	2026-11-19 01:11:21.498507+00	Gjx4U5CGhtN6X0nGE9EmZpoztCk4lvmJHpekjNu+Pw4KJ0wSm8kntRkrZ/V6vsKjE8dIkCn4ZJoOdPxjlVtckA==	2026-11-26 01:21:13.854139+00	4
 2	kho01	$2a$11$EPZAR3B8WNcacEQuSR..lO5I3jRQFNAXC2Z0G3.W6FKMYnjOJzLMK	warehouse01@techstoree.vn	Nguyễn Văn Khang	0900000002	f	2026-10-18 15:13:29.406062+00	8vaQ6JH3Nh/VmZ9eptWAxnWhzQDALMg8Qyc5c9kWZT3isTjK8nYWfRDW4BYgOFK6We/f40GAAPJygUZ7o0fleQ==	2026-12-18 04:18:23.096759+00	\N
-5	iamhoang05	$2a$11$CEXG472oyYqd9ulH0.cY2emIZALkGJmVDkZi9BDPw4jN/cZNznpGe	khachhang@gmail.com	Nguyễn Huy Hoàng	0795419019	f	2026-10-18 15:13:30.020715+00	hs2pUwXsHkT/ftv0WkWn31eCN/7HjovCQeYv/BPk2Hi5j24alLBJPVfc+I84MR2MYygp/GOA95M7n2A1eeQB9g==	2026-12-18 14:12:05.252232+00	\N
+5	iamhoang05	$2a$11$CEXG472oyYqd9ulH0.cY2emIZALkGJmVDkZi9BDPw4jN/cZNznpGe	khachhang@gmail.com	Nguyễn Huy Hoàng	0795419019	f	2026-10-18 15:13:30.020715+00	AY4z17rnopdDjpvW5pkvbROmZx2qMvknSpqCAqpTU1eOsdoEp5pMJIarr5qqQ+iTieEWzdG4iOAiuSGR7EJq0A==	2026-12-21 16:40:10.566869+00	\N
 \.
 
 
@@ -1797,19 +1900,21 @@ COPY public.users (user_id, username, password_hash, email, full_name, phone, is
 -- Data for Name: vouchers; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.vouchers (voucher_id, code, title, description, discount_type, discount_value, min_order_value, max_discount_amount, usage_limit, used_count, limit_per_user, start_date, end_date, is_active, is_public, created_at) FROM stdin;
-4	VIPMEGA500K	Đặc Quyền Khách Hàng VIP - Giảm 500.000đ	Giảm ngay 500.000đ cho các đơn hàng giá trị cao từ 10.000.000đ (Laptop, Màn hình chuyên nghiệp, Robot hút bụi cao cấp).	FIXED_AMOUNT	500000.00	10000000.00	\N	100	1	30	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	t	t	2026-10-18 15:13:30.536377+00
-3	FLASHSALE10	Siêu Hội Mua Sắm - Giảm 10% (Tối đa 300K)	Giảm 10% tối đa 300.000đ cho đơn hàng từ 1.500.000đ trên toàn bộ sản phẩm cửa hàng.	PERCENTAGE	10.00	1500000.00	300000.00	300	2	35	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	t	t	2026-10-18 15:13:30.53289+00
-6	GEARPRO15	Bàn Phím & Chuột Gear Pro - Giảm 15%	Giảm 15% tối đa 250.000đ khi mua combo phím cơ FL-Esports hoặc chuột công thái học Logitech MX Master.	PERCENTAGE	15.00	1000000.00	250000.00	400	1	40	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	f	t	2026-10-18 15:13:30.540374+00
-10	WEEKENDTECH70K	Cuối Tuần Công Nghệ - Giảm 70.000đ	Giảm 70.000đ cho đơn hàng từ 800.000đ vào mỗi dịp thứ 7 và Chủ nhật hàng tuần.	FIXED_AMOUNT	70000.00	800000.00	\N	600	0	48	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	f	f	2026-10-18 15:13:30.548195+00
-9	SINHNHATVIP20	Mừng Sinh Nhật Khách Hàng - Giảm 20%	Ưu đãi sinh nhật giảm 20% tối đa 500.000đ cho đơn hàng từ 1.000.000đ.	PERCENTAGE	20.00	1000000.00	500000.00	150	0	30	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	f	f	2026-10-18 15:13:30.546361+00
-11	SONYXM6REWARD	Quà Tặng Khảo Sát Sony XM6 - Giảm 200.000đ	Voucher độc quyền tặng thưởng cho khách hàng sau khi hoàn thành bài khảo sát thăm dò Sony WH-1000XM6.	FIXED_AMOUNT	200000.00	1000000.00	\N	500	0	36	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	f	f	2026-10-18 15:13:30.54993+00
-8	SMARTHOME12	Ngôi Nhà Thông Minh - Giảm 12% (Tối đa 400K)	Giảm 12% tối đa 400.000đ khi sắm thiết bị SmartHome (Robot hút bụi, Đèn bảo vệ thị lực) từ 2.000.000đ.	PERCENTAGE	12.00	2000000.00	400000.00	250	0	42	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	f	t	2026-10-18 15:13:30.544396+00
-7	APPLEFAN200K	Tín Đồ Táo Khuyết - Giảm 200.000đ	Giảm ngay 200.000đ cho đơn hàng thiết bị Apple chính hãng (AirPods Pro 2) từ 5.000.000đ.	FIXED_AMOUNT	200000.00	5000000.00	\N	200	0	38	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	f	t	2026-10-18 15:13:30.542201+00
-1	CHAOBANMOI50K	Voucher Chào Bạn Mới - Giảm 50.000đ	Giảm ngay 50.000đ cho đơn hàng đầu tiên từ 500.000đ khi đăng ký và mua sắm tại TechStoree.	FIXED_AMOUNT	50000.00	500000.00	\N	1000	1	45	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	f	t	2026-10-18 15:13:30.498091+00
-5	LAPTOPGAMING1TR	Chiến Game Thả Ga - Giảm 1.000.000đ Laptop	Giảm thẳng 1.000.000đ khi đặt mua bất kỳ laptop gaming hoặc đồ họa có giá trị từ 18.000.000đ.	FIXED_AMOUNT	1000000.00	18000000.00	\N	50	1	32	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	t	t	2026-10-18 15:13:30.538453+00
-2	TECHSTORE100K	Ưu Đãi Công Nghệ - Giảm 100.000đ	Giảm 100.000đ áp dụng cho mọi đơn hàng thiết bị công nghệ có giá trị từ 2.000.000đ.	FIXED_AMOUNT	100000.00	2000000.00	\N	500	2	50	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	t	t	2026-10-18 15:13:30.530819+00
-12	VIPKHACHQUEN300K	Tri Ân Khách Hàng Thân Thiết - Giảm 300.000đ	Voucher đặc quyền dành riêng cho khách hàng VIP và thành viên trung thành, đơn từ 6.000.000đ.	FIXED_AMOUNT	300000.00	6000000.00	\N	100	0	44	2026-01-01 00:00:00+00	2026-12-31 23:59:59+00	t	f	2026-10-18 15:13:30.551885+00
+COPY public.vouchers (voucher_id, code, title, description, discount_type, discount_value, min_order_value, max_discount_amount, usage_limit, used_count, limit_per_user, is_active, is_public, created_at, campaign_id) FROM stdin;
+4	VIPMEGA500K	Đặc Quyền Khách Hàng VIP - Giảm 500.000đ	Giảm ngay 500.000đ cho các đơn hàng giá trị cao từ 10.000.000đ (Laptop, Màn hình chuyên nghiệp, Robot hút bụi cao cấp).	FIXED_AMOUNT	500000.00	10000000.00	\N	100	1	30	t	t	2026-10-18 15:13:30.536377+00	1
+3	FLASHSALE10	Siêu Hội Mua Sắm - Giảm 10% (Tối đa 300K)	Giảm 10% tối đa 300.000đ cho đơn hàng từ 1.500.000đ trên toàn bộ sản phẩm cửa hàng.	PERCENTAGE	10.00	1500000.00	300000.00	300	2	35	t	t	2026-10-18 15:13:30.53289+00	1
+6	GEARPRO15	Bàn Phím & Chuột Gear Pro - Giảm 15%	Giảm 15% tối đa 250.000đ khi mua combo phím cơ FL-Esports hoặc chuột công thái học Logitech MX Master.	PERCENTAGE	15.00	1000000.00	250000.00	400	1	40	t	t	2026-10-18 15:13:30.540374+00	1
+9	SINHNHATVIP20	Mừng Sinh Nhật Khách Hàng - Giảm 20%	Ưu đãi sinh nhật giảm 20% tối đa 500.000đ cho đơn hàng từ 1.000.000đ.	PERCENTAGE	20.00	1000000.00	500000.00	150	1	30	t	t	2026-10-18 15:13:30.546361+00	1
+10	WEEKENDTECH70K	Cuối Tuần Công Nghệ - Giảm 70.000đ	Giảm 70.000đ cho đơn hàng từ 800.000đ vào mỗi dịp thứ 7 và Chủ nhật hàng tuần.	FIXED_AMOUNT	70000.00	800000.00	\N	600	0	48	t	f	2026-10-18 15:13:30.548195+00	1
+11	SONYXM6REWARD	Quà Tặng Khảo Sát Sony XM6 - Giảm 200.000đ	Voucher độc quyền tặng thưởng cho khách hàng sau khi hoàn thành bài khảo sát thăm dò Sony WH-1000XM6.	FIXED_AMOUNT	200000.00	1000000.00	\N	500	0	36	t	f	2026-10-18 15:13:30.54993+00	1
+8	SMARTHOME12	Ngôi Nhà Thông Minh - Giảm 12% (Tối đa 400K)	Giảm 12% tối đa 400.000đ khi sắm thiết bị SmartHome (Robot hút bụi, Đèn bảo vệ thị lực) từ 2.000.000đ.	PERCENTAGE	12.00	2000000.00	400000.00	250	0	42	t	t	2026-10-18 15:13:30.544396+00	1
+7	APPLEFAN200K	Tín Đồ Táo Khuyết - Giảm 200.000đ	Giảm ngay 200.000đ cho đơn hàng thiết bị Apple chính hãng (AirPods Pro 2) từ 5.000.000đ.	FIXED_AMOUNT	200000.00	5000000.00	\N	200	0	38	t	t	2026-10-18 15:13:30.542201+00	1
+1	CHAOBANMOI50K	Voucher Chào Bạn Mới - Giảm 50.000đ	Giảm ngay 50.000đ cho đơn hàng đầu tiên từ 500.000đ khi đăng ký và mua sắm tại TechStoree.	FIXED_AMOUNT	50000.00	500000.00	\N	1000	1	45	t	t	2026-10-18 15:13:30.498091+00	1
+5	LAPTOPGAMING1TR	Chiến Game Thả Ga - Giảm 1.000.000đ Laptop	Giảm thẳng 1.000.000đ khi đặt mua bất kỳ laptop gaming hoặc đồ họa có giá trị từ 18.000.000đ.	FIXED_AMOUNT	1000000.00	18000000.00	\N	50	1	32	t	t	2026-10-18 15:13:30.538453+00	1
+2	TECHSTORE100K	Ưu Đãi Công Nghệ - Giảm 100.000đ	Giảm 100.000đ áp dụng cho mọi đơn hàng thiết bị công nghệ có giá trị từ 2.000.000đ.	FIXED_AMOUNT	100000.00	2000000.00	\N	500	2	50	t	t	2026-10-18 15:13:30.530819+00	1
+12	VIPKHACHQUEN300K	Tri Ân Khách Hàng Thân Thiết - Giảm 300.000đ	Voucher đặc quyền dành riêng cho khách hàng VIP và thành viên trung thành, đơn từ 6.000.000đ.	FIXED_AMOUNT	300000.00	6000000.00	\N	100	0	44	t	f	2026-10-18 15:13:30.551885+00	1
+28	XMAS2026	Quà Tặng Giáng Sinh - Giảm 150.000đ	Áp dụng cho đơn hàng từ 1.500.000đ trong dịp Giáng Sinh 2026.	FIXED_AMOUNT	150000.00	1500000.00	\N	200	0	1	t	t	2026-12-14 06:51:37.234829+00	2
+29	NEWYEAR2027	Chào Năm Mới 2027 - Giảm 8% (Tối đa 600K)	Áp dụng cho đơn hàng từ 4.000.000đ mừng năm mới 2027.	PERCENTAGE	8.00	4000000.00	600000.00	100	0	1	t	t	2026-12-14 06:51:37.234829+00	2
 \.
 
 
@@ -1845,21 +1950,28 @@ SELECT pg_catalog.setval('public.categories_category_id_seq', 7, true);
 -- Name: invoices_invoice_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.invoices_invoice_id_seq', 59, true);
+SELECT pg_catalog.setval('public.invoices_invoice_id_seq', 60, true);
 
 
 --
 -- Name: order_items_order_item_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.order_items_order_item_id_seq', 92, true);
+SELECT pg_catalog.setval('public.order_items_order_item_id_seq', 93, true);
+
+
+--
+-- Name: order_promotions_order_promotion_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.order_promotions_order_promotion_id_seq', 38, true);
 
 
 --
 -- Name: orders_order_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.orders_order_id_seq', 65, true);
+SELECT pg_catalog.setval('public.orders_order_id_seq', 66, true);
 
 
 --
@@ -1877,24 +1989,31 @@ SELECT pg_catalog.setval('public.products_product_id_seq', 14, true);
 
 
 --
+-- Name: promotion_campaigns_campaign_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.promotion_campaigns_campaign_id_seq', 2, true);
+
+
+--
 -- Name: promotions_promotion_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.promotions_promotion_id_seq', 37, true);
+SELECT pg_catalog.setval('public.promotions_promotion_id_seq', 10, true);
 
 
 --
 -- Name: purchase_order_items_po_item_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.purchase_order_items_po_item_id_seq', 32, true);
+SELECT pg_catalog.setval('public.purchase_order_items_po_item_id_seq', 37, true);
 
 
 --
 -- Name: purchase_orders_purchase_order_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.purchase_orders_purchase_order_id_seq', 18, true);
+SELECT pg_catalog.setval('public.purchase_orders_purchase_order_id_seq', 19, true);
 
 
 --
@@ -1943,7 +2062,7 @@ SELECT pg_catalog.setval('public.surveys_survey_id_seq', 9, true);
 -- Name: user_vouchers_user_voucher_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.user_vouchers_user_voucher_id_seq', 16, true);
+SELECT pg_catalog.setval('public.user_vouchers_user_voucher_id_seq', 17, true);
 
 
 --
@@ -1957,7 +2076,7 @@ SELECT pg_catalog.setval('public.users_user_id_seq', 23, true);
 -- Name: vouchers_voucher_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.vouchers_voucher_id_seq', 27, true);
+SELECT pg_catalog.setval('public.vouchers_voucher_id_seq', 29, true);
 
 
 --
@@ -2049,6 +2168,22 @@ ALTER TABLE ONLY public.permissions
 
 
 --
+-- Name: product_promotion_variants PK_product_promotion_variants; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.product_promotion_variants
+    ADD CONSTRAINT "PK_product_promotion_variants" PRIMARY KEY (product_promotion_id, variant_id);
+
+
+--
+-- Name: product_promotions PK_product_promotions; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.product_promotions
+    ADD CONSTRAINT "PK_product_promotions" PRIMARY KEY (product_promotion_id);
+
+
+--
 -- Name: product_variants PK_product_variants; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2062,22 +2197,6 @@ ALTER TABLE ONLY public.product_variants
 
 ALTER TABLE ONLY public.products
     ADD CONSTRAINT "PK_products" PRIMARY KEY (product_id);
-
-
---
--- Name: promotion_variants PK_promotion_variants; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.promotion_variants
-    ADD CONSTRAINT "PK_promotion_variants" PRIMARY KEY (promotion_id, variant_id);
-
-
---
--- Name: promotions PK_promotions; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.promotions
-    ADD CONSTRAINT "PK_promotions" PRIMARY KEY (promotion_id);
 
 
 --
@@ -2201,6 +2320,22 @@ ALTER TABLE ONLY public.vouchers
 
 
 --
+-- Name: order_promotions order_promotions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_promotions
+    ADD CONSTRAINT order_promotions_pkey PRIMARY KEY (order_promotion_id);
+
+
+--
+-- Name: promotion_campaigns promotion_campaigns_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.promotion_campaigns
+    ADD CONSTRAINT promotion_campaigns_pkey PRIMARY KEY (campaign_id);
+
+
+--
 -- Name: IX_cart_items_cart_id_variant_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2285,6 +2420,13 @@ CREATE INDEX "IX_order_items_variant_id" ON public.order_items USING btree (vari
 
 
 --
+-- Name: IX_order_promotions_campaign_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "IX_order_promotions_campaign_id" ON public.order_promotions USING btree (campaign_id);
+
+
+--
 -- Name: IX_orders_assigned_staff_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2296,6 +2438,13 @@ CREATE INDEX "IX_orders_assigned_staff_id" ON public.orders USING btree (assigne
 --
 
 CREATE UNIQUE INDEX "IX_orders_order_code" ON public.orders USING btree (order_code);
+
+
+--
+-- Name: IX_orders_order_promotion_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "IX_orders_order_promotion_id" ON public.orders USING btree (order_promotion_id);
 
 
 --
@@ -2327,6 +2476,20 @@ CREATE INDEX "IX_orders_voucher_id" ON public.orders USING btree (voucher_id);
 
 
 --
+-- Name: IX_product_promotion_variants_variant_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "IX_product_promotion_variants_variant_id" ON public.product_promotion_variants USING btree (variant_id);
+
+
+--
+-- Name: IX_product_promotions_campaign_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "IX_product_promotions_campaign_id" ON public.product_promotions USING btree (campaign_id);
+
+
+--
 -- Name: IX_product_variants_product_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2338,13 +2501,6 @@ CREATE INDEX "IX_product_variants_product_id" ON public.product_variants USING b
 --
 
 CREATE INDEX "IX_products_category_id" ON public.products USING btree (category_id);
-
-
---
--- Name: IX_promotion_variants_variant_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX "IX_promotion_variants_variant_id" ON public.promotion_variants USING btree (variant_id);
 
 
 --
@@ -2523,17 +2679,17 @@ CREATE UNIQUE INDEX "IX_users_username" ON public.users USING btree (username);
 
 
 --
+-- Name: IX_vouchers_campaign_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "IX_vouchers_campaign_id" ON public.vouchers USING btree (campaign_id);
+
+
+--
 -- Name: IX_vouchers_code; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX "IX_vouchers_code" ON public.vouchers USING btree (code);
-
-
---
--- Name: ix_orders_order_promotion_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_orders_order_promotion_id ON public.orders USING btree (order_promotion_id);
 
 
 --
@@ -2609,6 +2765,14 @@ ALTER TABLE ONLY public.order_items
 
 
 --
+-- Name: order_items FK_order_items_product_promotions_promotion_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_items
+    ADD CONSTRAINT "FK_order_items_product_promotions_promotion_id" FOREIGN KEY (promotion_id) REFERENCES public.product_promotions(product_promotion_id) ON DELETE SET NULL;
+
+
+--
 -- Name: order_items FK_order_items_product_variants_variant_id; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2617,11 +2781,19 @@ ALTER TABLE ONLY public.order_items
 
 
 --
--- Name: order_items FK_order_items_promotions_promotion_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: order_promotions FK_order_promotions_promotion_campaigns_campaign_id; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.order_items
-    ADD CONSTRAINT "FK_order_items_promotions_promotion_id" FOREIGN KEY (promotion_id) REFERENCES public.promotions(promotion_id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.order_promotions
+    ADD CONSTRAINT "FK_order_promotions_promotion_campaigns_campaign_id" FOREIGN KEY (campaign_id) REFERENCES public.promotion_campaigns(campaign_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: orders FK_orders_order_promotions_order_promotion_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.orders
+    ADD CONSTRAINT "FK_orders_order_promotions_order_promotion_id" FOREIGN KEY (order_promotion_id) REFERENCES public.order_promotions(order_promotion_id) ON DELETE SET NULL;
 
 
 --
@@ -2657,6 +2829,30 @@ ALTER TABLE ONLY public.orders
 
 
 --
+-- Name: product_promotion_variants FK_product_promotion_variants_product_promotions_product_promo~; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.product_promotion_variants
+    ADD CONSTRAINT "FK_product_promotion_variants_product_promotions_product_promo~" FOREIGN KEY (product_promotion_id) REFERENCES public.product_promotions(product_promotion_id) ON DELETE CASCADE;
+
+
+--
+-- Name: product_promotion_variants FK_product_promotion_variants_product_variants_variant_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.product_promotion_variants
+    ADD CONSTRAINT "FK_product_promotion_variants_product_variants_variant_id" FOREIGN KEY (variant_id) REFERENCES public.product_variants(variant_id) ON DELETE CASCADE;
+
+
+--
+-- Name: product_promotions FK_product_promotions_promotion_campaigns_campaign_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.product_promotions
+    ADD CONSTRAINT "FK_product_promotions_promotion_campaigns_campaign_id" FOREIGN KEY (campaign_id) REFERENCES public.promotion_campaigns(campaign_id) ON DELETE RESTRICT;
+
+
+--
 -- Name: product_variants FK_product_variants_products_product_id; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2670,22 +2866,6 @@ ALTER TABLE ONLY public.product_variants
 
 ALTER TABLE ONLY public.products
     ADD CONSTRAINT "FK_products_categories_category_id" FOREIGN KEY (category_id) REFERENCES public.categories(category_id) ON DELETE RESTRICT;
-
-
---
--- Name: promotion_variants FK_promotion_variants_product_variants_variant_id; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.promotion_variants
-    ADD CONSTRAINT "FK_promotion_variants_product_variants_variant_id" FOREIGN KEY (variant_id) REFERENCES public.product_variants(variant_id) ON DELETE CASCADE;
-
-
---
--- Name: promotion_variants FK_promotion_variants_promotions_promotion_id; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.promotion_variants
-    ADD CONSTRAINT "FK_promotion_variants_promotions_promotion_id" FOREIGN KEY (promotion_id) REFERENCES public.promotions(promotion_id) ON DELETE CASCADE;
 
 
 --
@@ -2881,16 +3061,16 @@ ALTER TABLE ONLY public.users
 
 
 --
--- Name: orders fk_orders_promotions_order_promotion_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: vouchers FK_vouchers_promotion_campaigns_campaign_id; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.orders
-    ADD CONSTRAINT fk_orders_promotions_order_promotion_id FOREIGN KEY (order_promotion_id) REFERENCES public.promotions(promotion_id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.vouchers
+    ADD CONSTRAINT "FK_vouchers_promotion_campaigns_campaign_id" FOREIGN KEY (campaign_id) REFERENCES public.promotion_campaigns(campaign_id) ON DELETE RESTRICT;
 
 
 --
 -- PostgreSQL database dump complete
 --
 
-\unrestrict zd0ZubabDD30jhvQYiSksfCTghIPcMNyMVk1BFbqvjft6QSgIqB3yu1sbxd1tgw
+\unrestrict 9s3e315agqct4TqhgzylqXvNcQyAC202nA2NBaIATtZ6R5oesrwKdXKkW8bbQQf
 
